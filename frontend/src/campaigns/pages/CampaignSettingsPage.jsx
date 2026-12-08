@@ -32,6 +32,7 @@ function GeneralTab({ campaignId }) {
     starting_equipment: campaign?.starting_equipment ?? 'equipment',
     asi_feat_mode: campaign?.asi_feat_mode ?? 'asi_or_feat',
     campaign_mode: campaign?.campaign_mode ?? 'full',
+    status: campaign?.status ?? 'active',
   });
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -48,7 +49,8 @@ function GeneralTab({ campaignId }) {
     settings.currency_type !== (campaign?.currency_type ?? 'standard') ||
     settings.starting_equipment !== (campaign?.starting_equipment ?? 'equipment') ||
     settings.asi_feat_mode !== (campaign?.asi_feat_mode ?? 'asi_or_feat') ||
-    settings.campaign_mode !== (campaign?.campaign_mode ?? 'full');
+    settings.campaign_mode !== (campaign?.campaign_mode ?? 'full') ||
+    settings.status !== (campaign?.status ?? 'active');
 
   // The rules settings only affect character sheets; a world-building campaign has none,
   // so they are hidden (never cleared — switching back to full restores them as they were).
@@ -82,6 +84,7 @@ function GeneralTab({ campaignId }) {
       starting_equipment: campaign?.starting_equipment ?? 'equipment',
       asi_feat_mode: campaign?.asi_feat_mode ?? 'asi_or_feat',
       campaign_mode: campaign?.campaign_mode ?? 'full',
+      status: campaign?.status ?? 'active',
     });
     setError('');
   };
@@ -92,6 +95,9 @@ function GeneralTab({ campaignId }) {
       <div className="space-y-4">
         <SettingRow label="Campaign Mode">
           <span className="text-sm" data-testid="campaign-mode-readonly">{campaignModeLabel(campaign?.campaign_mode)}</span>
+        </SettingRow>
+        <SettingRow label="Status">
+          <span className="text-sm" data-testid="campaign-status-readonly">{campaignStatusLabel(campaign?.status)}</span>
         </SettingRow>
         {playerShowsRules && <>
         <SettingRow label="Edition">
@@ -161,6 +167,23 @@ function GeneralTab({ campaignId }) {
             <SelectContent>
               <SelectItem value="full">Full D&amp;D campaign</SelectItem>
               <SelectItem value="worldbuilding">World-building only</SelectItem>
+            </SelectContent>
+          </Select>
+        </SettingRow>
+        <SettingRow
+          label="Status"
+          description="An ended campaign is read-only: no new invites and no character changes. Its players keep everything you shared with it. Reopen it any time."
+        >
+          <Select
+            value={settings.status}
+            onValueChange={v => setSettings(s => ({ ...s, status: v }))}
+          >
+            <SelectTrigger className="w-60" data-testid="campaign-status-select">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="ended">Ended (read-only)</SelectItem>
             </SelectContent>
           </Select>
         </SettingRow>
@@ -396,6 +419,10 @@ export default function CampaignSettingsPage() {
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function campaignStatusLabel(status) {
+  return status === 'ended' ? 'Ended (read-only)' : 'Active';
+}
 
 function campaignModeLabel(mode) {
   return mode === 'worldbuilding' ? 'World-building only' : 'Full D&D campaign';

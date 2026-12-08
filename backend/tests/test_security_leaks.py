@@ -12,6 +12,8 @@ Anyone can register and create a campaign, so "a stranger" below is any account 
     player cannot list them even on a visible location; the GM still can.
   - TestErasMustBeThisCampaigns: timeline events, sessions and character timeline events refuse another
     campaign's era id (with or without a year).
+  - TestLeak<Type> (grants, World vs campaign T2): one class per type in gm/worlds/visibility.py REVEALABLE_TYPES —
+    a hidden piece is never named, and an unshared section never shown, through any other surface.
 """
 import io
 
@@ -20,7 +22,7 @@ from sqlalchemy import Boolean, Enum as SQLEnum, Float, Integer, JSON, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
 
 from shared.enums import OwnerType
-from tests.conftest import _SessionLocal, make_user, make_campaign, invite_player
+from tests.conftest import _SessionLocal, make_user, make_campaign, invite_player, share_npc_with_campaign
 
 from players.races.models import Race
 from players.backgrounds.models import Background
@@ -265,3 +267,88 @@ class TestErasMustBeThisCampaigns:
         url = f"/api/characters/{char.json()['id']}/timeline-events"
         assert client.post(url, json={"title": "Born", "era_id": era_a, "year": 1}, headers=h_b).status_code == 404
         assert client.post(url, json={"title": "Born", "era_id": era_b, "year": 1}, headers=h_b).status_code == 201
+
+
+# ── Grants: a hidden NPC is never named, and a hidden section never shown, through ANY surface (T2) ──────────────
+# The registry guard in test_content_grants.py requires one TestLeak<Type> class per revealable type.
+
+class TestLeakNpc:
+    def _setup(self, client):
+        h_gm, _ = make_user(client, 1)
+        h_p, uid_p = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid_p)
+        mk = lambda name: client.post("/api/gm/campaigns/npcs", json={
+            "campaign_id": cid, "name": name, "race": "Tiefling", "occupation": "Assassin", "summary": "Secret",
+        }, headers=h_gm).json()["id"]
+        shown, hidden = mk("Shown"), mk("Hidden One")
+        share_npc_with_campaign(client, h_gm, shown, cid, sections=[])  # the piece only: no race, no summary
+        return h_gm, h_p, uid_p, cid, shown, hidden
+
+    def _names_in(self, resp, key):
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        items = body if isinstance(body, list) else body.get("npc_links", [])
+        return {i[key] for i in items}
+
+    def test_not_through_npc_relationships(self, client):
+        h_gm, h_p, _, _, shown, hidden = self._setup(client)
+        client.post(f"/api/gm/campaigns/npcs/{shown}/relationships",
+                    json={"npc_b_id": hidden, "relationship_type": "sibling"}, headers=h_gm)
+        assert self._names_in(client.get(f"/api/gm/campaigns/npcs/{shown}/relationships", headers=h_p),
+                              "npc_b_name") == set()
+        assert client.get(f"/api/gm/campaigns/npcs/{hidden}/relationships", headers=h_p).status_code == 403
+        assert client.get(f"/api/gm/campaigns/npcs/{hidden}/player-relationships", headers=h_p).status_code == 403
+
+    def test_not_through_session_links(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        for npc in (shown, hidden):
+            client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/npcs", json={"npc_id": npc}, headers=h_gm)
+        url = f"/api/gm/campaigns/{cid}/sessions/{s}"
+        assert self._names_in(client.get(f"{url}/npcs", headers=h_p), "npc_name") == {"Shown"}
+        assert self._names_in(client.get(url, headers=h_p), "npc_name") == {"Shown"}
+
+    def test_not_through_timeline_links(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        for npc in (shown, hidden):
+            client.post(f"/api/gm/campaigns/{cid}/timeline/{e}/npcs", json={"npc_id": npc}, headers=h_gm)
+        url = f"/api/gm/campaigns/{cid}/timeline/{e}"
+        assert self._names_in(client.get(f"{url}/npcs", headers=h_p), "npc_name") == {"Shown"}
+        assert self._names_in(client.get(url, headers=h_p), "npc_name") == {"Shown"}
+
+    def test_not_through_location_cards_and_sections_blanked(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        loc = _location(client, h_gm, cid, "Town", visible=True)
+        for npc in (shown, hidden):
+            client.post(f"{LOC(cid)}/{loc}/npcs", json={"npc_id": npc}, headers=h_gm)
+        cards = client.get(f"{LOC(cid)}/{loc}/npcs", headers=h_p).json()
+        assert [c["name"] for c in cards] == ["Shown"]
+        assert cards[0]["race"] is None and cards[0]["summary"] is None  # identity not shared
+        assert cards[0]["is_shared"] is None
+        gm_cards = client.get(f"{LOC(cid)}/{loc}/npcs", headers=h_gm).json()
+        assert {c["name"]: c["is_shared"] for c in gm_cards} == {"Shown": True, "Hidden One": False}
+
+    def test_last_seen_here_needs_the_whereabouts_section(self, client):
+        h_gm, h_p, _, cid, shown, _ = self._setup(client)
+        loc = _location(client, h_gm, cid, "Docks", visible=True)
+        client.put(f"/api/gm/campaigns/npcs/{shown}", json={"last_known_location_id": loc}, headers=h_gm)
+        assert client.get(f"{LOC(cid)}/{loc}/npcs", headers=h_p).json() == []
+        share_npc_with_campaign(client, h_gm, shown, cid, sections=["whereabouts"])
+        assert [c["name"] for c in client.get(f"{LOC(cid)}/{loc}/npcs", headers=h_p).json()] == ["Shown"]
+
+    def test_not_through_character_npc_links(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        char = client.post("/api/characters", json={"name": "Vex", "race": "Elf", "char_class": "Rogue",
+                                                    "campaign_id": cid}, headers=h_p).json()["id"]
+        from players.characters.models import CharacterNpc
+        with _SessionLocal() as db:
+            for npc in (shown, hidden):
+                db.add(CharacterNpc(character_id=char, npc_id=npc))
+            db.commit()
+        links = client.get(f"/api/characters/{char}/npcs", headers=h_p).json()
+        assert [l["npc_name"] for l in links] == ["Shown"]
+        assert links[0]["npc_race"] is None  # identity not shared

@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from auth.models import User
 from gm.worlds import service
-from gm.worlds.schemas import WorldCreate, WorldListItem, WorldResponse, WorldUpdate
+from gm.worlds.schemas import (
+    ContentGrantsResponse, GranteesResponse, GrantSet, WorldCreate, WorldListItem, WorldResponse, WorldUpdate,
+)
 from shared.database import get_db
 from shared.dependencies import get_current_user
 
@@ -41,3 +43,26 @@ def update_world(world_id: int, data: WorldUpdate, current_user: User = Depends(
 def delete_world(world_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Delete an empty world (GM only); 400 while it still has campaigns."""
     service.delete_world(db, world_id, current_user.id)
+
+
+# ── Grants (docs/systems/worlds-and-visibility.md) ───────────────────────────
+# Grants live on the world whichever address the content was opened from: the content row carries its world_id.
+
+@router.get("/{world_id}/grantees", response_model=GranteesResponse)
+def get_grantees(world_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The campaigns and players the GM can share world content with (GM only)."""
+    return service.get_grantees(db, world_id, current_user.id)
+
+
+@router.get("/{world_id}/grants/{content_type}/{content_id}", response_model=ContentGrantsResponse)
+def get_grants(world_id: int, content_type: str, content_id: int,
+               current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Who a piece of world content is shared with, and which sections (GM only)."""
+    return service.get_grants(db, world_id, content_type, content_id, current_user.id)
+
+
+@router.put("/{world_id}/grants/{content_type}/{content_id}", response_model=ContentGrantsResponse)
+def set_grant(world_id: int, content_type: str, content_id: int, data: GrantSet,
+              current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Replace what one campaign or player is given of a piece (GM only). Returns the piece's grants."""
+    return service.set_grant(db, world_id, content_type, content_id, data, current_user.id)

@@ -57,7 +57,7 @@ beforeEach(() => {
 describe('NPCList on a world', () => {
   it('lists the world\'s NPCs, as its GM', async () => {
     npcService.getNpcs.mockResolvedValue([{
-      id: 9, name: 'Elara', race: 'Elf', status: 'alive', is_visible_to_players: true, image_path: null,
+      id: 9, name: 'Elara', race: 'Elf', status: 'alive', is_shared: true, image_path: null,
     }]);
     renderWorld(<NPCList />);
     expect(await screen.findByText('Elara')).toBeTruthy();

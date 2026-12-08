@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 2/8 done (T1, T1b).
+**Status:** 3/8 done (T1, T1b, T2).
 
 ## Decisions (settled — do not re-litigate)
 
@@ -82,7 +82,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
   `worldPages.test.jsx`.
 - T2 must make `<RevealControl>` work on both addresses (it should take the page's `scope`).
 
-## T2 — Vertical slice: grants on NPCs, end to end  ⬜
+## T2 — Vertical slice: grants on NPCs, end to end  ✅
 - deps: T1
 - why NPCs: relationships name the other NPC, so they are the leak edge case; NPCs have the most natural sections.
 - also: `campaigns.status` (active | ended, GM sets it on Campaign Settings; ended = read-only), moved here from T1.
@@ -95,6 +95,24 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
   tests for `<RevealControl>` and section rendering; a guard test that every registered type has a leak test.
 - done: reveal an NPC's identity to campaign A and its backstory only to one player; verify each player's view in the
   app; end campaign A and confirm its players still see it.
+- verified: Robert in the app (identity to the campaign, backstory to one player, a second campaign's player sees
+  nothing, ending the campaign keeps both views); `security-reviewer` pass — no HIGH/MEDIUM findings.
+- shipped (2026-12-08, branch feature/world-grants-npcs):
+  - `content_grants` + `campaigns.status` (migration `c8e2f4a6b1d3`: every visible NPC became shared, all sections, with
+    every campaign of its world, then `npcs.is_visible_to_players` was dropped).
+  - `gm/worlds/visibility.py`: `REVEALABLE_TYPES` (npc: identity, appearance, personality, backstory, whereabouts,
+    stats), `ContentView` (one query; `can_see` / `visible_ids` / `sections` / `require` / `redact`), `grant_everything`,
+    `delete_grants`, `shared_ids`. Grant routes on the world: `GET grantees`, `GET|PUT grants/{type}/{id}`.
+  - NPC service + every other surface naming an NPC (relationships, location cards, session + timeline links, character
+    NPC links) read through it. A location's "last seen here" also needs `whereabouts`.
+  - `<RevealControl>` + `revealService` take the row's `world_id`, which is how one control works on both addresses.
+  - Ended = read-only: invites, invite accepts and character create/update/delete → 400 (`require_campaign_active`);
+    session notes and encounters stay writable for the GM. Reopen by setting `active`.
+  - NPC create paths: the NPC list dialog lost its checkbox (sharing is on the NPC page); the session and character
+    forms send `share_with_campaign`; a player who creates an NPC from their sheet is always granted it.
+- guard: `test_content_grants.py` (all seven listed cases + the done scenario + API + registry guards),
+  `test_security_leaks.py::TestLeakNpc`, `TestCampaignStatus`; frontend `RevealControl.test.jsx`, `revealService.test.js`,
+  NPCDetail/NPCList/CampaignSettingsPage/CampaignSelection/SessionDetail/CharacterDetail additions.
 
 ## T3 — Locations, maps and pins  ⬜
 - deps: T2
@@ -107,6 +125,8 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 
 ## T4 — Calendar eras, timeline events, per-campaign date  ⬜
 - deps: T2
+- fix while here (T2 security review): the timeline list's `?npc_id=` filter tells a player which visible events link
+  a HIDDEN NPC id. Drop the filter for players unless they can see that NPC (same for sessions in T5).
 - scope: registry entries for era and timeline event; timeline and calendar services; drop their booleans; the
   campaign's current date replaces the calendar's; TimelinePage, TimelineTab and the calendar views read the
   campaign's date.
@@ -116,6 +136,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 
 ## T5 — Session notes  ⬜
 - deps: T2
+- fix while here: the sessions list's `?npc_id=` filter has the same hidden-NPC oracle as the timeline's (see T4).
 - scope: registry entry (campaign-scoped: grantees are that campaign or its players); session_notes service; drop
   `session_notes.is_visible_to_players`; SessionList/SessionDetail.
 - guard: leak tests, including linked NPCs/locations/events that the player cannot see staying hidden inside a visible

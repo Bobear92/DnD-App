@@ -4,7 +4,7 @@ Covers the worlds CRUD and its auth, creating campaigns inside a world, and the 
 campaigns in one world share the same NPCs, locations, calendar and timeline.
 """
 from tests.conftest import (
-    invite_player, make_campaign, make_campaign_in_world, make_user, make_world, world_of,
+    invite_player, make_campaign, make_campaign_in_world, make_user, make_world, share_npc_with_campaign, world_of,
 )
 
 WORLDS = "/api/gm/worlds"
@@ -12,9 +12,11 @@ WORLDS = "/api/gm/worlds"
 
 def _npc(client, headers, campaign_id, name="Elara", visible=True):
     resp = client.post("/api/gm/campaigns/npcs", json={
-        "campaign_id": campaign_id, "name": name, "race": "Elf", "is_visible_to_players": visible,
+        "campaign_id": campaign_id, "name": name, "race": "Elf",
     }, headers=headers)
     assert resp.status_code == 201, resp.text
+    if visible:
+        share_npc_with_campaign(client, headers, resp.json()["id"], campaign_id)
     return resp.json()
 
 
@@ -195,7 +197,7 @@ class TestSharedWorldContent:
         assert npc["world_id"] == wid
         assert _npc_names(client, h, c2) == ["Elara"]
 
-    def test_players_of_different_campaigns_see_the_same_visible_npc(self, client):
+    def test_players_of_different_campaigns_see_the_same_npc_once_shared_with_both(self, client):
         h_gm, _ = make_user(client, 1)
         h_a, uid_a = make_user(client, 2)
         h_b, uid_b = make_user(client, 3)
@@ -207,6 +209,9 @@ class TestSharedWorldContent:
         npc = _npc(client, h_gm, c1, "Elara", visible=True)
         _npc(client, h_gm, c1, "Hidden", visible=False)
         assert _npc_names(client, h_a, c1) == ["Elara"]
+        # Shared with North only (T2 grants): South's player does not see it until it is shared with South too.
+        assert _npc_names(client, h_b, c2) == []
+        share_npc_with_campaign(client, h_gm, npc["id"], c2)
         assert _npc_names(client, h_b, c2) == ["Elara"]
         assert client.get(f"/api/gm/campaigns/npcs/{npc['id']}", headers=h_b).status_code == 200
 
@@ -358,8 +363,10 @@ class TestWorldLevelAddresses:
         cid = make_campaign_in_world(client, h_gm, wid)
         invite_player(client, h_gm, cid, uid_p)
         for name, visible in (("Elara", True), ("Hidden", False)):
-            client.post("/api/gm/campaigns/npcs", json={
-                "world_id": wid, "name": name, "race": "Elf", "is_visible_to_players": visible}, headers=h_gm)
+            npc_id = client.post("/api/gm/campaigns/npcs", json={
+                "world_id": wid, "name": name, "race": "Elf"}, headers=h_gm).json()["id"]
+            if visible:
+                share_npc_with_campaign(client, h_gm, npc_id, cid)
         names = [n["name"] for n in client.get(f"/api/gm/campaigns/npcs/world/{wid}", headers=h_p).json()]
         assert names == ["Elara"]
 

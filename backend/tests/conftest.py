@@ -182,3 +182,30 @@ def invite_player(client, gm_headers, campaign_id, player_user_id):
     player_headers = {"Authorization": f"Bearer {create_access_token(data={'sub': str(player_user_id)})}"}
     accept = client.post(f"/api/gm/campaigns/invites/{resp.json()['id']}/accept", headers=player_headers)
     assert accept.status_code == 200, accept.text
+
+
+ALL_NPC_SECTIONS = ["identity", "appearance", "personality", "backstory", "whereabouts", "stats"]
+
+
+def share(client, gm_headers, world_id, content_type, content_id, *, campaign_id=None, user_id=None,
+          piece=True, sections=None):
+    """Grant a piece of world content (and sections; all NPC sections by default for an NPC) to a campaign or a
+    player. Replaces what that grantee had of the piece. Returns the piece's grants."""
+    assert (campaign_id is None) != (user_id is None), "give exactly one grantee"
+    if sections is None:
+        sections = ALL_NPC_SECTIONS if content_type == "npc" else []
+    body = {
+        "grantee_type": "campaign" if campaign_id is not None else "user",
+        "grantee_id": campaign_id if campaign_id is not None else user_id,
+        "piece": piece,
+        "sections": sections,
+    }
+    resp = client.put(f"/api/gm/worlds/{world_id}/grants/{content_type}/{content_id}", json=body, headers=gm_headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def share_npc_with_campaign(client, gm_headers, npc_id, campaign_id, **kwargs):
+    """Share an NPC (everything, by default) with a campaign — the grants-era 'visible to players'."""
+    world_id = world_of(client, gm_headers, campaign_id)
+    return share(client, gm_headers, world_id, "npc", npc_id, campaign_id=campaign_id, **kwargs)

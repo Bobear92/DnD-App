@@ -212,7 +212,8 @@ class CharacterNpcCreate(BaseModel):
     alignment: Optional[str] = None
     status: Optional[str] = "alive"
     summary: Optional[str] = None
-    is_visible_to_players: bool = False
+    # Share the new NPC (every section) with the character's whole campaign. Whoever creates it always sees it.
+    share_with_campaign: bool = False
     relationship_description: Optional[str] = None
 
 

@@ -15,7 +15,7 @@ Anyone can register and create a campaign — so "the GM of campaign B" below is
 import io
 
 from shared.file_storage import get_storage
-from tests.conftest import make_user, make_campaign, invite_player
+from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
 
 LOC = lambda cid: f"/api/gm/campaigns/{cid}/locations"
 NPCS = "/api/gm/campaigns/npcs"
@@ -45,8 +45,10 @@ def _map(client, h, cid, lid):
 
 
 def _npc(client, h, cid, name="Gareth", visible=True):
-    r = client.post(NPCS, json={"campaign_id": cid, "name": name, "race": "Human", "is_visible_to_players": visible}, headers=h)
+    r = client.post(NPCS, json={"campaign_id": cid, "name": name, "race": "Human"}, headers=h)
     assert r.status_code == 201, r.text
+    if visible:
+        share_npc_with_campaign(client, h, r.json()["id"], cid)
     return r.json()["id"]
 
 

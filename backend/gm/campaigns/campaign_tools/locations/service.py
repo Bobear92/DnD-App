@@ -14,6 +14,7 @@ from .schemas import (
 from shared.file_storage import save_upload, delete_upload, MAP_IMAGE
 from gm.worlds.access import require_world_access, require_world_gm
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.worlds.visibility import content_view, shared_ids
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -89,33 +90,22 @@ def _check_linked_location(db: Session, world_id: int, linked_location_id: int |
         )
 
 
-def _build_npc_response(ln: LocationNPC, npc: NPC) -> LocationNPCResponse:
+def _location_npc_response(npc: NPC, view, shared: set, *, link_id, description, source) -> LocationNPCResponse:
+    """An NPC card on a location, through the NPC's visibility (unshared sections blanked for a player)."""
+    data = view.redact({
+        "race": npc.race, "occupation": npc.occupation, "summary": npc.summary, "image_path": npc.image_path,
+    }, npc.id)
     return LocationNPCResponse(
-        id=ln.id,
+        id=link_id,
         npc_id=npc.id,
         name=npc.name,
-        race=npc.race,
-        occupation=npc.occupation,
-        summary=npc.summary,
-        description=ln.description,
-        image_path=npc.image_path,
-        is_visible_to_players=npc.is_visible_to_players,
-        source="linked",
-    )
-
-
-def _build_last_seen_npc_response(npc: NPC) -> LocationNPCResponse:
-    return LocationNPCResponse(
-        id=None,
-        npc_id=npc.id,
-        name=npc.name,
-        race=npc.race,
-        occupation=npc.occupation,
-        summary=npc.summary,
-        description=npc.last_seen_notes,
-        image_path=npc.image_path,
-        is_visible_to_players=npc.is_visible_to_players,
-        source="last_seen",
+        race=data["race"],
+        occupation=data["occupation"],
+        summary=data["summary"],
+        description=description,
+        image_path=data["image_path"],
+        is_shared=(npc.id in shared) if view.is_gm else None,
+        source=source,
     )
 
 
@@ -260,26 +250,34 @@ def get_location_npcs(db: Session, world_id: int, location_id: int, user_id: int
     role = _require_member(db, world_id, user_id)
     _get_readable_location(db, role, world_id, location_id)
 
+    npc_view = content_view(db, user_id, world_id, "npc", role)
+    shared = shared_ids(db, world_id, "npc") if npc_view.is_gm else set()
+
     # Manually linked NPCs (location_npcs junction)
-    linked_query = (
+    linked_rows = (
         db.query(LocationNPC, NPC)
         .join(NPC, LocationNPC.npc_id == NPC.id)
         .filter(LocationNPC.location_id == location_id)
+        .all()
     )
-    if role == "player":
-        linked_query = linked_query.filter(NPC.is_visible_to_players == True)
-    linked = [_build_npc_response(ln, npc) for ln, npc in linked_query.all()]
+    linked = [
+        _location_npc_response(npc, npc_view, shared, link_id=ln.id, description=ln.description, source="linked")
+        for ln, npc in linked_rows if npc_view.can_see(npc.id)
+    ]
     linked_npc_ids = {r.npc_id for r in linked}
 
-    # NPCs whose last known location is here (deduped against linked)
-    last_seen_query = db.query(NPC).filter(
+    # NPCs whose last known location is here (deduped against linked). Where an NPC was last seen is its
+    # "whereabouts" section, so a player sees it here only when that section is shared too.
+    last_seen_rows = db.query(NPC).filter(
         NPC.last_known_location_id == location_id,
         NPC.world_id == world_id,
         NPC.id.notin_(linked_npc_ids),
-    )
-    if role == "player":
-        last_seen_query = last_seen_query.filter(NPC.is_visible_to_players == True)
-    last_seen = [_build_last_seen_npc_response(npc) for npc in last_seen_query.all()]
+    ).all()
+    last_seen = [
+        _location_npc_response(npc, npc_view, shared, link_id=None, description=npc.last_seen_notes,
+                               source="last_seen")
+        for npc in last_seen_rows if "whereabouts" in npc_view.sections(npc.id)
+    ]
 
     return linked + last_seen
 
@@ -300,7 +298,9 @@ def add_location_npc(db: Session, world_id: int, location_id: int, data: Locatio
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This NPC is already linked to this location")
-    return _build_npc_response(ln, npc)
+    view = content_view(db, user_id, world_id, "npc", role="gm")
+    return _location_npc_response(npc, view, shared_ids(db, world_id, "npc", [npc.id]),
+                                  link_id=ln.id, description=ln.description, source="linked")
 
 
 def remove_location_npc(db: Session, world_id: int, location_id: int, ln_id: int, user_id: int) -> dict:

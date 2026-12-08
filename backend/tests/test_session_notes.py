@@ -1,6 +1,6 @@
 """Tests for the session notes module."""
 import pytest
-from .conftest import make_user, make_campaign, invite_player
+from .conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -448,7 +448,7 @@ class TestSessionNPCLinks:
         npc_vis = make_npc(client, gm_h, cid, name="Visible NPC")
         npc_hid = make_npc(client, gm_h, cid, name="Hidden NPC")
         # Make npc_vis visible
-        client.patch(f"/api/gm/campaigns/npcs/{npc_vis['id']}/visibility", headers=gm_h)
+        share_npc_with_campaign(client, gm_h, npc_vis["id"], cid)
         client.post(f"/api/gm/campaigns/{cid}/sessions/{s['id']}/npcs",
                     json={"npc_id": npc_vis["id"]}, headers=gm_h)
         client.post(f"/api/gm/campaigns/{cid}/sessions/{s['id']}/npcs",

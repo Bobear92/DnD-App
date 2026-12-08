@@ -36,11 +36,6 @@ const npcService = {
     await api.delete(`/npcs/${npcId}`);
   },
 
-  toggleVisibility: async (npcId) => {
-    const res = await api.patch(`/npcs/${npcId}/visibility`);
-    return res.data;
-  },
-
   uploadImage: async (npcId, file) => {
     const form = new FormData();
     form.append('file', file);

@@ -24,6 +24,7 @@ import {
 import settingsService from '../../settings/settingsService';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
+import RevealControl from '@/shared/components/RevealControl';
 
 const STATUS_STYLES = {
   alive: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
@@ -57,7 +58,6 @@ const toEditForm = (npc) => ({
   occupation: npc.occupation || '',
   alignment: npc.alignment || '',
   status: npc.status || 'alive',
-  is_visible_to_players: npc.is_visible_to_players ?? false,
   age: npc.age || '',
   gender: npc.gender || '',
   height: npc.height || '',
@@ -83,7 +83,7 @@ function sectionFields(form, keys) {
   return Object.fromEntries(keys.map(k => [k, form[k]]));
 }
 
-const CORE_KEYS = ['name', 'race', 'occupation', 'alignment', 'status', 'is_visible_to_players'];
+const CORE_KEYS = ['name', 'race', 'occupation', 'alignment', 'status'];
 const PHYSICAL_KEYS = ['age', 'gender', 'height', 'weight', 'appearance'];
 const PERSONALITY_KEYS = ['voice', 'personality_traits', 'ideals', 'bonds', 'flaws', 'languages'];
 const NARRATIVE_KEYS = ['summary', 'description', 'backstory'];
@@ -483,6 +483,10 @@ export default function NPCDetail() {
 
   const imgUrl = mapNpcImageUrl(npc?.image_path);
   const viewOnly = playerView || !isGm;
+  // Which sections this reader may see: the GM gets all of them; a player only what was shared
+  // (gm/worlds/visibility.py — the backend also blanks the rest, this keeps whole cards from rendering empty).
+  const revealed = new Set(npc?.revealed_sections ?? []);
+  const shows = (section) => revealed.has(section);
 
   // Per-section save/reset controls — rendered as a function call, not a component,
   // so React doesn't treat it as a new component type on every render.
@@ -640,16 +644,6 @@ export default function NPCDetail() {
                     <Label>Alignment</Label>
                     <Input value={editForm.alignment || ''} onChange={e => setField('alignment', e.target.value)} placeholder="e.g. Neutral Good" />
                   </div>
-                  <div className="flex items-center gap-2 pt-5">
-                    <input
-                      type="checkbox"
-                      id="npc-vis"
-                      checked={editForm.is_visible_to_players ?? false}
-                      onChange={e => setField('is_visible_to_players', e.target.checked)}
-                      className="w-4 h-4"
-                    />
-                    <Label htmlFor="npc-vis" className="cursor-pointer">Visible to players</Label>
-                  </div>
                 </div>
                 {renderSectionActions(CORE_KEYS)}
               </div>
@@ -663,6 +657,8 @@ export default function NPCDetail() {
             <TabsTrigger value="info">Info</TabsTrigger>
             <TabsTrigger value="relationships">Relationships</TabsTrigger>
             {isGm && !isWorld && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
+            {/* What players can see of this NPC — its own tab, since one row per campaign/player grows long */}
+            {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
           </TabsList>
 
           {/* ── Info Tab ── */}
@@ -670,7 +666,7 @@ export default function NPCDetail() {
 
             {/* Physical */}
             {(viewOnly
-              ? (npc.age || npc.gender || npc.height || npc.weight || npc.appearance)
+              ? shows('appearance') && (npc.age || npc.gender || npc.height || npc.weight || npc.appearance)
               : true) && (
               <Card>
                 <CardHeader className="pb-3">
@@ -725,7 +721,7 @@ export default function NPCDetail() {
 
             {/* Personality */}
             {(viewOnly
-              ? (npc.voice || npc.personality_traits || npc.ideals || npc.bonds || npc.flaws || (npc.languages && npc.languages.length > 0))
+              ? shows('personality') && (npc.voice || npc.personality_traits || npc.ideals || npc.bonds || npc.flaws || (npc.languages && npc.languages.length > 0))
               : true) && (
               <Card>
                 <CardHeader className="pb-3">
@@ -811,21 +807,20 @@ export default function NPCDetail() {
 
             {/* Narrative — player-visible */}
             {(viewOnly
-              ? (npc.summary || npc.description || npc.backstory)
+              ? (shows('identity') && npc.summary) || (shows('backstory') && (npc.description || npc.backstory))
               : true) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
                     <BookOpen className="w-4 h-4" /> Narrative
-                    {!viewOnly && <Badge variant="outline" className="text-xs ml-auto font-normal">Player visible</Badge>}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {viewOnly ? (
                     <div className="space-y-3">
-                      {npc.summary && <ReadOnlyField label="Summary" value={npc.summary} />}
-                      {npc.description && <ReadOnlyField label="Description" value={npc.description} />}
-                      {npc.backstory && <ReadOnlyField label="Backstory" value={npc.backstory} />}
+                      {shows('identity') && npc.summary && <ReadOnlyField label="Summary" value={npc.summary} />}
+                      {shows('backstory') && npc.description && <ReadOnlyField label="Description" value={npc.description} />}
+                      {shows('backstory') && npc.backstory && <ReadOnlyField label="Backstory" value={npc.backstory} />}
                     </div>
                   ) : (
                     <>
@@ -871,7 +866,7 @@ export default function NPCDetail() {
 
             {/* Location & Media */}
             {(viewOnly
-              ? (npc.last_known_location_id || npc.theme_music_url)
+              ? (shows('whereabouts') && npc.last_known_location_id) || (shows('personality') && npc.theme_music_url)
               : true) && (
               <Card>
                 <CardHeader className="pb-3">
@@ -882,7 +877,7 @@ export default function NPCDetail() {
                 <CardContent className="space-y-3">
                   {viewOnly ? (
                     <div className="space-y-3">
-                      {npc.last_known_location_id && (() => {
+                      {shows('whereabouts') && npc.last_known_location_id && (() => {
                         const loc = allLocations.find(l => l.id === npc.last_known_location_id);
                         return loc ? (
                           <div>
@@ -897,7 +892,7 @@ export default function NPCDetail() {
                           </div>
                         ) : null;
                       })()}
-                      {npc.theme_music_url && (
+                      {shows('personality') && npc.theme_music_url && (
                         <div>
                           <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
                             <Music className="w-3.5 h-3.5" /> Theme Music
@@ -968,13 +963,26 @@ export default function NPCDetail() {
               </Card>
             )}
 
-            {/* Combat Stats — GM only, and only when the campaign uses the rules */}
+            {/* Combat Stats — read-only for a player the GM shared them with */}
+            {viewOnly && showCombatStats && shows('stats') && npc.stats && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Shield className="w-4 h-4" /> Combat Stats
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <pre className="text-xs font-mono whitespace-pre-wrap">{JSON.stringify(npc.stats, null, 2)}</pre>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Combat Stats — GM editor, only when the campaign uses the rules */}
             {isGm && !playerView && showCombatStats && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
                     <Shield className="w-4 h-4" /> Combat Stats
-                    <Badge variant="outline" className="text-xs ml-auto font-normal text-amber-600 border-amber-500/50">Private</Badge>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -1308,6 +1316,19 @@ export default function NPCDetail() {
               )}
             </div>
           </TabsContent>
+
+          {/* ── Sharing Tab (GM only): the "Shared with" picker ── */}
+          {isGm && !playerView && (
+            <TabsContent value="sharing">
+              <RevealControl
+                worldId={npc.world_id}
+                contentType="npc"
+                contentId={npc.id}
+                label="this NPC"
+                onSharedChange={shared => setNpc(n => ({ ...n, is_shared: shared }))}
+              />
+            </TabsContent>
+          )}
 
           {/* ── Player Relationships Tab (GM only) ── */}
           {isGm && (

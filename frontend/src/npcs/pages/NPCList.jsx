@@ -65,7 +65,6 @@ const EMPTY_FORM = {
   alignment: '',
   status: 'alive',
   summary: '',
-  is_visible_to_players: false,
 };
 
 export default function NPCList() {
@@ -136,18 +135,8 @@ export default function NPCList() {
     }
   };
 
-  const handleToggleVisibility = async (npcId, e) => {
-    e.stopPropagation();
-    try {
-      const updated = await npcService.toggleVisibility(npcId);
-      setNpcs(prev => prev.map(n => n.id === npcId ? { ...n, is_visible_to_players: updated.is_visible_to_players } : n));
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to update visibility');
-    }
-  };
-
   const displayed = useMemo(() => {
-    let base = playerView ? npcs.filter(n => n.is_visible_to_players) : npcs;
+    let base = playerView ? npcs.filter(n => n.is_shared) : npcs;
 
     if (statusFilter !== '__all__') {
       base = base.filter(n => n.status === statusFilter);
@@ -229,7 +218,7 @@ export default function NPCList() {
         {playerView && (
           <div className="mb-4 p-3 bg-muted rounded-md text-sm flex items-center gap-2">
             <Users className="w-4 h-4 shrink-0" />
-            Previewing as player — only visible NPCs are shown.
+            Previewing as player — only NPCs shared with someone are shown. Who sees which parts is set on each NPC.
           </div>
         )}
 
@@ -296,7 +285,7 @@ export default function NPCList() {
               {isFiltered
                 ? 'Try adjusting your search or filters.'
                 : playerView
-                ? 'No NPCs have been made visible to players yet.'
+                ? 'No NPCs have been shared with players yet.'
                 : 'Create your first NPC to populate the campaign world.'}
             </p>
             {isGm && !playerView && !isFiltered && (
@@ -328,15 +317,16 @@ export default function NPCList() {
                     )}
                     {isGm && !playerView && (
                       <div className="absolute top-2 right-2 flex gap-1">
-                        <button
-                          onClick={(e) => handleToggleVisibility(npc.id, e)}
-                          className="p-1 rounded bg-black/50 text-white hover:bg-black/70 transition-colors"
-                          title={npc.is_visible_to_players ? 'Visible to players' : 'Hidden from players'}
+                        {/* Read-only marker: sharing (with whom, which sections) is set on the NPC's page */}
+                        <span
+                          className="p-1 rounded bg-black/50 text-white"
+                          title={npc.is_shared ? 'Shared with players' : 'Not shared with anyone'}
+                          data-testid={`npc-shared-${npc.id}`}
                         >
-                          {npc.is_visible_to_players
+                          {npc.is_shared
                             ? <Eye className="w-3.5 h-3.5 text-green-400" />
                             : <EyeOff className="w-3.5 h-3.5" />}
-                        </button>
+                        </span>
                         <button
                           onClick={(e) => handleDelete(npc.id, e)}
                           disabled={deletingId === npc.id}
@@ -443,16 +433,9 @@ export default function NPCList() {
                   onChange={(e) => setForm(f => ({ ...f, summary: e.target.value }))}
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="npc-visible"
-                  checked={form.is_visible_to_players}
-                  onChange={(e) => setForm(f => ({ ...f, is_visible_to_players: e.target.checked }))}
-                  className="w-4 h-4"
-                />
-                <Label htmlFor="npc-visible" className="cursor-pointer">Visible to players</Label>
-              </div>
+              <p className="text-xs text-muted-foreground">
+                New NPCs are shared with no one. Choose who sees what on the NPC&apos;s page.
+              </p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => { setShowCreate(false); setForm(EMPTY_FORM); }}>

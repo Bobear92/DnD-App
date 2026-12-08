@@ -12,7 +12,7 @@ vi.mock('react-router-dom', async () => ({
   useNavigate: () => vi.fn(),
 }));
 vi.mock('../npcService', () => ({
-  default: { getNpcs: vi.fn(), toggleVisibility: vi.fn(), deleteNpc: vi.fn(), createNpc: vi.fn() },
+  default: { getNpcs: vi.fn(), deleteNpc: vi.fn(), createNpc: vi.fn() },
   mapNpcImageUrl: () => null,
 }));
 vi.mock('../../locations/locationService', () => ({
@@ -30,7 +30,7 @@ const PLAYER_CAMPAIGN = { id: 1, name: 'Test Campaign', userRole: 'player', crea
 const makeNpc = (overrides) => ({
   id: 1, name: 'Gareth', race: 'Human', occupation: 'Blacksmith',
   status: 'alive', summary: 'A burly smith.', image_path: null,
-  is_visible_to_players: true, last_known_location_id: null,
+  is_shared: true, last_known_location_id: null,
   ...overrides,
 });
 
@@ -197,5 +197,39 @@ describe('NPCList — GM vs player view', () => {
     renderList();
     await waitFor(() => expect(screen.queryByText('No NPCs Yet')).toBeTruthy());
     expect(screen.queryByText('New NPC')).toBeNull();
+  });
+});
+
+
+describe('NPCList — shared marker (grants)', () => {
+  it('GM sees a read-only shared / not-shared marker per NPC', async () => {
+    npcService.getNpcs.mockResolvedValue([
+      makeNpc({ id: 1, name: 'Elara', is_shared: true }),
+      makeNpc({ id: 2, name: 'Thorn', is_shared: false }),
+    ]);
+    renderList();
+    await screen.findByText('Elara');
+    expect(screen.getByTestId('npc-shared-1').getAttribute('title')).toBe('Shared with players');
+    expect(screen.getByTestId('npc-shared-2').getAttribute('title')).toBe('Not shared with anyone');
+  });
+
+  it('player view previews only NPCs shared with someone', async () => {
+    npcService.getNpcs.mockResolvedValue([
+      makeNpc({ id: 1, name: 'Elara', is_shared: true }),
+      makeNpc({ id: 2, name: 'Thorn', is_shared: false }),
+    ]);
+    renderList();
+    await screen.findByText('Thorn');
+    fireEvent.click(screen.getByRole('button', { name: /player view/i }));
+    expect(screen.getByText('Elara')).toBeTruthy();
+    expect(screen.queryByText('Thorn')).toBeNull();
+  });
+
+  it('the create dialog has no visibility checkbox — sharing is set on the NPC page', async () => {
+    renderList();
+    await screen.findByText('No NPCs Yet');
+    fireEvent.click(screen.getAllByRole('button', { name: /new npc/i })[0]);
+    expect(screen.queryByLabelText('Visible to players')).toBeNull();
+    expect(screen.getByText(/New NPCs are shared with no one/)).toBeTruthy();
   });
 });

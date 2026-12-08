@@ -12,6 +12,7 @@ from gm.worlds.access import require_world_access, require_world_gm
 from gm.campaigns.campaign_tools.calendar.models import CampaignCalendar, CalendarEra, CalendarMonth, EraDirection
 from gm.campaigns.campaign_tools.calendar.service import era_to_absolute, absolute_to_era
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.worlds.visibility import content_view
 from gm.campaigns.campaign_tools.locations.models import Location
 
 
@@ -80,8 +81,17 @@ def _compute_era_dates(
     return result
 
 
-def _event_to_response(db: Session, event: TimelineEvent, is_player: bool):
-    """Attach era_dates, npc_links, and location_links to an event for serialization."""
+def _npc_view(db: Session, world_id: int, user_id: Optional[int], is_player: bool):
+    """Which NPCs a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
+    if not is_player:
+        return None
+    return content_view(db, user_id, world_id, "npc", role="player")
+
+
+def _event_to_response(db: Session, event: TimelineEvent, is_player: bool, user_id: Optional[int] = None):
+    """Attach era_dates, npc_links, and location_links to an event for serialization. A player call passes
+    `user_id`."""
+    npc_view = _npc_view(db, event.world_id, user_id, is_player)
     era_dates = _compute_era_dates(
         db, event.world_id, event.absolute_year, event.month_order, event.day, is_player
     )
@@ -90,7 +100,7 @@ def _event_to_response(db: Session, event: TimelineEvent, is_player: bool):
     npc_links = []
     for link in npc_links_raw:
         npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (not is_player or npc.is_visible_to_players):
+        if npc and (npc_view is None or npc_view.can_see(npc.id)):
             npc_links.append(EventNPCResponse(
                 id=link.id,
                 event_id=link.event_id,
@@ -166,7 +176,7 @@ def get_event(db: Session, world_id: int, event_id: int, user_id: int) -> Timeli
     event = _get_event_or_404(db, world_id, event_id)
     if is_player and not event.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
-    return _event_to_response(db, event, is_player)
+    return _event_to_response(db, event, is_player, user_id)
 
 
 def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) -> TimelineEvent:
@@ -279,11 +289,12 @@ def list_npc_links(db: Session, world_id: int, event_id: int, user_id: int) -> L
     if is_player and not event.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
 
+    npc_view = _npc_view(db, world_id, user_id, is_player)
     links = db.query(TimelineEventNPC).filter(TimelineEventNPC.event_id == event_id).all()
     result = []
     for link in links:
         npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (not is_player or npc.is_visible_to_players):
+        if npc and (npc_view is None or npc_view.can_see(npc.id)):
             result.append(EventNPCResponse(
                 id=link.id, event_id=link.event_id, npc_id=link.npc_id,
                 npc_name=npc.name, description=link.description, created_at=link.created_at,

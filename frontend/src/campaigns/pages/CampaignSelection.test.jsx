@@ -36,7 +36,7 @@ const WORLDS = [
     id: 10, name: 'Yaara', description: 'A whole planet', created_by: 1,
     campaigns: [
       { id: 1, name: 'Lost Mines', description: 'A classic adventure', created_by: 1, world_id: 10 },
-      { id: 4, name: 'Northern Reaches', description: null, created_by: 1, world_id: 10 },
+      { id: 4, name: 'Northern Reaches', description: null, created_by: 1, world_id: 10, status: 'ended' },
     ],
   },
   {
@@ -94,6 +94,12 @@ describe('CampaignSelection — worlds and their campaigns', () => {
     expect(within(yaara).getByText('Northern Reaches')).toBeTruthy();
     const barovia = screen.getByRole('region', { name: 'Barovia' });
     expect(within(barovia).getByText('Curse of Strahd')).toBeTruthy();
+  });
+
+  it('marks an ended campaign (T2: ended campaigns stay listed, read-only)', async () => {
+    renderPage();
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    expect(within(yaara).getAllByText('Ended')).toHaveLength(1);
   });
 
   it('offers Add Campaign only on worlds the user runs', async () => {

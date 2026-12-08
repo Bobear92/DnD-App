@@ -608,7 +608,7 @@ function NpcLinkCard({ items, isGm, allOptions, onAdd, onRemove, onCreate, campa
                 />
                 <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
                   <input type="checkbox" checked={newVisible} onChange={e => setNewVisible(e.target.checked)} />
-                  Visible to players
+                  Share with this campaign
                 </label>
                 <div className="flex gap-2">
                   <Button size="sm" className="h-7 text-xs" onClick={handleCreate} disabled={!newName.trim() || saving}>
@@ -1120,7 +1120,11 @@ export default function SessionDetail() {
     setAllEvents(prev => [...prev, { id: newEvent.id, name: newEvent.title }]);
   }
   async function createAndLinkNpc(npcData, linkDescription) {
-    const newNpc = await npcService.createNpc({ ...npcData, campaign_id: Number(campaignId) });
+    // NPCs are shared by grants: the shared link card's "visible to players" box shares it with this campaign.
+    const { is_visible_to_players: shareWithCampaign, ...fields } = npcData;
+    const newNpc = await npcService.createNpc({
+      ...fields, campaign_id: Number(campaignId), share_with_campaign: !!shareWithCampaign,
+    });
     const link = await sessionService.addNpcLink(campaignId, sessionId, { npc_id: newNpc.id, description: linkDescription });
     setNpcLinks(prev => [...prev, link]);
     setAllNpcs(prev => [...prev, newNpc]);

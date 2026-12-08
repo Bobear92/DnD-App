@@ -1,0 +1,183 @@
+"""What a player may SEE of a world's content — the ONE place this is decided (docs/systems/worlds-and-visibility.md).
+
+The GM shares world content through grants (`ContentGrant`): a piece (`section` NULL) or one named section of it,
+granted to a campaign or to one player. A player sees a piece when a grant for it exists to them, or to any campaign
+of this world they are a member of (ended campaigns included). A section shows only when its piece is visible.
+The GM sees everything. `gm_notes` is never a section and is never revealed.
+
+Adding a revealable type = an entry in `REVEALABLE_TYPES` (model, sections, field → section) and a leak test in
+tests/test_security_leaks.py (`test_content_grants.py` fails without one). If it needs more than that, stop: the
+abstraction is not finished.
+"""
+from dataclasses import dataclass
+from typing import Dict, Iterable, List, Optional, Set, Tuple
+
+from fastapi import HTTPException, status
+from sqlalchemy import and_, or_
+from sqlalchemy.orm import Session
+
+from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.models import Campaign, CampaignMember
+from gm.worlds.access import world_role
+from gm.worlds.models import ContentGrant
+
+GRANTEE_TYPES = ("campaign", "user")
+
+# Fields no grant can reveal.
+NEVER_REVEALED = ("gm_notes",)
+
+
+@dataclass(frozen=True)
+class RevealableType:
+    model: type
+    label: str
+    # section key -> (label shown in the "Shared with" picker, the fields it reveals). Every field NOT listed here
+    # (and not in NEVER_REVEALED) belongs to the piece itself: id, name, timestamps.
+    sections: Dict[str, Tuple[str, Tuple[str, ...]]]
+
+    @property
+    def section_keys(self) -> List[str]:
+        return list(self.sections)
+
+
+REVEALABLE_TYPES: Dict[str, RevealableType] = {
+    "npc": RevealableType(
+        model=NPC,
+        label="NPC",
+        sections={
+            "identity": ("Identity", ("race", "occupation", "alignment", "status", "summary")),
+            "appearance": ("Appearance", ("age", "gender", "height", "weight", "appearance", "image_path")),
+            "personality": ("Personality", ("voice", "personality_traits", "ideals", "bonds", "flaws", "languages",
+                                            "theme_music_url")),
+            "backstory": ("Backstory", ("description", "backstory")),
+            "whereabouts": ("Whereabouts", ("last_known_location_id", "last_seen_notes")),
+            "stats": ("Combat stats", ("stats",)),
+        },
+    ),
+}
+
+
+def get_type(content_type: str) -> RevealableType:
+    spec = REVEALABLE_TYPES.get(content_type)
+    if spec is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown content type '{content_type}'")
+    return spec
+
+
+def _player_grant_filter(db: Session, world_id: int, user_id: int):
+    """Grants that reach this user: to them, or to any campaign of the world they are a member of (ended included)."""
+    my_campaigns = (
+        db.query(CampaignMember.campaign_id)
+        .join(Campaign, Campaign.id == CampaignMember.campaign_id)
+        .filter(Campaign.world_id == world_id, CampaignMember.user_id == user_id)
+    )
+    return or_(
+        and_(ContentGrant.grantee_type == "user", ContentGrant.grantee_id == user_id),
+        and_(ContentGrant.grantee_type == "campaign", ContentGrant.grantee_id.in_(my_campaigns)),
+    )
+
+
+class ContentView:
+    """What one user may see of one content type in one world. One query, built once per request."""
+
+    def __init__(self, db: Session, user_id: int, world_id: int, content_type: str, role: Optional[str] = None):
+        self.spec = get_type(content_type)
+        self.content_type = content_type
+        self.role = role if role is not None else world_role(db, world_id, user_id)
+        self.is_gm = self.role == "gm"
+        self._pieces: Set[int] = set()
+        self._sections: Dict[int, Set[str]] = {}
+        if self.is_gm or self.role is None:
+            return
+        rows = (
+            db.query(ContentGrant.content_id, ContentGrant.section)
+            .filter(ContentGrant.world_id == world_id, ContentGrant.content_type == content_type,
+                    _player_grant_filter(db, world_id, user_id))
+            .all()
+        )
+        for content_id, section in rows:
+            if section is None:
+                self._pieces.add(content_id)
+            else:
+                self._sections.setdefault(content_id, set()).add(section)
+
+    def can_see(self, content_id: int) -> bool:
+        return self.is_gm or content_id in self._pieces
+
+    def visible_ids(self) -> Optional[Set[int]]:
+        """The ids this user may see, or None for the GM (everything). Use it to filter a query."""
+        return None if self.is_gm else set(self._pieces)
+
+    def sections(self, content_id: int) -> List[str]:
+        """Revealed sections, in registry order. Empty when the piece itself is hidden."""
+        if self.is_gm:
+            return self.spec.section_keys
+        if content_id not in self._pieces:
+            return []
+        granted = self._sections.get(content_id, set())
+        return [k for k in self.spec.section_keys if k in granted]
+
+    def require(self, content_id: int) -> None:
+        if not self.can_see(content_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail=f"This {self.spec.label} is not visible to you")
+
+    def redact(self, data: dict, content_id: int) -> dict:
+        """THE serializer helper: blank every field of an unrevealed section (and the never-revealed fields), and say
+        which sections are revealed. The GM gets the data unchanged."""
+        out = dict(data)
+        revealed = self.sections(content_id)
+        out["revealed_sections"] = revealed
+        if self.is_gm:
+            return out
+        for field in NEVER_REVEALED:
+            if field in out:
+                out[field] = None
+        for key, (_, fields) in self.spec.sections.items():
+            if key not in revealed:
+                for field in fields:
+                    if field in out:
+                        out[field] = None
+        return out
+
+
+def content_view(db: Session, user_id: int, world_id: int, content_type: str,
+                 role: Optional[str] = None) -> ContentView:
+    return ContentView(db, user_id, world_id, content_type, role)
+
+
+def visible_ids(db: Session, user_id: int, world_id: int, content_type: str) -> Optional[Set[int]]:
+    return content_view(db, user_id, world_id, content_type).visible_ids()
+
+
+def visible_sections(db: Session, user_id: int, world_id: int, content_type: str, content_id: int) -> List[str]:
+    return content_view(db, user_id, world_id, content_type).sections(content_id)
+
+
+def require_visible(db: Session, user_id: int, world_id: int, content_type: str, content_id: int) -> None:
+    content_view(db, user_id, world_id, content_type).require(content_id)
+
+
+def shared_ids(db: Session, world_id: int, content_type: str, content_ids: Optional[Iterable[int]] = None) -> Set[int]:
+    """For the GM's "shared / not shared" marker: the pieces granted to anyone."""
+    query = db.query(ContentGrant.content_id).filter(
+        ContentGrant.world_id == world_id, ContentGrant.content_type == content_type, ContentGrant.section.is_(None))
+    if content_ids is not None:
+        query = query.filter(ContentGrant.content_id.in_(list(content_ids)))
+    return {cid for (cid,) in query.distinct().all()}
+
+
+def grant_everything(db: Session, world_id: int, content_type: str, content_id: int,
+                     grantee_type: str, grantee_id: int) -> None:
+    """Share a piece and all its sections with one grantee (added to the session; the caller commits). For content
+    created already shared: an NPC a player writes into their story, or one created 'shared with this campaign'."""
+    for section in [None, *get_type(content_type).section_keys]:
+        db.add(ContentGrant(world_id=world_id, content_type=content_type, content_id=content_id, section=section,
+                            grantee_type=grantee_type, grantee_id=grantee_id))
+
+
+def delete_grants(db: Session, content_type: str, content_id: int) -> None:
+    """Called by a content type's delete: grants carry no FK to the content (it is polymorphic)."""
+    db.query(ContentGrant).filter(
+        ContentGrant.content_type == content_type, ContentGrant.content_id == content_id
+    ).delete(synchronize_session=False)

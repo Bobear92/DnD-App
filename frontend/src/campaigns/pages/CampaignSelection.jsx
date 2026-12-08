@@ -78,7 +78,10 @@ function CampaignCard({ campaign, onEnter }) {
   return (
     <Card className="flex flex-col">
       <CardHeader>
-        <CardTitle className="text-lg">{campaign.name}</CardTitle>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          {campaign.name}
+          {campaign.status === 'ended' && <Badge variant="outline">Ended</Badge>}
+        </CardTitle>
         <CardDescription>{campaign.description || 'No description provided'}</CardDescription>
       </CardHeader>
       <CardFooter className="mt-auto">

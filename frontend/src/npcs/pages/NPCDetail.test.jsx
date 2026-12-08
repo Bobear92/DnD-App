@@ -39,20 +39,25 @@ vi.mock('../../settings/settingsService', () => ({
 vi.mock('../../sessions/sessionService', () => ({
   default: { listSessions: vi.fn() },
 }));
+vi.mock('@/shared/revealService', () => ({
+  default: { getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn() },
+}));
 
 import { useCampaign } from '../../campaigns/CampaignContext';
 import npcService from '../npcService';
 import locationService from '../../locations/locationService';
 import settingsService from '../../settings/settingsService';
 import sessionService from '../../sessions/sessionService';
+import revealService from '@/shared/revealService';
 import NPCDetail from './NPCDetail';
 
 const GM_CAMPAIGN = { id: 1, name: 'Test Campaign', userRole: 'gm', created_by: 1 };
 const PLAYER_CAMPAIGN = { id: 1, name: 'Test Campaign', userRole: 'player', created_by: 99 };
 
 const NPC = {
-  id: 1, campaign_id: 1, name: 'Prince Thep', race: 'Gnome', occupation: 'Prince',
-  alignment: 'Neutral Good', status: 'alive', is_visible_to_players: true,
+  id: 1, world_id: 1, name: 'Prince Thep', race: 'Gnome', occupation: 'Prince',
+  alignment: 'Neutral Good', status: 'alive', is_shared: true,
+  revealed_sections: ['identity', 'appearance', 'personality', 'backstory', 'whereabouts', 'stats'],
   age: null, gender: null, height: null, weight: null, appearance: null,
   voice: null, personality_traits: null, ideals: null, bonds: null, flaws: null,
   languages: [], summary: 'A noble gnome prince.', description: null, backstory: null,
@@ -73,6 +78,12 @@ beforeEach(() => {
   npcService.getCampaignDetails.mockResolvedValue({ id: 1, members: [] });
   locationService.getLocations.mockResolvedValue([]);
   settingsService.getEventsForNpc.mockResolvedValue([]);
+  revealService.getGrants.mockResolvedValue({
+    content_type: 'npc', content_id: 1,
+    sections: [{ key: 'identity', label: 'Identity' }, { key: 'backstory', label: 'Backstory' }],
+    grants: [],
+  });
+  revealService.getGrantees.mockResolvedValue({ campaigns: [{ id: 1, name: 'Test Campaign', status: 'active' }], players: [] });
   settingsService.getEvents.mockResolvedValue([]);
   settingsService.getCalendar.mockResolvedValue({ eras: [], months: [] });
   settingsService.getEventNpcs.mockResolvedValue([]);
@@ -348,5 +359,59 @@ describe('NPCDetail — campaign mode', () => {
     await screen.findByText('Prince Thep');
     expect(screen.queryByText('Combat Stats')).not.toBeInTheDocument();
     expect(screen.getAllByText('Timeline Events').length).toBeGreaterThan(0);
+  });
+});
+
+
+describe('NPCDetail — sharing (grants)', () => {
+  it('GM finds the Shared with picker on its own Sharing tab, keyed by the NPC world', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    const tab = await screen.findByTestId('sharing-tab');
+    expect(screen.queryByTestId('reveal-control')).toBeNull(); // not on the Info tab
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    expect(await screen.findByText('Not shared — only you can see this NPC.')).toBeTruthy();
+    expect(revealService.getGrants).toHaveBeenCalledWith(1, 'npc', 1);
+  });
+
+  it('the old "Visible to players" checkbox is gone', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await screen.findByText('Prince Thep');
+    expect(screen.queryByLabelText('Visible to players')).toBeNull();
+  });
+
+  it('a player gets no Shared with picker', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderDetail();
+    await screen.findByText('A noble gnome prince.');
+    expect(screen.queryByTestId('reveal-control')).toBeNull();
+    expect(screen.queryByTestId('sharing-tab')).toBeNull();
+    expect(revealService.getGrants).not.toHaveBeenCalled();
+  });
+
+  it('a player sees only the revealed sections', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({
+      ...NPC, gm_notes: null, is_shared: null,
+      backstory: 'Exiled at birth.', voice: 'Squeaky', stats: { AC: 12 },
+      revealed_sections: ['identity'],
+    });
+    renderDetail();
+    expect(await screen.findByText('A noble gnome prince.')).toBeTruthy(); // identity: the summary
+    expect(screen.queryByText('Exiled at birth.')).toBeNull();            // backstory not shared
+    expect(screen.queryByText('Squeaky')).toBeNull();                     // personality not shared
+    expect(screen.queryByText('Combat Stats')).toBeNull();                // stats not shared
+  });
+
+  it('a player sees shared combat stats read-only', async () => {
+    useCampaign.mockReturnValue({ campaign: { ...PLAYER_CAMPAIGN, campaign_mode: 'full' } });
+    npcService.getNpc.mockResolvedValue({
+      ...NPC, gm_notes: null, stats: { AC: 12 }, revealed_sections: ['identity', 'stats'],
+    });
+    renderDetail();
+    expect(await screen.findByText('Combat Stats')).toBeTruthy();
+    expect(screen.getByText(/"AC": 12/)).toBeTruthy();
   });
 });

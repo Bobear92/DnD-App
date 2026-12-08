@@ -1,11 +1,10 @@
-from tests.conftest import make_user, make_campaign, invite_player
+from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
 
 NPC_PAYLOAD = {
     "name": "Gareth the Blacksmith",
     "race": "Human",
     "occupation": "Blacksmith",
     "alignment": "Neutral Good",
-    "is_visible_to_players": False,
 }
 
 
@@ -14,12 +13,14 @@ def make_npc(client, gm_headers, campaign_id, *, visible=False, name="Gareth the
         **NPC_PAYLOAD,
         "campaign_id": campaign_id,
         "name": name,
-        "is_visible_to_players": visible,
         **kwargs,
     }
     resp = client.post("/api/gm/campaigns/npcs", json=payload, headers=gm_headers)
     assert resp.status_code == 201, resp.text
-    return resp.json()["id"]
+    npc_id = resp.json()["id"]
+    if visible:
+        share_npc_with_campaign(client, gm_headers, npc_id, campaign_id)
+    return npc_id
 
 
 # ── Create ─────────────────────────────────────────────────────────────────────
@@ -35,7 +36,7 @@ class TestCreateNPC:
         )
         assert resp.status_code == 201
         assert resp.json()["name"] == "Gareth the Blacksmith"
-        assert resp.json()["is_visible_to_players"] is False
+        assert resp.json()["is_shared"] is False
 
     def test_gm_can_create_npc_with_all_new_fields(self, client):
         h, _ = make_user(client, 1)
@@ -249,28 +250,36 @@ class TestDeleteNPC:
         assert resp.status_code == 403
 
 
-# ── Visibility toggle ──────────────────────────────────────────────────────────
+# ── Sharing (grants; the full matrix is tests/test_content_grants.py) ─────────
 
-class TestNPCVisibility:
-    def test_gm_can_toggle_visibility(self, client):
+class TestNPCSharing:
+    def test_is_shared_follows_the_grants(self, client):
         h, _ = make_user(client, 1)
         campaign_id = make_campaign(client, h)
-        npc_id = make_npc(client, h, campaign_id, visible=False)
+        npc_id = make_npc(client, h, campaign_id)
+        assert client.get(f"/api/gm/campaigns/npcs/{npc_id}", headers=h).json()["is_shared"] is False
 
-        resp = client.patch(f"/api/gm/campaigns/npcs/{npc_id}/visibility", headers=h)
-        assert resp.status_code == 200
-        assert resp.json()["is_visible_to_players"] is True
+        share_npc_with_campaign(client, h, npc_id, campaign_id)
+        assert client.get(f"/api/gm/campaigns/npcs/{npc_id}", headers=h).json()["is_shared"] is True
 
-        resp = client.patch(f"/api/gm/campaigns/npcs/{npc_id}/visibility", headers=h)
-        assert resp.json()["is_visible_to_players"] is False
+        share_npc_with_campaign(client, h, npc_id, campaign_id, piece=False, sections=[])
+        assert client.get(f"/api/gm/campaigns/npcs/{npc_id}", headers=h).json()["is_shared"] is False
 
-    def test_player_cannot_toggle_visibility(self, client):
+    def test_the_old_visibility_toggle_is_gone(self, client):
+        h, _ = make_user(client, 1)
+        campaign_id = make_campaign(client, h)
+        npc_id = make_npc(client, h, campaign_id)
+        assert client.patch(f"/api/gm/campaigns/npcs/{npc_id}/visibility", headers=h).status_code in (404, 405)
+
+    def test_player_cannot_share(self, client):
         h_gm, _ = make_user(client, 1)
         h_player, uid_player = make_user(client, 2)
         campaign_id = make_campaign(client, h_gm)
         invite_player(client, h_gm, campaign_id, uid_player)
         npc_id = make_npc(client, h_gm, campaign_id, visible=True)
-        resp = client.patch(f"/api/gm/campaigns/npcs/{npc_id}/visibility", headers=h_player)
+        world_id = client.get(f"/api/gm/campaigns/npcs/{npc_id}", headers=h_gm).json()["world_id"]
+        resp = client.put(f"/api/gm/worlds/{world_id}/grants/npc/{npc_id}",
+                          json={"grantee_type": "user", "grantee_id": uid_player, "piece": True}, headers=h_player)
         assert resp.status_code == 403
 
 

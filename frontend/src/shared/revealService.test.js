@@ -1,0 +1,40 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const mockApi = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
+vi.mock('@/lib/apiClient', () => ({ createApiClient: vi.fn(() => mockApi) }));
+
+import { createApiClient } from '@/lib/apiClient';
+import revealService from './revealService';
+
+const CLIENT_URL = createApiClient.mock.calls[0][0];
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('revealService', () => {
+  it('talks to /gm/worlds through the shared api client', () => {
+    expect(CLIENT_URL).toMatch(/\/gm\/worlds$/);
+  });
+
+  it('getGrants reads a piece\'s grants on its world', async () => {
+    mockApi.get.mockResolvedValue({ data: { grants: [] } });
+    expect(await revealService.getGrants(5, 'npc', 9)).toEqual({ grants: [] });
+    expect(mockApi.get).toHaveBeenCalledWith('/5/grants/npc/9');
+  });
+
+  it('setGrant puts one grantee\'s piece + sections and returns the new grants', async () => {
+    mockApi.put.mockResolvedValue({ data: { grants: [{ grantee_id: 3 }] } });
+    const result = await revealService.setGrant(5, 'npc', 9, {
+      grantee_type: 'campaign', grantee_id: 3, piece: true, sections: ['identity'], extra: 'dropped',
+    });
+    expect(mockApi.put).toHaveBeenCalledWith('/5/grants/npc/9', {
+      grantee_type: 'campaign', grantee_id: 3, piece: true, sections: ['identity'],
+    });
+    expect(result.grants[0].grantee_id).toBe(3);
+  });
+
+  it('getGrantees lists the world\'s campaigns and players', async () => {
+    mockApi.get.mockResolvedValue({ data: { campaigns: [], players: [] } });
+    await revealService.getGrantees(5);
+    expect(mockApi.get).toHaveBeenCalledWith('/5/grantees');
+  });
+});

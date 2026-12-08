@@ -136,12 +136,13 @@ class LocationNPCResponse(BaseModel):
     id: Optional[int] = None  # None for last_seen NPCs (no junction row)
     npc_id: int
     name: str
-    race: str
+    # Null for a player when the NPC's section holding it is not shared (gm/worlds/visibility.py).
+    race: Optional[str] = None
     occupation: Optional[str] = None
     summary: Optional[str] = None
     description: Optional[str] = None  # junction role description or last_seen_notes
     image_path: Optional[str] = None
-    is_visible_to_players: bool
+    is_shared: Optional[bool] = None  # GM only: the NPC is shared with someone
     source: str = "linked"  # "linked" (manual junction) or "last_seen" (last_known_location_id)
 
     class Config:
