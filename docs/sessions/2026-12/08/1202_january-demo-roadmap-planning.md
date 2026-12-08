@@ -3,14 +3,14 @@ session_id: 929a57ad-dc24-43fc-9e37-256ac8ba10cd
 title: January demo roadmap and AI-workflow trim
 date: 2026-12-08
 started: 12:02
-branch: feature/ai-workflow-trim
+branch: feature/commit-attribution
 area: tooling
 tags: [docs, tooling, consolidation, claude-md, ai-workflow, worldbuilding-demo]
 issues: []
 summary: Planned the Jan world-building demo; folded 3 duplicate agents into skills, CLAUDE.md 54→44 KB, budget 48 KB
-turns: 3
+turns: 5
 stepped_in: false
-last_uuid: 0c6d17f4-c2bc-456a-9339-883b204e7965
+last_uuid: 3b77ace1-8576-4468-a26c-25caffb6dca9
 ---
 
 # January demo roadmap and AI-workflow trim
@@ -144,3 +144,41 @@ last_uuid: 0c6d17f4-c2bc-456a-9339-883b204e7965
 > - The server-restart and git-workflow sections are condensed, with …
 
 **Files edited:** `.claude/commands/new-frontend-page.md`, `.claude/commands/new-backend-module.md`, `docs/testing.md`, `docs/systems/calendar.md`, `CLAUDE.md` · **Commands run:** 18
+
+### 4. 2026-12-08 12:54
+
+**Robert:**
+> Lets ship then move to #2 in a new session. 
+> 
+> /ship-it
+
+**Claude:**
+> Shipped: `main` is now at **9a107f3** and pushed, and the feature branch is deleted.
+> 
+> - **Checks:** all 4,028 frontend tests passed. The backend coverage check and the in-app check were skipped because this change was docs, skills and one test, with nothing that runs in the app.
+> - **Session log:** written and included in the commit. It's in [docs/sessions/2026-12/08/](docs/sessions/2026-12/08/), and the questions for #2 are under Open threads.
+> - **Production:** not touched. This change never shows up on the live site, so there's nothing to `/release`.
+> 
+> One thing for you to decide: CLAUDE.md tells me to sign commits "Claude Opus 4.8", but I'm now Opus 5.5. I followed CLAUDE.md for this commit. Tell me if you want the line updated.
+> 
+> For #2 next session, these are the answers I'll need first:
+> - Will one world host more than one campaign?
+> - Is session 0 content already going into production? …
+
+**Commands run:** 4
+
+### 5. 2026-12-08 13:01
+
+**Robert:**
+> Sign the commits with whatever agent you are on
+
+**Claude:**
+> From now on, commits will be signed with whichever model I'm running on, which is currently Claude Opus 5.5.
+> 
+> I made the rule say "the model you are running on" instead of naming a model, so it won't go stale again when the model changes. Two files changed:
+> - `CLAUDE.md` (line 98)
+> - the `/ship-it` commit template in `.claude/commands/ship-it.md`
+> 
+> This is on a new branch, `feature/commit-attribution`, and isn't committed yet. Only docs changed and CLAUDE.md is 44.1 KB, still under the 48 KB limit. Run `/ship-it` when you want it on `main`, or start the next session on it and it'll ship with the #2 work.
+
+**Commands run:** 2

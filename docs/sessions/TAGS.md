@@ -159,4 +159,6 @@ Open-ended: add a feat, named feature or pool option when a session does real wo
 - `tireless-spirit` — Samurai Tireless Spirit (initiative regain)
 - `starting-equipment` — character-creation starting equipment / weapon picker
 - `campaign-mode` — world-building-only mode (`campaign_mode`, `campaignFeatures.js`, `FeatureRoute`)
+- `worlds` — the World → Campaign structure (a GM's World holds several campaigns; `docs/tickets/world-vs-campaign.md`)
+- `visibility` — what players can see: `content_grants`, campaign/player grants, revealable sections, `<RevealControl>`
 - `race-traits` — racial traits and where they surface (`raceTraitsData.js`)

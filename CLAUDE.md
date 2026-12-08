@@ -95,7 +95,7 @@ When unsure whether a tripwire applies, raise it anyway — a 10-second flag is 
 
 **Migrations must be expand → contract** (add now, drop/rename in a later release); an autogenerate "rename" is a drop + add that deletes data.
 
-Commit messages end with `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`. Keep merges fast-forward (no merge commits); if `--ff-only` fails because `main` moved, rebase the feature branch on `main`, re-run tests, then merge.
+Commit messages end with `Co-Authored-By: Claude <model you are running on> <noreply@anthropic.com>` — name the current model (e.g. `Claude Opus 5.5`), never a hardcoded one. Keep merges fast-forward (no merge commits); if `--ff-only` fails because `main` moved, rebase the feature branch on `main`, re-run tests, then merge.
 
 **Enforced** (a whole feature once landed as a direct commit on `main`): `.claude/hooks/feature-branch-guard.mjs` blocks
 the FIRST repo edit on `main`/`master`/`production` once per session — a backstop, not the trigger; branching at session
