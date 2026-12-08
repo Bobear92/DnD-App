@@ -129,7 +129,7 @@ git add <specific files — never git add -A blindly>
 git commit -m "$(cat <<'EOF'
 <concise summary of what was built/fixed and why>
 
-Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+Co-Authored-By: Claude <the model you are running on, e.g. Opus 5.5> <noreply@anthropic.com>
 EOF
 )"
 ```
