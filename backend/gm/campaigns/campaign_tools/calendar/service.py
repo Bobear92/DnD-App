@@ -12,29 +12,18 @@ from .schemas import (
     WeekdayCreate, WeekdayUpdate,
     CalendarResponse,
 )
-from gm.campaigns.models import CampaignMember
+from gm.worlds.access import require_world_access, require_world_gm
 
 
 # ── Auth helpers ──────────────────────────────────────────────────────────────
 
-def _require_gm(db: Session, campaign_id: int, user_id: int) -> None:
-    member = db.query(CampaignMember).filter(
-        CampaignMember.campaign_id == campaign_id,
-        CampaignMember.user_id == user_id,
-        CampaignMember.role == "gm",
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the GM can perform this action")
+def _require_gm(db: Session, world_id: int, user_id: int) -> None:
+    require_world_gm(db, world_id, user_id)
 
 
-def _require_member(db: Session, campaign_id: int, user_id: int) -> CampaignMember:
-    member = db.query(CampaignMember).filter(
-        CampaignMember.campaign_id == campaign_id,
-        CampaignMember.user_id == user_id,
-    ).first()
-    if not member:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You must be a member of this campaign")
-    return member
+def _require_member(db: Session, world_id: int, user_id: int) -> str:
+    """The caller's role in the world ('gm' | 'player'); 403 when they have none."""
+    return require_world_access(db, world_id, user_id)
 
 
 # ── Era math ──────────────────────────────────────────────────────────────────
@@ -123,13 +112,13 @@ def _compute_era_range(
 
 # ── Calendar CRUD ─────────────────────────────────────────────────────────────
 
-def get_calendar(db: Session, campaign_id: int, user_id: int):
-    member = _require_member(db, campaign_id, user_id)
-    cal = db.query(CampaignCalendar).filter(CampaignCalendar.campaign_id == campaign_id).first()
+def get_calendar(db: Session, world_id: int, user_id: int):
+    role = _require_member(db, world_id, user_id)
+    cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
     if not cal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this campaign")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this world")
     cal = _load_calendar(db, cal)
-    if member.role == "gm":
+    if role == "gm":
         return cal
     return _player_calendar(cal)
 
@@ -151,13 +140,13 @@ def _player_calendar(cal: CampaignCalendar) -> CalendarResponse:
     return resp.model_copy(update=update)
 
 
-def create_calendar(db: Session, campaign_id: int, data: CalendarCreate, user_id: int) -> CampaignCalendar:
-    _require_gm(db, campaign_id, user_id)
-    existing = db.query(CampaignCalendar).filter(CampaignCalendar.campaign_id == campaign_id).first()
+def create_calendar(db: Session, world_id: int, data: CalendarCreate, user_id: int) -> CampaignCalendar:
+    _require_gm(db, world_id, user_id)
+    existing = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
     if existing:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A calendar already exists for this campaign")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A calendar already exists for this world")
     cal = CampaignCalendar(
-        campaign_id=campaign_id,
+        world_id=world_id,
         name=data.name,
         days_per_month=data.days_per_month,
         use_weeks=data.use_weeks,
@@ -190,11 +179,11 @@ def create_calendar(db: Session, campaign_id: int, data: CalendarCreate, user_id
     return _load_calendar(db, cal)
 
 
-def update_calendar(db: Session, campaign_id: int, data: CalendarUpdate, user_id: int) -> CampaignCalendar:
-    _require_gm(db, campaign_id, user_id)
-    cal = db.query(CampaignCalendar).filter(CampaignCalendar.campaign_id == campaign_id).first()
+def update_calendar(db: Session, world_id: int, data: CalendarUpdate, user_id: int) -> CampaignCalendar:
+    _require_gm(db, world_id, user_id)
+    cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
     if not cal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this campaign")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this world")
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(cal, field, value)
     db.commit()
@@ -233,9 +222,9 @@ def _load_calendar(db: Session, cal: CampaignCalendar):
 
 # ── Season CRUD ───────────────────────────────────────────────────────────────
 
-def create_season(db: Session, campaign_id: int, data: SeasonCreate, user_id: int) -> CalendarSeason:
-    _require_gm(db, campaign_id, user_id)
-    cal = _get_calendar_or_404(db, campaign_id)
+def create_season(db: Session, world_id: int, data: SeasonCreate, user_id: int) -> CalendarSeason:
+    _require_gm(db, world_id, user_id)
+    cal = _get_calendar_or_404(db, world_id)
     season = CalendarSeason(calendar_id=cal.id, name=data.name, order_index=data.order_index)
     db.add(season)
     db.commit()
@@ -243,9 +232,9 @@ def create_season(db: Session, campaign_id: int, data: SeasonCreate, user_id: in
     return season
 
 
-def update_season(db: Session, campaign_id: int, season_id: int, data: SeasonUpdate, user_id: int) -> CalendarSeason:
-    _require_gm(db, campaign_id, user_id)
-    season = _get_season_or_404(db, campaign_id, season_id)
+def update_season(db: Session, world_id: int, season_id: int, data: SeasonUpdate, user_id: int) -> CalendarSeason:
+    _require_gm(db, world_id, user_id)
+    season = _get_season_or_404(db, world_id, season_id)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(season, field, value)
     db.commit()
@@ -253,20 +242,20 @@ def update_season(db: Session, campaign_id: int, season_id: int, data: SeasonUpd
     return season
 
 
-def delete_season(db: Session, campaign_id: int, season_id: int, user_id: int) -> None:
-    _require_gm(db, campaign_id, user_id)
-    season = _get_season_or_404(db, campaign_id, season_id)
+def delete_season(db: Session, world_id: int, season_id: int, user_id: int) -> None:
+    _require_gm(db, world_id, user_id)
+    season = _get_season_or_404(db, world_id, season_id)
     db.delete(season)
     db.commit()
 
 
 # ── Month CRUD ────────────────────────────────────────────────────────────────
 
-def create_month(db: Session, campaign_id: int, data: MonthCreate, user_id: int) -> CalendarMonth:
-    _require_gm(db, campaign_id, user_id)
-    cal = _get_calendar_or_404(db, campaign_id)
+def create_month(db: Session, world_id: int, data: MonthCreate, user_id: int) -> CalendarMonth:
+    _require_gm(db, world_id, user_id)
+    cal = _get_calendar_or_404(db, world_id)
     if data.season_id:
-        _get_season_or_404(db, campaign_id, data.season_id)
+        _get_season_or_404(db, world_id, data.season_id)
     month = CalendarMonth(
         calendar_id=cal.id,
         season_id=data.season_id,
@@ -280,11 +269,11 @@ def create_month(db: Session, campaign_id: int, data: MonthCreate, user_id: int)
     return month
 
 
-def update_month(db: Session, campaign_id: int, month_id: int, data: MonthUpdate, user_id: int) -> CalendarMonth:
-    _require_gm(db, campaign_id, user_id)
-    month = _get_month_or_404(db, campaign_id, month_id)
+def update_month(db: Session, world_id: int, month_id: int, data: MonthUpdate, user_id: int) -> CalendarMonth:
+    _require_gm(db, world_id, user_id)
+    month = _get_month_or_404(db, world_id, month_id)
     if data.season_id:
-        _get_season_or_404(db, campaign_id, data.season_id)
+        _get_season_or_404(db, world_id, data.season_id)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(month, field, value)
     db.commit()
@@ -292,18 +281,18 @@ def update_month(db: Session, campaign_id: int, month_id: int, data: MonthUpdate
     return month
 
 
-def delete_month(db: Session, campaign_id: int, month_id: int, user_id: int) -> None:
-    _require_gm(db, campaign_id, user_id)
-    month = _get_month_or_404(db, campaign_id, month_id)
+def delete_month(db: Session, world_id: int, month_id: int, user_id: int) -> None:
+    _require_gm(db, world_id, user_id)
+    month = _get_month_or_404(db, world_id, month_id)
     db.delete(month)
     db.commit()
 
 
 # ── Era CRUD ──────────────────────────────────────────────────────────────────
 
-def create_era(db: Session, campaign_id: int, data: EraCreate, user_id: int) -> CalendarEra:
-    _require_gm(db, campaign_id, user_id)
-    cal = _get_calendar_or_404(db, campaign_id)
+def create_era(db: Session, world_id: int, data: EraCreate, user_id: int) -> CalendarEra:
+    _require_gm(db, world_id, user_id)
+    cal = _get_calendar_or_404(db, world_id)
 
     existing_eras = db.query(CalendarEra).filter(CalendarEra.calendar_id == cal.id).count()
     is_primary = existing_eras == 0  # first era becomes primary
@@ -372,9 +361,9 @@ def create_era(db: Session, campaign_id: int, data: EraCreate, user_id: int) -> 
     return era
 
 
-def update_era(db: Session, campaign_id: int, era_id: int, data: EraUpdate, user_id: int) -> CalendarEra:
-    _require_gm(db, campaign_id, user_id)
-    era = _get_era_or_404(db, campaign_id, era_id)
+def update_era(db: Session, world_id: int, era_id: int, data: EraUpdate, user_id: int) -> CalendarEra:
+    _require_gm(db, world_id, user_id)
+    era = _get_era_or_404(db, world_id, era_id)
 
     if data.is_current is True:
         db.query(CalendarEra).filter(
@@ -396,9 +385,9 @@ def update_era(db: Session, campaign_id: int, era_id: int, data: EraUpdate, user
     return era
 
 
-def delete_era(db: Session, campaign_id: int, era_id: int, user_id: int) -> None:
-    _require_gm(db, campaign_id, user_id)
-    era = _get_era_or_404(db, campaign_id, era_id)
+def delete_era(db: Session, world_id: int, era_id: int, user_id: int) -> None:
+    _require_gm(db, world_id, user_id)
+    era = _get_era_or_404(db, world_id, era_id)
     if era.is_primary:
         other_count = db.query(CalendarEra).filter(
             CalendarEra.calendar_id == era.calendar_id,
@@ -415,10 +404,10 @@ def delete_era(db: Session, campaign_id: int, era_id: int, user_id: int) -> None
 
 
 def update_era_visibility(
-    db: Session, campaign_id: int, era_id: int, data: EraVisibilityUpdate, user_id: int
+    db: Session, world_id: int, era_id: int, data: EraVisibilityUpdate, user_id: int
 ) -> CalendarEra:
-    _require_gm(db, campaign_id, user_id)
-    era = _get_era_or_404(db, campaign_id, era_id)
+    _require_gm(db, world_id, user_id)
+    era = _get_era_or_404(db, world_id, era_id)
     era.is_visible_to_players = data.is_visible_to_players
     db.commit()
     db.refresh(era)
@@ -427,15 +416,15 @@ def update_era_visibility(
 
 # ── Internal fetchers ─────────────────────────────────────────────────────────
 
-def _get_calendar_or_404(db: Session, campaign_id: int) -> CampaignCalendar:
-    cal = db.query(CampaignCalendar).filter(CampaignCalendar.campaign_id == campaign_id).first()
+def _get_calendar_or_404(db: Session, world_id: int) -> CampaignCalendar:
+    cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
     if not cal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this campaign")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this world")
     return cal
 
 
-def _get_season_or_404(db: Session, campaign_id: int, season_id: int) -> CalendarSeason:
-    cal = _get_calendar_or_404(db, campaign_id)
+def _get_season_or_404(db: Session, world_id: int, season_id: int) -> CalendarSeason:
+    cal = _get_calendar_or_404(db, world_id)
     season = db.query(CalendarSeason).filter(
         CalendarSeason.id == season_id,
         CalendarSeason.calendar_id == cal.id,
@@ -445,8 +434,8 @@ def _get_season_or_404(db: Session, campaign_id: int, season_id: int) -> Calenda
     return season
 
 
-def _get_month_or_404(db: Session, campaign_id: int, month_id: int) -> CalendarMonth:
-    cal = _get_calendar_or_404(db, campaign_id)
+def _get_month_or_404(db: Session, world_id: int, month_id: int) -> CalendarMonth:
+    cal = _get_calendar_or_404(db, world_id)
     month = db.query(CalendarMonth).filter(
         CalendarMonth.id == month_id,
         CalendarMonth.calendar_id == cal.id,
@@ -456,8 +445,8 @@ def _get_month_or_404(db: Session, campaign_id: int, month_id: int) -> CalendarM
     return month
 
 
-def _get_era_or_404(db: Session, campaign_id: int, era_id: int) -> CalendarEra:
-    cal = _get_calendar_or_404(db, campaign_id)
+def _get_era_or_404(db: Session, world_id: int, era_id: int) -> CalendarEra:
+    cal = _get_calendar_or_404(db, world_id)
     era = db.query(CalendarEra).filter(
         CalendarEra.id == era_id,
         CalendarEra.calendar_id == cal.id,
@@ -467,8 +456,8 @@ def _get_era_or_404(db: Session, campaign_id: int, era_id: int) -> CalendarEra:
     return era
 
 
-def _get_weekday_or_404(db: Session, campaign_id: int, weekday_id: int) -> CalendarWeekday:
-    cal = _get_calendar_or_404(db, campaign_id)
+def _get_weekday_or_404(db: Session, world_id: int, weekday_id: int) -> CalendarWeekday:
+    cal = _get_calendar_or_404(db, world_id)
     weekday = db.query(CalendarWeekday).filter(
         CalendarWeekday.id == weekday_id,
         CalendarWeekday.calendar_id == cal.id,
@@ -480,9 +469,9 @@ def _get_weekday_or_404(db: Session, campaign_id: int, weekday_id: int) -> Calen
 
 # ── Weekday CRUD ──────────────────────────────────────────────────────────────
 
-def create_weekday(db: Session, campaign_id: int, data: WeekdayCreate, user_id: int) -> CalendarWeekday:
-    _require_gm(db, campaign_id, user_id)
-    cal = _get_calendar_or_404(db, campaign_id)
+def create_weekday(db: Session, world_id: int, data: WeekdayCreate, user_id: int) -> CalendarWeekday:
+    _require_gm(db, world_id, user_id)
+    cal = _get_calendar_or_404(db, world_id)
     weekday = CalendarWeekday(calendar_id=cal.id, name=data.name, order_index=data.order_index)
     db.add(weekday)
     db.commit()
@@ -490,9 +479,9 @@ def create_weekday(db: Session, campaign_id: int, data: WeekdayCreate, user_id: 
     return weekday
 
 
-def update_weekday(db: Session, campaign_id: int, weekday_id: int, data: WeekdayUpdate, user_id: int) -> CalendarWeekday:
-    _require_gm(db, campaign_id, user_id)
-    weekday = _get_weekday_or_404(db, campaign_id, weekday_id)
+def update_weekday(db: Session, world_id: int, weekday_id: int, data: WeekdayUpdate, user_id: int) -> CalendarWeekday:
+    _require_gm(db, world_id, user_id)
+    weekday = _get_weekday_or_404(db, world_id, weekday_id)
     for field, value in data.model_dump(exclude_unset=True).items():
         setattr(weekday, field, value)
     db.commit()
@@ -500,8 +489,8 @@ def update_weekday(db: Session, campaign_id: int, weekday_id: int, data: Weekday
     return weekday
 
 
-def delete_weekday(db: Session, campaign_id: int, weekday_id: int, user_id: int) -> None:
-    _require_gm(db, campaign_id, user_id)
-    weekday = _get_weekday_or_404(db, campaign_id, weekday_id)
+def delete_weekday(db: Session, world_id: int, weekday_id: int, user_id: int) -> None:
+    _require_gm(db, world_id, user_id)
+    weekday = _get_weekday_or_404(db, world_id, weekday_id)
     db.delete(weekday)
     db.commit()

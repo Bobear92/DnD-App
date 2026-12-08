@@ -7,6 +7,8 @@ CampaignMode = Literal["full", "worldbuilding"]
 
 class CampaignCreate(BaseModel):
     name: str
+    # The world to create it in (you must be its GM). Left out, a new world is started, named after the campaign.
+    world_id: Optional[int] = None
     description: Optional[str] = None
     edition: str = "5e"
     use_alignment: bool = True
@@ -55,6 +57,8 @@ class CampaignMemberResponse(BaseModel):
 
 class CampaignResponse(BaseModel):
     id: int
+    world_id: int
+    world_name: Optional[str] = None
     name: str
     description: Optional[str]
     edition: str
@@ -77,6 +81,8 @@ class CampaignResponse(BaseModel):
 
 class CampaignListItem(BaseModel):
     id: int
+    world_id: int
+    world_name: Optional[str] = None
     name: str
     description: Optional[str]
     edition: str

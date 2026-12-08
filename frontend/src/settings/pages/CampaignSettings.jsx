@@ -1,12 +1,10 @@
 import { useParams } from 'react-router-dom';
-import { useCampaign } from '../../campaigns/CampaignContext';
 import { Clock } from 'lucide-react';
 import CalendarTab from './CalendarTab';
+import { useContentScope } from '@/shared/contentScope';
 
 export default function CampaignSettings() {
-  const { campaignId } = useParams();
-  const { campaign } = useCampaign();
-  const isGm = campaign?.userRole === 'gm';
+  const { scope, isWorld, isGm, name: scopeName } = useContentScope();
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -14,7 +12,7 @@ export default function CampaignSettings() {
         <Clock className="w-6 h-6" />
         <h1 className="text-2xl font-bold">Calendar</h1>
       </div>
-      <CalendarTab campaignId={campaignId} isGm={isGm} />
+      <CalendarTab scope={scope} isGm={isGm} />
     </div>
   );
 }

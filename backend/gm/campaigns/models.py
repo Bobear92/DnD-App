@@ -2,11 +2,15 @@ from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, Text, Bool
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from shared.database import Base
+from gm.worlds.models import World  # noqa: F401 — registers the World mapper for the relationship below
 
 class Campaign(Base):
     __tablename__ = "campaigns"
 
     id = Column(Integer, primary_key=True, index=True)
+    # Every campaign lives in a world; the world owns the shared content (docs/tickets/world-vs-campaign.md).
+    # No ON DELETE: a world can only be deleted once it has no campaigns (gm/worlds/service.py delete_world).
+    world_id = Column(Integer, ForeignKey("worlds.id"), nullable=False, index=True)
     name = Column(String, nullable=False)
     description = Column(Text, nullable=True)
     edition = Column(String(10), default="5e", nullable=False)
@@ -24,7 +28,12 @@ class Campaign(Base):
     
     # Relationships
     members = relationship("CampaignMember", back_populates="campaign")
-    
+    world = relationship("World", back_populates="campaigns")
+
+    @property
+    def world_name(self):
+        return self.world.name if self.world else None
+
     def __repr__(self):
         return f"<Campaign(id={self.id}, name='{self.name}')>"
 

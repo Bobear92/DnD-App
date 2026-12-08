@@ -275,7 +275,7 @@ function WeekdayRow({ weekday, isGm, onUpdate, onDelete }) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export default function CalendarTab({ campaignId, isGm }) {
+export default function CalendarTab({ scope, isGm }) {
   const [calendar, setCalendar] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -304,7 +304,7 @@ export default function CalendarTab({ campaignId, isGm }) {
     setLoading(true);
     setError('');
     try {
-      const cal = await settingsService.getCalendar(campaignId);
+      const cal = await settingsService.getCalendar(scope);
       applyCalendar(cal);
     } catch (err) {
       if (err.response?.status === 404) {
@@ -315,7 +315,7 @@ export default function CalendarTab({ campaignId, isGm }) {
     } finally {
       setLoading(false);
     }
-  }, [campaignId]);
+  }, [scope]);
 
   useEffect(() => { loadCalendar(); }, [loadCalendar]);
 
@@ -340,7 +340,7 @@ export default function CalendarTab({ campaignId, isGm }) {
   // ── Create calendar (landing → management) ─────────────────────────────────
 
   const handleSetUp = async (formData) => {
-    const cal = await settingsService.createCalendar(campaignId, formData);
+    const cal = await settingsService.createCalendar(scope, formData);
     applyCalendar(cal);
     return cal;
   };
@@ -364,7 +364,7 @@ export default function CalendarTab({ campaignId, isGm }) {
           ? Number(generalDraft.days_per_week)
           : null,
       };
-      const cal = await settingsService.updateCalendar(campaignId, payload);
+      const cal = await settingsService.updateCalendar(scope, payload);
       applyCalendar(cal);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to save calendar');
@@ -381,7 +381,7 @@ export default function CalendarTab({ campaignId, isGm }) {
     try {
       const created = [];
       for (let i = 0; i < DEFAULT_SEASONS.length; i++) {
-        const s = await settingsService.createSeason(campaignId, {
+        const s = await settingsService.createSeason(scope, {
           name: DEFAULT_SEASONS[i],
           order_index: i + 1,
         });
@@ -398,7 +398,7 @@ export default function CalendarTab({ campaignId, isGm }) {
     setAddingSeason(true);
     try {
       const next = (calendar.seasons.length ? Math.max(...calendar.seasons.map(s => s.order_index)) : 0) + 1;
-      const season = await settingsService.createSeason(campaignId, { name: newSeason.trim(), order_index: next });
+      const season = await settingsService.createSeason(scope, { name: newSeason.trim(), order_index: next });
       setCalendar(c => ({ ...c, seasons: [...c.seasons, season] }));
       setNewSeason('');
     } catch (err) {
@@ -409,14 +409,14 @@ export default function CalendarTab({ campaignId, isGm }) {
   };
 
   const handleUpdateSeason = async (seasonId, data) => {
-    const updated = await settingsService.updateSeason(campaignId, seasonId, data);
+    const updated = await settingsService.updateSeason(scope, seasonId, data);
     setCalendar(c => ({ ...c, seasons: c.seasons.map(s => s.id === seasonId ? updated : s) }));
   };
 
   const handleDeleteSeason = async (seasonId) => {
     if (!window.confirm('Delete this season? Months assigned to it will become unassigned.')) return;
     try {
-      await settingsService.deleteSeason(campaignId, seasonId);
+      await settingsService.deleteSeason(scope, seasonId);
       setCalendar(c => ({
         ...c,
         seasons: c.seasons.filter(s => s.id !== seasonId),
@@ -431,7 +431,7 @@ export default function CalendarTab({ campaignId, isGm }) {
 
   const handleUpdateMonth = async (monthId, data) => {
     try {
-      const updated = await settingsService.updateMonth(campaignId, monthId, data);
+      const updated = await settingsService.updateMonth(scope, monthId, data);
       setCalendar(c => ({ ...c, months: c.months.map(m => m.id === monthId ? updated : m) }));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to update month');
@@ -443,7 +443,7 @@ export default function CalendarTab({ campaignId, isGm }) {
       const next = calendar.months.length
         ? Math.max(...calendar.months.map(m => m.order_index)) + 1
         : 1;
-      const month = await settingsService.createMonth(campaignId, { order_index: next });
+      const month = await settingsService.createMonth(scope, { order_index: next });
       setCalendar(c => ({ ...c, months: [...c.months, month] }));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to add month');
@@ -453,7 +453,7 @@ export default function CalendarTab({ campaignId, isGm }) {
   const handleDeleteMonth = async (monthId) => {
     if (!window.confirm('Delete this month?')) return;
     try {
-      await settingsService.deleteMonth(campaignId, monthId);
+      await settingsService.deleteMonth(scope, monthId);
       setCalendar(c => ({ ...c, months: c.months.filter(m => m.id !== monthId) }));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to delete month');
@@ -467,7 +467,7 @@ export default function CalendarTab({ campaignId, isGm }) {
     setAddingWeekday(true);
     try {
       const next = (calendar.weekdays.length ? Math.max(...calendar.weekdays.map(w => w.order_index)) : 0) + 1;
-      const wd = await settingsService.createWeekday(campaignId, { name: newWeekday.trim(), order_index: next });
+      const wd = await settingsService.createWeekday(scope, { name: newWeekday.trim(), order_index: next });
       setCalendar(c => ({ ...c, weekdays: [...c.weekdays, wd] }));
       setNewWeekday('');
     } catch (err) {
@@ -478,14 +478,14 @@ export default function CalendarTab({ campaignId, isGm }) {
   };
 
   const handleUpdateWeekday = async (weekdayId, data) => {
-    const updated = await settingsService.updateWeekday(campaignId, weekdayId, data);
+    const updated = await settingsService.updateWeekday(scope, weekdayId, data);
     setCalendar(c => ({ ...c, weekdays: c.weekdays.map(w => w.id === weekdayId ? updated : w) }));
   };
 
   const handleDeleteWeekday = async (weekdayId) => {
     if (!window.confirm('Delete this weekday?')) return;
     try {
-      await settingsService.deleteWeekday(campaignId, weekdayId);
+      await settingsService.deleteWeekday(scope, weekdayId);
       setCalendar(c => ({ ...c, weekdays: c.weekdays.filter(w => w.id !== weekdayId) }));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to delete weekday');
@@ -504,7 +504,7 @@ export default function CalendarTab({ campaignId, isGm }) {
         current_month_order: dateDraft.month_order !== '' ? Number(dateDraft.month_order) : null,
         current_day: dateDraft.day !== '' ? Number(dateDraft.day) : null,
       };
-      const cal = await settingsService.updateCalendar(campaignId, payload);
+      const cal = await settingsService.updateCalendar(scope, payload);
       applyCalendar(cal);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to set date');

@@ -7,7 +7,7 @@ class TimelineEvent(Base):
     __tablename__ = "timeline_events"
 
     id = Column(Integer, primary_key=True, index=True)
-    campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    world_id = Column(Integer, ForeignKey("worlds.id", ondelete="CASCADE"), nullable=False, index=True)
     title = Column(String(500), nullable=False)
     description = Column(Text, nullable=True)
     # Date — stored in the GM's chosen era; absolute_year is computed for sorting
@@ -28,7 +28,7 @@ class TimelineEvent(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     def __repr__(self):
-        return f"<TimelineEvent(id={self.id}, title='{self.title}', campaign_id={self.campaign_id})>"
+        return f"<TimelineEvent(id={self.id}, title='{self.title}', world_id={self.world_id})>"
 
 
 class TimelineEventNPC(Base):

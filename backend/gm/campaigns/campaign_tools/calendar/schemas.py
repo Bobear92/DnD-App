@@ -31,7 +31,7 @@ class CalendarUpdate(BaseModel):
 
 class CalendarResponse(BaseModel):
     id: int
-    campaign_id: int
+    world_id: int
     name: str
     days_per_month: int
     use_weeks: bool

@@ -20,6 +20,7 @@ from shared.file_storage import (
 from gm.campaigns.models import CampaignMember
 from gm.campaigns.campaign_tools.timeline.schemas import EraDate
 from gm.campaigns.campaign_tools.timeline.service import _compute_era_dates, _resolve_absolute_year
+from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC
 from gm.campaigns.campaign_tools.locations.models import Location
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
@@ -53,7 +54,7 @@ def _require_member(db: Session, campaign_id: int, user_id: int) -> CampaignMemb
 def _session_to_response(db: Session, session: SessionNote, is_player: bool) -> SessionNote:
     """Attach era_dates and all link lists to a session for serialization."""
     era_dates = _compute_era_dates(
-        db, session.campaign_id, session.absolute_year, session.month_order, session.day, is_player
+        db, world_of_campaign(db, session.campaign_id), session.absolute_year, session.month_order, session.day, is_player
     )
     session.era_dates = era_dates
 
@@ -146,9 +147,10 @@ def list_sessions(
         SessionNote.id.asc(),
     ).all()
 
+    world_id = world_of_campaign(db, campaign_id)
     for s in sessions:
         s.era_dates = _compute_era_dates(
-            db, campaign_id, s.absolute_year, s.month_order, s.day, is_player
+            db, world_id, s.absolute_year, s.month_order, s.day, is_player
         )
         if is_player:
             s.gm_notes = None
@@ -167,7 +169,7 @@ def get_session(db: Session, campaign_id: int, session_id: int, user_id: int) ->
 
 def create_session(db: Session, campaign_id: int, data: SessionNoteCreate, user_id: int) -> SessionNote:
     _require_gm(db, campaign_id, user_id)
-    absolute_year = _resolve_absolute_year(db, campaign_id, data.era_id, data.year)
+    absolute_year = _resolve_absolute_year(db, world_of_campaign(db, campaign_id), data.era_id, data.year)
     session = SessionNote(
         campaign_id=campaign_id,
         session_number=data.session_number,
@@ -201,7 +203,7 @@ def update_session(db: Session, campaign_id: int, session_id: int, data: Session
     for field, value in update_data.items():
         setattr(session, field, value)
 
-    session.absolute_year = _resolve_absolute_year(db, campaign_id, session.era_id, session.year)
+    session.absolute_year = _resolve_absolute_year(db, world_of_campaign(db, campaign_id), session.era_id, session.year)
 
     db.commit()
     db.refresh(session)
@@ -298,9 +300,9 @@ def list_npc_links(db: Session, campaign_id: int, session_id: int, user_id: int)
 def add_npc_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteNPCAdd, user_id: int) -> SessionNoteNPCResponse:
     _require_gm(db, campaign_id, user_id)
     session = _get_session_or_404(db, campaign_id, session_id)
-    npc = db.query(NPC).filter(NPC.id == data.npc_id, NPC.campaign_id == campaign_id).first()
+    npc = db.query(NPC).filter(NPC.id == data.npc_id, NPC.world_id == world_of_campaign(db, campaign_id)).first()
     if not npc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NPC not found in this campaign")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NPC not found in this world")
     existing = db.query(SessionNoteNPC).filter(
         SessionNoteNPC.session_id == session.id, SessionNoteNPC.npc_id == data.npc_id
     ).first()
@@ -352,9 +354,9 @@ def list_location_links(db: Session, campaign_id: int, session_id: int, user_id:
 def add_location_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteLocationAdd, user_id: int) -> SessionNoteLocationResponse:
     _require_gm(db, campaign_id, user_id)
     session = _get_session_or_404(db, campaign_id, session_id)
-    loc = db.query(Location).filter(Location.id == data.location_id, Location.campaign_id == campaign_id).first()
+    loc = db.query(Location).filter(Location.id == data.location_id, Location.world_id == world_of_campaign(db, campaign_id)).first()
     if not loc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found in this campaign")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found in this world")
     existing = db.query(SessionNoteLocation).filter(
         SessionNoteLocation.session_id == session.id, SessionNoteLocation.location_id == data.location_id
     ).first()
@@ -406,9 +408,9 @@ def list_event_links(db: Session, campaign_id: int, session_id: int, user_id: in
 def add_event_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteEventAdd, user_id: int) -> SessionNoteEventResponse:
     _require_gm(db, campaign_id, user_id)
     session = _get_session_or_404(db, campaign_id, session_id)
-    event = db.query(TimelineEvent).filter(TimelineEvent.id == data.event_id, TimelineEvent.campaign_id == campaign_id).first()
+    event = db.query(TimelineEvent).filter(TimelineEvent.id == data.event_id, TimelineEvent.world_id == world_of_campaign(db, campaign_id)).first()
     if not event:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Timeline event not found in this campaign")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Timeline event not found in this world")
     existing = db.query(SessionNoteTimelineEvent).filter(
         SessionNoteTimelineEvent.session_id == session.id, SessionNoteTimelineEvent.event_id == data.event_id
     ).first()

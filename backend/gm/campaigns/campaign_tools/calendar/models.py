@@ -14,7 +14,7 @@ class CampaignCalendar(Base):
     __tablename__ = "campaign_calendars"
 
     id = Column(Integer, primary_key=True, index=True)
-    campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    world_id = Column(Integer, ForeignKey("worlds.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     name = Column(String(200), nullable=False, default="Campaign Calendar")
     days_per_month = Column(Integer, nullable=False, default=30)
     use_weeks = Column(Boolean, nullable=False, default=False)
@@ -28,7 +28,7 @@ class CampaignCalendar(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     def __repr__(self):
-        return f"<CampaignCalendar(id={self.id}, campaign_id={self.campaign_id}, name='{self.name}')>"
+        return f"<CampaignCalendar(id={self.id}, world_id={self.world_id}, name='{self.name}')>"
 
 
 class CalendarSeason(Base):

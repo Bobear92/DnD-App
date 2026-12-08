@@ -14,6 +14,7 @@ from shared.file_storage import save_upload, delete_upload, delete_owned_upload,
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.campaign_tools.timeline.service import _compute_era_dates, _resolve_absolute_year
+from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
 
 
@@ -314,7 +315,7 @@ def get_character_timeline_events(db: Session, character_id: int, user_id: int, 
         if is_player and not event.is_visible_to_players:
             continue
         era_dates = _compute_era_dates(
-            db, character.campaign_id, event.absolute_year, event.month_order, event.day, is_player
+            db, world_of_campaign(db, character.campaign_id), event.absolute_year, event.month_order, event.day, is_player
         )
         result.append(CharacterTimelineEventResponse(
             id=link.id,
@@ -336,10 +337,10 @@ def create_character_timeline_event(
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can add timeline events")
 
-    absolute_year = _resolve_absolute_year(db, character.campaign_id, data.era_id, data.year)
+    absolute_year = _resolve_absolute_year(db, world_of_campaign(db, character.campaign_id), data.era_id, data.year)
 
     event = TimelineEvent(
-        campaign_id=character.campaign_id,
+        world_id=world_of_campaign(db, character.campaign_id),
         title=data.title,
         description=data.description,
         era_id=data.era_id,
@@ -362,7 +363,7 @@ def create_character_timeline_event(
     db.refresh(link)
 
     era_dates = _compute_era_dates(
-        db, character.campaign_id, absolute_year, data.month_order, data.day, is_player=False
+        db, world_of_campaign(db, character.campaign_id), absolute_year, data.month_order, data.day, is_player=False
     )
     return CharacterTimelineEventResponse(
         id=link.id,
@@ -440,7 +441,7 @@ def create_character_npc(
         npc_status = NPCStatus.alive
 
     npc = NPC(
-        campaign_id=character.campaign_id,
+        world_id=world_of_campaign(db, character.campaign_id),
         name=data.name,
         race=data.race or "",
         occupation=data.occupation,

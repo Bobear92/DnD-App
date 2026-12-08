@@ -24,10 +24,26 @@ Base URL: `http://localhost:8000` | Docs: `http://localhost:8000/docs` (only wit
 | GET | /api/auth/me | Yes |
 | GET | /api/auth/users/search?q=X | Yes — returns up to 10 `{id, username}` matching the **username only** (from 1 char; never matches or returns emails); excludes requester; used in GM invite flow |
 
+## Worlds
+A world holds many campaigns and owns the shared content (NPCs, locations, calendar, timeline). **The locations, calendar
+and timeline routes are mounted under BOTH prefixes** (`main.py` `WORLD_CONTENT_ROUTERS`): `/api/gm/campaigns/{campaign_id}/…`
+(inside a campaign) and `/api/gm/worlds/{world_id}/…` (the GM building a world before any campaign exists). Every path
+listed below under `/api/gm/campaigns/{id}/locations|calendar|timeline` also exists as `/api/gm/worlds/{world_id}/…` with
+the same auth. `scope_world_id` (`gm/worlds/access.py`) resolves either to the world; the service then checks the caller's
+role in it, so every campaign in a world sees the same content.
+
+| Method | Endpoint | Auth Required |
+|--------|----------|---------------|
+| POST | /api/gm/worlds | Yes (any user — becomes the world's GM) — body `{name, description}` |
+| GET | /api/gm/worlds | Yes — worlds the caller runs or plays in, each with `campaigns` (GM: all; player: only their own) |
+| GET | /api/gm/worlds/{id} | Yes (GM, or member of any campaign in the world) |
+| PUT | /api/gm/worlds/{id} | Yes (GM of world) — `{name?, description?}` |
+| DELETE | /api/gm/worlds/{id} | Yes (GM of world) — 400 while it still has campaigns |
+
 ## Campaigns
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
-| POST | /api/gm/campaigns | Yes (any user) |
+| POST | /api/gm/campaigns | Yes (any user) — optional `world_id` (you must be that world's GM; 404 if missing); without it a new world named after the campaign is created |
 | GET | /api/gm/campaigns | Yes |
 | GET | /api/gm/campaigns/{id} | Yes (member) |
 | PUT | /api/gm/campaigns/{id} | Yes (GM of campaign) |
@@ -40,7 +56,7 @@ Base URL: `http://localhost:8000` | Docs: `http://localhost:8000/docs` (only wit
 | POST | /api/gm/campaigns/invites/{invite_id}/decline | Yes (the invitee only; anyone else 404) |
 | DELETE | /api/gm/campaigns/{id}/players/{user_id} | Yes (GM of campaign) |
 
-Campaign creation uses `get_current_user` (any authenticated user). Member management uses `require_campaign_gm`.
+Campaign creation uses `get_current_user` (any authenticated user). `CampaignResponse` and `CampaignListItem` carry `world_id` + `world_name`. Member management uses `require_campaign_gm`.
 **Players join by invite + accept only** — there is no direct add-player route (removed in post-deploy T2). The
 `/invites/...` routes are declared before `/{campaign_id}` in `routes.py`.
 Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method`, `allow_reroll_ones`, `leveling_type`, `currency_type`, `starting_equipment`, `asi_feat_mode`, `campaign_mode` (also accepted on POST; unknown value → 422). `currency_type` ("standard" | "full"), `starting_equipment` ("equipment" | "equipment_or_gold" | "none"), and `asi_feat_mode` ("asi_only" | "asi_or_feat" | "asi_and_feat") are in `CampaignResponse` + `CampaignListItem` so they reach the frontend CampaignContext. (Like the other settings, `asi_feat_mode` is set only via PUT — `create_campaign` relies on the column default.)
@@ -93,6 +109,11 @@ When `?campaign_id=N` is provided, campaign-scoped classes with the same `name+e
 System classes are seeded via `backend/seed_classes.py` (upserts — re-run to apply edits; 25 entries: 12 classes × 2 editions + Artificer 5e only; uses `CLASSES_5E_ONLY = {"Artificer"}` guard to skip 5.5e creation).
 
 ## NPCs
+NPCs, locations, the calendar and the timeline are WORLD content: "GM" and "member" below mean of the campaign's world
+(see Worlds). Responses carry `world_id`, not `campaign_id`. NPC-player relationships are per world.
+`POST /api/gm/campaigns/npcs` takes exactly one of `world_id` / `campaign_id` (both or neither → 422).
+`GET /api/gm/campaigns/npcs/world/{world_id}` lists a world's NPCs (GM, or a player in any of its campaigns; 404 if missing).
+
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/gm/campaigns/npcs | Yes (GM of campaign) |

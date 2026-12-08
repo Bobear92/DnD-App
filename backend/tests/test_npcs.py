@@ -482,7 +482,7 @@ class TestNPCPlayerRelationships:
         data = resp.json()
         assert data["user_id"] == uid_player
         assert data["relationship_type"] == "friendly"
-        assert data["campaign_id"] == campaign_id
+        assert "campaign_id" not in data  # per world now, not per campaign
 
     def test_gm_can_list_player_relationships(self, client):
         h_gm, _ = make_user(client, 1)

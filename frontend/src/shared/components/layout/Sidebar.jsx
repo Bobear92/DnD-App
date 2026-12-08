@@ -2,6 +2,7 @@ import { NavLink, useParams } from 'react-router-dom';
 import { useCampaign } from '../../../campaigns/CampaignContext';
 import { cn } from '@/lib/utils';
 import { campaignFeatures } from '../../../campaigns/campaignFeatures';
+import { useContentScope } from '@/shared/contentScope';
 import {
   LayoutDashboard, Users, Drama, Map, Clock, BookOpen, Menu, ChevronLeft, GitBranch, Settings, Library, Swords,
 } from 'lucide-react';
@@ -10,7 +11,8 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
   const { campaignId } = useParams();
   const { campaign } = useCampaign();
 
-  const isGm = campaign?.userRole === 'gm';
+  // On a world's own pages (/worlds/:worldId/...) only the world tools exist; isGm comes from the world there.
+  const { isWorld, isGm, name, basePath } = useContentScope();
 
   const gmNavItems = [
     { path: `/campaigns/${campaignId}/settings`, icon: Settings, label: 'Campaign Settings' },
@@ -35,9 +37,18 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
     { path: `/campaigns/${campaignId}/encyclopedia`, icon: Library, label: 'Encyclopedia', feature: 'encyclopedia' },
   ];
 
+  const worldNavItems = [
+    { path: `${basePath}/npcs`, icon: Drama, label: 'NPCs' },
+    { path: `${basePath}/locations`, icon: Map, label: 'Locations' },
+    { path: `${basePath}/timeline`, icon: GitBranch, label: 'Timeline' },
+    { path: `${basePath}/campaign-time`, icon: Clock, label: 'Calendar' },
+  ];
+
   // World-building campaigns drop the rules features (see campaignFeatures).
   const features = campaignFeatures(campaign);
-  const navItems = (isGm ? gmNavItems : playerNavItems).filter(item => !item.feature || features[item.feature]);
+  const navItems = isWorld
+    ? worldNavItems
+    : (isGm ? gmNavItems : playerNavItems).filter(item => !item.feature || features[item.feature]);
 
   return (
     <div className={cn(
@@ -55,7 +66,7 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
         </button>
         {!collapsed && (
           <div className="min-w-0">
-            <p className="text-sm font-semibold truncate leading-tight">{campaign?.name || 'Campaign'}</p>
+            <p className="text-sm font-semibold truncate leading-tight">{name || (isWorld ? 'World' : 'Campaign')}</p>
             <p className="text-xs text-muted-foreground">{isGm ? 'Game Master' : 'Player'}</p>
           </div>
         )}
@@ -86,10 +97,10 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
         <NavLink
           to="/campaigns"
           className="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-          title={collapsed ? 'Switch Campaign' : undefined}
+          title={collapsed ? (isWorld ? 'Your Worlds' : 'Switch Campaign') : undefined}
         >
           <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-          {!collapsed && <span>Switch Campaign</span>}
+          {!collapsed && <span>{isWorld ? 'Your Worlds' : 'Switch Campaign'}</span>}
         </NavLink>
       </div>
     </div>

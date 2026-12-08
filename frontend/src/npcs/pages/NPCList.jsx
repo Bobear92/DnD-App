@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
-import { useCampaign } from '../../campaigns/CampaignContext';
 import npcService, { mapNpcImageUrl } from '../npcService';
 import locationService from '../../locations/locationService';
 import { Button } from '@/components/ui/button';
@@ -13,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Drama, Plus, Eye, EyeOff, Search, Trash2, Users, UserCircle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useContentScope, scopeBasePath, scopeNpcBody } from '@/shared/contentScope';
 
 const STATUS_STYLES = {
   alive: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
@@ -70,9 +70,7 @@ const EMPTY_FORM = {
 
 export default function NPCList() {
   const navigate = useNavigate();
-  const { campaignId } = useParams();
-  const { campaign } = useCampaign();
-  const isGm = campaign?.userRole === 'gm';
+  const { scope, isWorld, isGm, name: scopeName } = useContentScope();
 
   const [npcs, setNpcs] = useState([]);
   const [locations, setLocations] = useState([]);
@@ -89,17 +87,17 @@ export default function NPCList() {
   const [form, setForm] = useState(EMPTY_FORM);
 
   useEffect(() => {
-    if (!campaignId) { navigate('/campaigns'); return; }
+    if (!scope) { navigate('/campaigns'); return; }
     loadData();
-  }, [campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadData = async () => {
     setLoading(true);
     setError('');
     try {
       const [npcData, locData] = await Promise.all([
-        npcService.getNpcs(campaignId),
-        locationService.getLocations(campaignId),
+        npcService.getNpcs(scope),
+        locationService.getLocations(scope),
       ]);
       setNpcs(npcData);
       setLocations(locData);
@@ -114,10 +112,10 @@ export default function NPCList() {
     if (!form.name.trim()) return;
     setCreating(true);
     try {
-      const created = await npcService.createNpc({ ...form, campaign_id: Number(campaignId) });
+      const created = await npcService.createNpc({ ...form, ...scopeNpcBody(scope) });
       setShowCreate(false);
       setForm(EMPTY_FORM);
-      navigate(`/campaigns/${campaignId}/npcs/${created.id}`);
+      navigate(`${scopeBasePath(scope)}/npcs/${created.id}`);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to create NPC');
       setCreating(false);
@@ -205,7 +203,7 @@ export default function NPCList() {
               NPCs
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              {campaign?.name} — {playerView ? 'showing player view' : 'manage campaign characters'}
+              {scopeName} — {playerView ? 'showing player view' : 'manage NPCs'}
             </p>
           </div>
           <div className="flex gap-2">
@@ -319,7 +317,7 @@ export default function NPCList() {
                 <Card
                   key={npc.id}
                   className="cursor-pointer hover:shadow-md transition-shadow overflow-hidden"
-                  onClick={() => navigate(`/campaigns/${campaignId}/npcs/${npc.id}`)}
+                  onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${npc.id}`)}
                 >
                   {/* Portrait */}
                   <div className="relative h-44 bg-muted flex items-center justify-center">

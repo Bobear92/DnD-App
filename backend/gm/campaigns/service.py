@@ -3,9 +3,24 @@ from fastapi import HTTPException, status
 from gm.campaigns.models import Campaign, CampaignMember, CampaignInvite
 from gm.campaigns.schemas import CampaignCreate, CampaignUpdate
 from auth.models import User
+from gm.worlds.access import require_world_gm
+from gm.worlds.models import World
+
+def _world_for_new_campaign(campaign_data: CampaignCreate, creator_id: int, db: Session) -> int:
+    """The given world (its GM only), or a new world named after the campaign."""
+    if campaign_data.world_id is not None:
+        if not db.query(World.id).filter(World.id == campaign_data.world_id).first():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="World not found")
+        require_world_gm(db, campaign_data.world_id, creator_id)
+        return campaign_data.world_id
+    world = World(name=campaign_data.name, description=campaign_data.description, created_by=creator_id)
+    db.add(world)
+    db.flush()
+    return world.id
 
 def create_campaign(campaign_data: CampaignCreate, creator_id: int, db: Session) -> Campaign:
     new_campaign = Campaign(
+        world_id=_world_for_new_campaign(campaign_data, creator_id, db),
         name=campaign_data.name,
         description=campaign_data.description,
         edition=campaign_data.edition,
