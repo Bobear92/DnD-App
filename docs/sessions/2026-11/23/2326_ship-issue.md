@@ -3,14 +3,14 @@ session_id: 05c19ffe-a208-44cb-8b78-2114ea1032e2
 title: Post-deploy tickets T2-T6, releases v0.2-v0.4
 date: 2026-11-23
 started: 23:26
-branch: feature/items-magic-weapons
+branch: main
 area: backend
 tags: [tooling, docs, bugfix, security, deployment, campaign-tools, encyclopedia, migration, consolidation, user-rule, auth, seed-data, items-tab, data-safety]
 issues: []
 summary: T2→v0.2.0; T3→v0.3.0; API client→v0.3.1; reset→v0.4.0; links GM-only; items T1 potions, T2 magic weapons
-turns: 55
+turns: 62
 stepped_in: true
-last_uuid: 0854632e-bfcb-4358-999b-1fed375f9860
+last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 ---
 
 # Post-deploy tickets T2-T6, releases v0.2-v0.4
@@ -1208,3 +1208,137 @@ last_uuid: 0854632e-bfcb-4358-999b-1fed375f9860
 > - **Running server:** serves the `effects` field for "Weapon, +1/+2/+3".
 > 
 > **Not checked:** the flow in the browser (the GM adds "Weapon, +1" as a Longsword and holds it). The tests cover it, but I haven't clicked through it in the running app. You can do that first, or ship now and check it on dev afterwards.
+
+### 56. 2026-11-25 20:24
+
+**Robert:**
+> /ship-it
+
+**Claude:**
+> Shipped: `main` is at **9f2ceb9** and pushed. That commit is T2, magic weapons, and the feature branch is deleted.
+> 
+> **Verified:**
+> - **Tests:** 1,194 backend and 4,026 frontend tests pass, and the build and the feat coverage gate pass.
+> - **Real app, in a browser:** on the level-10 Fighter in your full test campaign, I added "Weapon, +1" as a Longsword and held it.
+>   - The second picker asked "Which weapon is the Weapon, +1?".
+>   - The attack row read **"Longsword, +1 · +5 · 1d8 + 1 Slashing"**, with the green "Includes +1…" line and the "Magic · Weapon, +1" badge.
+>   - The Action Economy tab showed the same numbers, and there were no page errors.
+>   - The numbers are right: STR 10 (+0), proficiency +4, +1 from the item. I never pressed Save, so the character is unchanged.
+> 
+> **Waiting on main for the next release:**
+> - The location-links fix.
+> - Items T1 (potions). Its migration deletes producti …
+
+**Files edited:** `../../../AppData/Local/Temp/claude/045254e682df5b07/05c19ffe-a208-44cb-8b78-2114ea1032e2/scratchpad/verify_t2.cjs` · **Commands run:** 14
+
+### 57. 2026-11-25 20:29
+
+**Robert:**
+> /release
+
+**Claude:**
+> The release checks pass, apart from CI on main's latest commit, which is still running. I need the database opened to this laptop again for the backup.
+> 
+> **Your step:** In Render, open the **database → Networking → Inbound IP Rules**, add **`70.21.228.188/32`** (same IP as last time), and save. Tell me "saved".
+> 
+> Once it's saved, I'll back up production and rehearse both migrations on a copy. The rehearsal will show:
+> - Potions going from 6 to about 40, and Magic Items dropping by the same amount.
+> - Whether any production character owns a potion that gets moved.
+> - "Weapon, +1/+2/+3" getting their bonus.
+> 
+> Then I'll ask you to remove the rule and bring you the version and notes for your yes.
+
+**Commands run:** 3
+
+### 58. 2026-11-25 20:31
+
+**Robert:**
+> okay ips added
+
+**Claude:**
+> The backup and rehearsal are done. Please **remove the `70.21.228.188/32` rule** in Render now; I'm finished with the database.
+> 
+> **Backup:** saved as `C:\Users\rober\dnd-backups\dnd-prod-20261125-2031.dump`.
+> 
+> **CI for main's latest commit is still running** (the backend tests take about 12 minutes). I won't push until it passes, even with your yes.
+> 
+> ## Proposed release: **v0.5.0** (v0.4.0 → 9f2ceb9)
+> 
+> **Features**
+> - **Magic weapons:** the GM can give a character "Weapon, +1/+2/+3" by picking which weapon it is.
+>   - It shows as "Longsword, +1", adds its bonus to attack and damage on the Items and Action Economy tabs, and gets the Magic badge.
+> - **Potions all live under Potions:** 33 more potions, oils and philters moved there from Magic Items, so nothing is listed twice.
+> 
+> **Fixes**
+> - **Location links:** players can no longer see them. Before, they exposed GM notes and links to hidden NPCs …
+
+**Commands run:** 3
+
+### 59. 2026-11-25 20:33
+
+**Robert:**
+> yes
+
+**Claude:**
+> v0.5.0 is tagged and pushed (`production` → 9f2ceb9), but it isn't live yet. Production CI is running now; Render deploys about 10 minutes after it passes, and the backend runs both migrations as it starts.
+> 
+> I'm watching for the new bundle in the background. When it appears I'll run the live checks, including that Magic Items no longer lists potions, and report back.
+> 
+> While that runs, please **make sure the `70.21.228.188/32` rule is removed** from the database in Render.
+
+**Commands run:** 3
+
+### 60. 2026-11-25 20:47
+
+**Robert:**
+> okay it is removed. Good work today we will continue in a new session tomorrow or firday
+
+**Claude:**
+> Thanks, and thanks for removing the rule.
+> 
+> **Released today:** v0.4.0 (password reset) and v0.5.0. v0.5.0 is the magic weapons, potions under Potions, and the location-links fix.
+> 
+> v0.5.0 is still deploying: production CI hadn't finished when we stopped, so I haven't run its live checks yet. I've noted that in memory, so the next session starts by confirming it's live: the new bundle, health and docs checks, and Magic Items with no potions. If you open the site before then, a hard refresh shows whether the new version is up.
+> 
+> **Next session:** items **T3**, magic armor and shields, using the same approach as the weapons.
+> 
+> **When you have a minute (optional):** smoke-test production. Save and reload a character, open a map, and as the GM add "Weapon, +1" to a character.
+> 
+> See you tomorrow or Friday.
+
+**Commands run:** 2
+
+### 61. 2026-12-08 11:43
+
+**Robert:**
+> <task-notification>
+> <task-id>bwi3oy2oq</task-id>
+> <task-id>b4fmj6cjo</task-id>
+> <task-id>bd137ncn9</task-id>
+> <task-id>__orphan_summary__:shell</task-id>
+> <status>stopped</status>
+> <summary>3 background shell command tasks didn't finish before the previous session ended. Task ids: bwi3oy2oq, b4fmj6cjo, bd137ncn9.</summary>
+> <note>No completion record was found for them in the previous session. They may have been stopped (via the UI, Monitor timeout, or agent teardown — these leave no transcript marker), or they may have been running when the previous Claude Code process exited. They have been marked …
+
+**Claude:**
+> _(no text reply)_
+
+### 62. 2026-12-08 11:55
+
+**Robert:**
+> okay lets save our progress i have plans for a demo version of the app for just the world building stuff. I'll be working towards that starting in a new session, but then we will get back to this.
+
+**Claude:**
+> Progress is saved, and v0.5.0 is confirmed live: production CI passed, the new bundle is being served, the backend started after both migrations, and docs are still off.
+> 
+> **Where things stand:**
+> - `main` and `production` are both at **9f2ceb9 (v0.5.0)**. Everything we built is released; nothing is waiting.
+> - The only uncommitted changes are the two session-log files the hook updates automatically. They go in with your next commit.
+> - **Items deep dive:** T1 (potions) and T2 (magic weapons) are done. When you come back to it, it picks up at **T3, magic armor and shields**. The plan is in [docs/tickets/items-deep-dive.md](docs/tickets/items-deep-dive.md).
+> 
+> **Saved to memory for the next session:**
+> - You're starting a **world-building-only demo version**, and I'll ask you for its scope first rather than guess.
+> - Two related items are already on the to-do list:
+>   - "World items" for world-bui …
+
+**Files edited:** `../../../.claude/projects/c--Users-rober-Documents-Projects-dnd-app/memory/project_worldbuilding_demo.md` · **Commands run:** 4

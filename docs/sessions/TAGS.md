@@ -131,6 +131,8 @@ class and the subclass. Counted against issues in INDEX.md.
 Open-ended: add a feat, named feature or pool option when a session does real work on it.
 
 - `claude-md` — CLAUDE.md content
+- `ai-workflow` — how the AI work is organized: agents vs. skills vs. docs, context size
+- `worldbuilding-demo` — the January 2027 world-building demo for Robert's players
 - `grappler`
 - `sharpshooter`
 - `great-weapon-master`
