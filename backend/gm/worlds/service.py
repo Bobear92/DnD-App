@@ -1,10 +1,12 @@
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from auth.models import User
 from gm.campaigns.models import Campaign, CampaignMember
-from gm.worlds.access import require_world_access, require_world_gm
-from gm.worlds.models import World
-from gm.worlds.schemas import WorldCampaignItem, WorldCreate, WorldUpdate
+from gm.worlds.access import require_world_access, require_world_gm, world_role
+from gm.worlds.models import ContentGrant, World
+from gm.worlds.schemas import GrantSet, WorldCampaignItem, WorldCreate, WorldUpdate
+from gm.worlds.visibility import get_type
 
 
 def _get_world_or_404(db: Session, world_id: int) -> World:
@@ -87,3 +89,104 @@ def delete_world(db: Session, world_id: int, user_id: int) -> None:
                             detail="Delete this world's campaigns before deleting the world")
     db.delete(world)
     db.commit()
+
+
+# ── Grants: the GM shares world content with campaigns and players ───────────
+
+def get_grantees(db: Session, world_id: int, user_id: int) -> dict:
+    """Who the GM can share with: every campaign in the world (ended ones too) and every player in any of them."""
+    _get_world_or_404(db, world_id)
+    require_world_gm(db, world_id, user_id)
+    campaigns = db.query(Campaign).filter(Campaign.world_id == world_id).order_by(Campaign.id).all()
+    players = (
+        db.query(User)
+        .join(CampaignMember, CampaignMember.user_id == User.id)
+        .join(Campaign, Campaign.id == CampaignMember.campaign_id)
+        .filter(Campaign.world_id == world_id, CampaignMember.role == "player")
+        .distinct()
+        .order_by(User.username)
+        .all()
+    )
+    return {
+        "campaigns": [{"id": c.id, "name": c.name, "status": c.status} for c in campaigns],
+        "players": [{"id": u.id, "username": u.username} for u in players],
+    }
+
+
+def _require_content_in_world(db: Session, world_id: int, content_type: str, content_id: int):
+    spec = get_type(content_type)
+    row = db.query(spec.model).filter(spec.model.id == content_id, spec.model.world_id == world_id).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{spec.label} not found in this world")
+    return spec
+
+
+def get_grants(db: Session, world_id: int, content_type: str, content_id: int, user_id: int) -> dict:
+    """Everyone a piece is shared with, one entry per grantee (GM only)."""
+    _get_world_or_404(db, world_id)
+    require_world_gm(db, world_id, user_id)
+    spec = _require_content_in_world(db, world_id, content_type, content_id)
+    rows = db.query(ContentGrant).filter(
+        ContentGrant.content_type == content_type, ContentGrant.content_id == content_id).all()
+
+    by_grantee: dict = {}
+    for g in rows:
+        entry = by_grantee.setdefault((g.grantee_type, g.grantee_id), {"piece": False, "sections": set()})
+        if g.section is None:
+            entry["piece"] = True
+        else:
+            entry["sections"].add(g.section)
+
+    campaign_ids = [gid for (gtype, gid) in by_grantee if gtype == "campaign"]
+    user_ids = [gid for (gtype, gid) in by_grantee if gtype == "user"]
+    campaigns = {c.id: c for c in db.query(Campaign).filter(Campaign.id.in_(campaign_ids)).all()} if campaign_ids else {}
+    users = {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()} if user_ids else {}
+
+    grants = []
+    for (gtype, gid), entry in by_grantee.items():
+        if gtype == "campaign":
+            c = campaigns.get(gid)
+            name, c_status = (c.name, c.status) if c else ("Deleted campaign", None)
+        else:
+            u = users.get(gid)
+            name, c_status = (u.username if u else "Deleted user"), None
+        grants.append({
+            "grantee_type": gtype, "grantee_id": gid, "name": name, "campaign_status": c_status,
+            "piece": entry["piece"], "sections": [k for k in spec.section_keys if k in entry["sections"]],
+        })
+    # Campaigns first, then players, each by name.
+    grants.sort(key=lambda g: (g["grantee_type"] != "campaign", g["name"].lower()))
+    return {
+        "content_type": content_type,
+        "content_id": content_id,
+        "sections": [{"key": k, "label": label} for k, (label, _) in spec.sections.items()],
+        "grants": grants,
+    }
+
+
+def set_grant(db: Session, world_id: int, content_type: str, content_id: int, data: GrantSet, user_id: int) -> dict:
+    """Replace what one grantee has of one piece. `piece: false` with no sections removes the grantee entirely."""
+    _get_world_or_404(db, world_id)
+    require_world_gm(db, world_id, user_id)
+    spec = _require_content_in_world(db, world_id, content_type, content_id)
+
+    unknown = [s for s in data.sections if s not in spec.sections]
+    if unknown:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"Unknown section(s) for {content_type}: {', '.join(unknown)}")
+    if data.grantee_type == "campaign":
+        if not db.query(Campaign.id).filter(Campaign.id == data.grantee_id, Campaign.world_id == world_id).first():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That campaign is not in this world")
+    elif world_role(db, world_id, data.grantee_id) != "player":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That user is not a player in this world")
+
+    db.query(ContentGrant).filter(
+        ContentGrant.content_type == content_type, ContentGrant.content_id == content_id,
+        ContentGrant.grantee_type == data.grantee_type, ContentGrant.grantee_id == data.grantee_id,
+    ).delete(synchronize_session=False)
+    wanted = ([None] if data.piece else []) + sorted(set(data.sections))
+    for section in wanted:
+        db.add(ContentGrant(world_id=world_id, content_type=content_type, content_id=content_id, section=section,
+                            grantee_type=data.grantee_type, grantee_id=data.grantee_id))
+    db.commit()
+    return get_grants(db, world_id, content_type, content_id, user_id)

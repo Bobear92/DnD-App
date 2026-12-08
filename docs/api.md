@@ -32,6 +32,10 @@ listed below under `/api/gm/campaigns/{id}/locations|calendar|timeline` also exi
 the same auth. `scope_world_id` (`gm/worlds/access.py`) resolves either to the world; the service then checks the caller's
 role in it, so every campaign in a world sees the same content.
 
+**Grants** (what players see of world content; `gm/worlds/visibility.py`, [worlds-and-visibility](systems/worlds-and-visibility.md)).
+They live on the world whichever address the content was opened from: the frontend passes the row's own `world_id`.
+`{content_type}` is a `REVEALABLE_TYPES` key (`npc`); unknown → 404; content not in that world → 404.
+
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/gm/worlds | Yes (any user — becomes the world's GM) — body `{name, description}` |
@@ -39,6 +43,9 @@ role in it, so every campaign in a world sees the same content.
 | GET | /api/gm/worlds/{id} | Yes (GM, or member of any campaign in the world) |
 | PUT | /api/gm/worlds/{id} | Yes (GM of world) — `{name?, description?}` |
 | DELETE | /api/gm/worlds/{id} | Yes (GM of world) — 400 while it still has campaigns |
+| GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email) |
+| GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections}]}` |
+| PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections}` REPLACES that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400; unknown section → 422. Returns the GET shape |
 
 ## Campaigns
 | Method | Endpoint | Auth Required |
@@ -59,7 +66,7 @@ role in it, so every campaign in a world sees the same content.
 Campaign creation uses `get_current_user` (any authenticated user). `CampaignResponse` and `CampaignListItem` carry `world_id` + `world_name`. Member management uses `require_campaign_gm`.
 **Players join by invite + accept only** — there is no direct add-player route (removed in post-deploy T2). The
 `/invites/...` routes are declared before `/{campaign_id}` in `routes.py`.
-Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method`, `allow_reroll_ones`, `leveling_type`, `currency_type`, `starting_equipment`, `asi_feat_mode`, `campaign_mode` (also accepted on POST; unknown value → 422). `currency_type` ("standard" | "full"), `starting_equipment` ("equipment" | "equipment_or_gold" | "none"), and `asi_feat_mode` ("asi_only" | "asi_or_feat" | "asi_and_feat") are in `CampaignResponse` + `CampaignListItem` so they reach the frontend CampaignContext. (Like the other settings, `asi_feat_mode` is set only via PUT — `create_campaign` relies on the column default.)
+Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method`, `allow_reroll_ones`, `leveling_type`, `currency_type`, `starting_equipment`, `asi_feat_mode`, `campaign_mode` (also accepted on POST; unknown value → 422), `status` ("active" | "ended", PUT only; ended = read-only: invites, invite accepts and character create/update/delete → 400 until reopened). `currency_type` ("standard" | "full"), `starting_equipment` ("equipment" | "equipment_or_gold" | "none"), and `asi_feat_mode` ("asi_only" | "asi_or_feat" | "asi_and_feat") are in `CampaignResponse` + `CampaignListItem` so they reach the frontend CampaignContext. (Like the other settings, `asi_feat_mode` is set only via PUT — `create_campaign` relies on the column default.)
 
 ## Characters
 | Method | Endpoint | Auth Required |
@@ -113,6 +120,12 @@ NPCs, locations, the calendar and the timeline are WORLD content: "GM" and "memb
 (see Worlds). Responses carry `world_id`, not `campaign_id`. NPC-player relationships are per world.
 `POST /api/gm/campaigns/npcs` takes exactly one of `world_id` / `campaign_id` (both or neither → 422).
 `GET /api/gm/campaigns/npcs/world/{world_id}` lists a world's NPCs (GM, or a player in any of its campaigns; 404 if missing).
+**Players get only NPCs shared with them (grants), with every unshared section's fields null.** Every NPC response carries
+`revealed_sections` (all of them for the GM) and `is_shared` (GM only; null for a player). The old
+`PATCH …/npcs/{id}/visibility` toggle is gone. NPC relationships, location NPC cards, session/timeline NPC links and
+character NPC links all drop NPCs the player cannot see; a location's "last seen here" NPCs also need `whereabouts`.
+`POST /api/characters/{id}/npcs` takes `share_with_campaign` (was `is_visible_to_players`); a player creating one is
+always granted it themselves.
 
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
@@ -121,7 +134,6 @@ NPCs, locations, the calendar and the timeline are WORLD content: "GM" and "memb
 | GET | /api/gm/campaigns/npcs/{id} | Yes (member) |
 | PUT | /api/gm/campaigns/npcs/{id} | Yes (GM of campaign) |
 | DELETE | /api/gm/campaigns/npcs/{id} | Yes (GM of campaign) |
-| PATCH | /api/gm/campaigns/npcs/{id}/visibility | Yes (GM of campaign) |
 | POST | /api/gm/campaigns/npcs/{id}/image | Yes (GM, multipart) |
 | DELETE | /api/gm/campaigns/npcs/{id}/image | Yes (GM of campaign) |
 | POST | /api/gm/campaigns/npcs/{id}/music | Yes (GM, multipart); stores uploaded audio path into `theme_music_url` |
@@ -143,7 +155,7 @@ NPCs, locations, the calendar and the timeline are WORLD content: "GM" and "memb
 | PUT | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM) |
 | PATCH | /api/gm/campaigns/{id}/locations/{lid}/visibility | Yes (GM) |
-| GET | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (member; filters hidden NPCs for players) |
+| GET | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (member; a player gets only NPCs shared with them, unshared sections null; `is_shared` for the GM) |
 | POST | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/npcs/{ln_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/locations/{lid}/relationships | Yes (member / GM) |

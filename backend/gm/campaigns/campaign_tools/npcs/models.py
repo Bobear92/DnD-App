@@ -1,5 +1,5 @@
 import enum
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
@@ -57,9 +57,8 @@ class NPC(Base):
     # Combat stats (flexible JSONB)
     stats = Column(JSONB, nullable=True)
 
-    # GM only — never returned to players
+    # GM only — never returned to players. What players see is decided by grants (gm/worlds/visibility.py, "npc").
     gm_notes = Column(Text, nullable=True)
-    is_visible_to_players = Column(Boolean, default=False, nullable=False)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

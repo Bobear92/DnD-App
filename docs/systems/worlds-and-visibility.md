@@ -46,7 +46,39 @@ campaign id inside a campaign (so every campaign caller is unchanged) or `{kind:
 `basePath` for links. Services build paths with `scopeApiPath(scope)`; never write `/campaigns/${id}` in a world-tool page.
 On a world, campaign-only parts are hidden: session links, the Player Relationships tab (no member list to pick from).
 
-## Visibility (today, and what replaces it)
+## Visibility — grants (T2)
 
-Until T2, a player sees a world row if its `is_visible_to_players` flag is on — whichever campaign of the world they
-play in. T2 replaces the flag with grants (to a campaign or to one player, plus revealable sections); see the ticket.
+What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs use it today; locations,
+maps, pins, eras, timeline events and session notes still use their `is_visible_to_players` flags until T3–T5.
+
+- **A grant** (`content_grants`) shares a **piece** (`section` NULL) or one named **section** of it with a **campaign** or
+  one **player**. A player sees a piece when a grant for it exists to them, or to any campaign of the world they are a
+  member of (ended campaigns included). It is a union, so revoking a campaign grant never removes a player's own grant.
+  A player removed from a campaign loses its grants (they are no longer a member). Nothing is shared by default.
+- **A section shows only while its piece is visible.** A section granted without the piece (e.g. the backstory to one
+  player, the piece to their campaign) is how "the campaign knows him, Mira knows his past" is modelled.
+- **`REVEALABLE_TYPES`** maps a type to its model, label and sections (`key → (label, fields)`). Every field not in a
+  section belongs to the piece (id, name, timestamps). `gm_notes` is never revealable. NPC sections: identity (race,
+  occupation, alignment, status, summary), appearance (age, gender, height, weight, appearance, portrait), personality
+  (voice, traits, ideals, bonds, flaws, languages, theme music), backstory (description, backstory), whereabouts (last
+  known location + notes), stats.
+- **The resolver**: `content_view(db, user_id, world_id, type, role)` → a `ContentView` built with one query:
+  `can_see(id)`, `visible_ids()` (None for the GM — filter a query with it), `sections(id)`, `require(id)` (403) and
+  **`redact(dict, id)` — THE serializer helper**: blanks unrevealed sections' fields and `gm_notes`, adds
+  `revealed_sections`. Module-level `visible_ids` / `visible_sections` / `require_visible` wrap it.
+- **Every surface that names an NPC goes through it**: NPC list/detail/relationships, location NPC cards (sections
+  redacted; "last seen here" needs `whereabouts`), session and timeline NPC links, character NPC links. A player who
+  creates an NPC from their character sheet is granted all of it; `share_with_campaign` also grants their campaign.
+- **Grant API** (GM only): `GET /api/gm/worlds/{id}/grantees`, `GET|PUT /api/gm/worlds/{id}/grants/{type}/{content_id}`
+  — PUT replaces one grantee's piece + sections. Grants live on the world, so the frontend calls them with the row's own
+  `world_id`; that is how one control works on both addresses.
+- **Frontend**: `<RevealControl>` (`shared/components/RevealControl.jsx`, the "Shared with" card) + `revealService`.
+  Adding a grantee shares the whole piece; the GM unticks what they should not know yet. Pages render only
+  `revealed_sections`; the GM's list shows a read-only shared/not-shared marker (`is_shared`).
+- **Ended campaigns** (`campaigns.status = 'ended'`, set on Campaign Settings) are read-only — no invites or invite
+  accepts, no character create/update/delete (`require_campaign_active`) — but keep their members, so their grants still
+  apply. The GM can reopen one.
+
+**Adding a revealable type** = a `REVEALABLE_TYPES` entry + routing its service's reads through `content_view` + a
+`TestLeak<Type>` class in `tests/test_security_leaks.py` (`test_content_grants.py` fails without one). If it needs more
+than that, stop: the abstraction is not finished.

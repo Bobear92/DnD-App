@@ -1,4 +1,4 @@
-# Database schema (47 tables)
+# Database schema (48 tables)
 
 Moved out of CLAUDE.md on 2026-11-23. **This file is the current column listing — update it in the same change as any model/migration.** Why a column is shaped the way it is goes in [schema-notes.md](schema-notes.md).
 
@@ -20,6 +20,14 @@ worlds                          ← a GM's world; owns the shared content and ho
   created_at, updated_at
   Access is decided ONLY in gm/worlds/access.py: 'gm' = creator, 'player' = member of any campaign in the world.
 
+content_grants                  ← what the GM has shared of world content (migration c8e2f4a6b1d3); read ONLY via gm/worlds/visibility.py
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc'),
+  content_id (no FK — polymorphic; the content's delete calls visibility.delete_grants),
+  section (String(40), NULL = the piece itself; else a section key of that type),
+  grantee_type ('campaign' | 'user'), grantee_id, created_at
+  UNIQUE(content_type, content_id, grantee_type, grantee_id) WHERE section IS NULL, and the same + section WHERE NOT NULL
+  (two partial indexes — NULLS NOT DISTINCT needs Postgres 15+)
+
 campaigns
   id, world_id (FK→worlds, NOT NULL — no ON DELETE: a world is deletable only once it has no campaigns),
   name, description, edition (String(10), default "5e"),
@@ -32,6 +40,8 @@ campaigns
   asi_feat_mode (String(20), default "asi_or_feat"),        ← "asi_only" | "asi_or_feat" (RAW 5e choice) | "asi_and_feat"; what a character gets at ASI levels; drives the LevelUpWizard ASI-or-Feat / Feat steps
   campaign_mode (String(20), default "full"),               ← "full" | "worldbuilding"; world-building HIDES (frontend-only, data kept) sheets, encounters, encyclopedia,
                                                               rules settings, NPC combat stats, session Characters Present. Read it ONLY via campaigns/campaignFeatures.js
+  status (String(20), default "active"),                    ← "active" | "ended"; ended = read-only (no invites, no character create/edit/delete) but
+                                                              members are kept, so what was shared with it stays visible. Gate: gm/campaigns/service.require_campaign_active
   created_by (FK→users), created_at, updated_at
 
 campaign_members
@@ -150,7 +160,8 @@ npcs
   stats (JSONB),
   -- GM only (never returned to players)
   gm_notes,
-  is_visible_to_players (boolean), created_at, updated_at
+  created_at, updated_at
+  -- What players see is content_grants (type 'npc'; sections identity/appearance/personality/backstory/whereabouts/stats)
 
 npc_relationships                    ← NPC-to-NPC named relationships
   id, npc_a_id (FK→npcs CASCADE), npc_b_id (FK→npcs CASCADE),

@@ -2049,9 +2049,26 @@ describe('CharacterDetail', () => {
       await waitFor(() =>
         expect(characterService.createCharacterNpc).toHaveBeenCalledWith(
           '1',
-          expect.objectContaining({ name: 'Gordan' })
+          expect.objectContaining({ name: 'Gordan', share_with_campaign: false })
         )
       );
+    });
+
+    it('"Share with the whole campaign" sends share_with_campaign (grants replace the visibility flag)', async () => {
+      characterService.createCharacterNpc.mockResolvedValue({
+        success: true,
+        data: { id: 12, npc_id: 7, npc_name: 'Sister', npc_race: null, npc_occupation: null, npc_image_path: null, relationship_description: '' },
+      });
+      renderDetail();
+      await openNarrativeSubTab('backstory');
+      fireEvent.click(await screen.findByTestId('npcs-toggle'));
+      fireEvent.change(screen.getByPlaceholderText('NPC name'), { target: { value: 'Sister' } });
+      fireEvent.click(screen.getByLabelText('Share with the whole campaign'));
+      fireEvent.click(screen.getByText('Create & Link NPC'));
+      await waitFor(() => expect(characterService.createCharacterNpc).toHaveBeenCalledWith(
+        '1', expect.objectContaining({ name: 'Sister', share_with_campaign: true }),
+      ));
+      expect(characterService.createCharacterNpc.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
     });
 
     it('calls removeCharacterNpc and removes NPC from list', async () => {

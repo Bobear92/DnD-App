@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import List, Literal, Optional
 
 CampaignMode = Literal["full", "worldbuilding"]
+CampaignStatus = Literal["active", "ended"]
 
 
 class CampaignCreate(BaseModel):
@@ -33,6 +34,7 @@ class CampaignUpdate(BaseModel):
     starting_equipment: Optional[str] = None
     asi_feat_mode: Optional[str] = None
     campaign_mode: Optional[CampaignMode] = None
+    status: Optional[CampaignStatus] = None
 
 
 class UserInfo(BaseModel):
@@ -70,6 +72,7 @@ class CampaignResponse(BaseModel):
     starting_equipment: str
     asi_feat_mode: str
     campaign_mode: str
+    status: str = "active"
     created_by: int
     created_at: datetime
     updated_at: Optional[datetime]
@@ -94,6 +97,7 @@ class CampaignListItem(BaseModel):
     starting_equipment: str
     asi_feat_mode: str
     campaign_mode: str
+    status: str = "active"
     created_by: int
     created_at: datetime
 

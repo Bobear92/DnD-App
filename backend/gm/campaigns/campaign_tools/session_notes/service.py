@@ -22,6 +22,7 @@ from gm.campaigns.campaign_tools.timeline.schemas import EraDate
 from gm.campaigns.campaign_tools.timeline.service import _compute_era_dates, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.worlds.visibility import content_view
 from gm.campaigns.campaign_tools.locations.models import Location
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from players.characters.models import Character
@@ -51,18 +52,27 @@ def _require_member(db: Session, campaign_id: int, user_id: int) -> CampaignMemb
 
 # ── Response builder ──────────────────────────────────────────────────────────
 
-def _session_to_response(db: Session, session: SessionNote, is_player: bool) -> SessionNote:
-    """Attach era_dates and all link lists to a session for serialization."""
+def _npc_view(db: Session, campaign_id: int, user_id: Optional[int], is_player: bool):
+    """Which NPCs a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
+    if not is_player:
+        return None
+    return content_view(db, user_id, world_of_campaign(db, campaign_id), "npc", role="player")
+
+
+def _session_to_response(db: Session, session: SessionNote, is_player: bool,
+                         user_id: Optional[int] = None) -> SessionNote:
+    """Attach era_dates and all link lists to a session for serialization. A player call passes `user_id`."""
     era_dates = _compute_era_dates(
         db, world_of_campaign(db, session.campaign_id), session.absolute_year, session.month_order, session.day, is_player
     )
+    npc_view = _npc_view(db, session.campaign_id, user_id, is_player)
     session.era_dates = era_dates
 
     npc_links_raw = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session.id).all()
     npc_links = []
     for link in npc_links_raw:
         npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (not is_player or npc.is_visible_to_players):
+        if npc and (npc_view is None or npc_view.can_see(npc.id)):
             npc_links.append(SessionNoteNPCResponse(
                 id=link.id, session_id=link.session_id, npc_id=link.npc_id,
                 npc_name=npc.name, description=link.description, created_at=link.created_at,
@@ -164,7 +174,7 @@ def get_session(db: Session, campaign_id: int, session_id: int, user_id: int) ->
     session = _get_session_or_404(db, campaign_id, session_id)
     if is_player and not session.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
-    return _session_to_response(db, session, is_player)
+    return _session_to_response(db, session, is_player, user_id)
 
 
 def create_session(db: Session, campaign_id: int, data: SessionNoteCreate, user_id: int) -> SessionNote:
@@ -285,11 +295,12 @@ def list_npc_links(db: Session, campaign_id: int, session_id: int, user_id: int)
     if is_player and not session.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
 
+    npc_view = _npc_view(db, campaign_id, user_id, is_player)
     links = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session_id).all()
     result = []
     for link in links:
         npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (not is_player or npc.is_visible_to_players):
+        if npc and (npc_view is None or npc_view.can_see(npc.id)):
             result.append(SessionNoteNPCResponse(
                 id=link.id, session_id=link.session_id, npc_id=link.npc_id,
                 npc_name=npc.name, description=link.description, created_at=link.created_at,

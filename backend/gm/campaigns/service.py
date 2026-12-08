@@ -92,6 +92,8 @@ def update_campaign(campaign_id: int, campaign_data: CampaignUpdate, db: Session
         campaign.asi_feat_mode = campaign_data.asi_feat_mode
     if campaign_data.campaign_mode is not None:
         campaign.campaign_mode = campaign_data.campaign_mode
+    if campaign_data.status is not None:
+        campaign.status = campaign_data.status
 
     db.commit()
     db.refresh(campaign)
@@ -116,9 +118,17 @@ def _get_invite_or_404(db: Session, invite_id: int) -> CampaignInvite:
     return invite
 
 
+def require_campaign_active(db: Session, campaign_id: int) -> None:
+    """400 when the campaign has ended — an ended campaign is read-only until the GM reopens it."""
+    if db.query(Campaign.status).filter(Campaign.id == campaign_id).scalar() == "ended":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="This campaign has ended; the GM must reopen it first")
+
+
 def invite_player(campaign_id: int, player_user_id: int, gm_user_id: int, db: Session) -> CampaignInvite:
     if not db.query(Campaign).filter(Campaign.id == campaign_id).first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
+    require_campaign_active(db, campaign_id)
     if not db.query(User).filter(User.id == player_user_id).first():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if db.query(CampaignMember).filter(
@@ -173,6 +183,7 @@ def _get_own_invite(db: Session, invite_id: int, user_id: int) -> CampaignInvite
 def accept_invite(invite_id: int, user_id: int, db: Session) -> Campaign:
     invite = _get_own_invite(db, invite_id, user_id)
     campaign_id = invite.campaign_id
+    require_campaign_active(db, campaign_id)
     already = db.query(CampaignMember).filter(
         CampaignMember.campaign_id == campaign_id, CampaignMember.user_id == user_id
     ).first()

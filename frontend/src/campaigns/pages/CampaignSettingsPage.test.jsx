@@ -155,3 +155,34 @@ describe('CampaignSettingsPage — campaign mode', () => {
     expect(screen.getByTestId('asi-feat-mode-readonly')).toBeInTheDocument();
   });
 });
+
+describe('CampaignSettingsPage — status (active | ended)', () => {
+  it('GM sees the status select, defaulting to Active', () => {
+    setCampaign({ userRole: 'gm' });
+    render(<CampaignSettingsPage />);
+    expect(screen.getByTestId('campaign-status-select')).toHaveTextContent('Active');
+  });
+
+  it('GM sees an ended campaign as Ended and saves the status with the other settings', async () => {
+    const enterCampaign = vi.fn();
+    useCampaign.mockReturnValue({
+      campaign: { id: 1, name: 'Old', userRole: 'gm', status: 'ended' },
+      enterCampaign,
+    });
+    campaignService.updateCampaign.mockResolvedValue({ success: true, data: { name: 'New', status: 'ended' } });
+    render(<CampaignSettingsPage />);
+    expect(screen.getByTestId('campaign-status-select')).toHaveTextContent('Ended (read-only)');
+    fireEvent.change(screen.getByDisplayValue('Old'), { target: { value: 'New' } });
+    fireEvent.click(screen.getByText('Save Changes'));
+    await waitFor(() => expect(campaignService.updateCampaign).toHaveBeenCalledWith('1', expect.objectContaining({
+      name: 'New', status: 'ended',
+    })));
+  });
+
+  it('players see the status read-only', () => {
+    setCampaign({ userRole: 'player', status: 'ended' });
+    render(<CampaignSettingsPage />);
+    expect(screen.getByTestId('campaign-status-readonly')).toHaveTextContent('Ended (read-only)');
+    expect(screen.queryByTestId('campaign-status-select')).not.toBeInTheDocument();
+  });
+});

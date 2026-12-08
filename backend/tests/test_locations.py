@@ -11,7 +11,7 @@ Tests for the locations module:
 import io
 from shared.file_storage import get_storage
 
-from tests.conftest import make_user, make_campaign, invite_player
+from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
 
 BASE = lambda cid: f"/api/gm/campaigns/{cid}/locations"
 NPC_BASE = "/api/gm/campaigns/npcs"
@@ -35,13 +35,15 @@ def make_npc(client, headers, campaign_id, *, name="Gareth", visible=False, summ
         "campaign_id": campaign_id,
         "name": name,
         "race": "Human",
-        "is_visible_to_players": visible,
     }
     if summary is not None:
         payload["summary"] = summary
     resp = client.post(NPC_BASE, json=payload, headers=headers)
     assert resp.status_code == 201, resp.text
-    return resp.json()["id"]
+    npc_id = resp.json()["id"]
+    if visible:
+        share_npc_with_campaign(client, headers, npc_id, campaign_id)
+    return npc_id
 
 
 def add_npc_to_location(client, headers, campaign_id, location_id, npc_id, *, description=None):

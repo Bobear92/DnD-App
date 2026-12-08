@@ -459,7 +459,8 @@ export default function LocationDetail() {
 
   const visibleMaps = asPlayer ? maps.filter(m => m.is_visible_to_players) : maps;
   const visiblePins = asPlayer ? pins.filter(p => p.is_visible_to_players) : pins;
-  const visibleNpcs = asPlayer ? locationNpcs.filter(n => n.is_visible_to_players) : locationNpcs;
+  // A real player only ever receives NPCs shared with them; the GM's preview hides the ones shared with no one.
+  const visibleNpcs = asPlayer && isGm ? locationNpcs.filter(n => n.is_shared) : locationNpcs;
 
   useEffect(() => {
     if (!scope || !visibleMaps.length) return;
@@ -1171,8 +1172,8 @@ export default function LocationDetail() {
                                       <p className="text-xs text-muted-foreground">{npc.race}{npc.occupation ? ` · ${npc.occupation}` : ''}</p>
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">
-                                      {!npc.is_visible_to_players && (
-                                        <Badge variant="outline" className="text-xs gap-1"><EyeOff className="w-3 h-3" /> Hidden</Badge>
+                                      {!npc.is_shared && (
+                                        <Badge variant="outline" className="text-xs gap-1"><EyeOff className="w-3 h-3" /> Not shared</Badge>
                                       )}
                                       <button
                                         onClick={(e) => { e.stopPropagation(); handleRemoveNpc(npc.id); }}

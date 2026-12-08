@@ -29,7 +29,7 @@ load when needed rather than every turn. **They are not optional reading: open t
 | Spells tab, subclass spellcasting, subclass-granted spells | [docs/systems/spells.md](docs/systems/spells.md) |
 | Rests, the rest dialog, initiative recharges, Encounters | [docs/systems/rest-and-initiative.md](docs/systems/rest-and-initiative.md) |
 | Encyclopedia mechanics reference pages | [docs/systems/mechanics-pages.md](docs/systems/mechanics-pages.md) |
-| Worlds vs campaigns: who owns what, world roles, the campaign + world addresses for world content (`useContentScope`) | [docs/systems/worlds-and-visibility.md](docs/systems/worlds-and-visibility.md) |
+| Worlds vs campaigns: who owns what, world roles, the campaign + world addresses (`useContentScope`), grants / what players see (`visibility.py`, `<RevealControl>`) | [docs/systems/worlds-and-visibility.md](docs/systems/worlds-and-visibility.md) |
 | The campaign calendar: eras, absolute years, the circular FK | [docs/systems/calendar.md](docs/systems/calendar.md) |
 | Writing any test: fixtures, required coverage per module type, round-trip classes, mocking patterns | [docs/testing.md](docs/testing.md) |
 | Coverage reports and ratchet baselines | [docs/systems/coverage-worklists.md](docs/systems/coverage-worklists.md) |
@@ -246,11 +246,11 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 
 ---
 
-## Database Schema (47 Tables)
+## Database Schema (48 Tables)
 
 **The full column listing is [docs/schema.md](docs/schema.md); why each column is shaped the way it is goes in
 [docs/schema-notes.md](docs/schema-notes.md).** Read schema.md before touching a model or migration, and update it in
-the same change. Tables by area: core (`users` + `password_reset_tokens`, `worlds`, `campaigns`, `campaign_members`, `campaign_invites`, `characters` + `character_timeline_events`,
+the same change. Tables by area: core (`users` + `password_reset_tokens`, `worlds` + `content_grants`, `campaigns`, `campaign_members`, `campaign_invites`, `characters` + `character_timeline_events`,
 `character_npcs`); compendium (`races`, `backgrounds`, `feats`, `character_classes`, `class_features`, `spells`,
 `creatures`, the six item tables, `loot_tables`); GM tools (`npcs` + 2 relationship tables, `locations` + maps/pins/links/
 relationships/npcs, the calendar's 5 tables, `timeline_events` + 2 junctions, `session_notes` + 4 junctions, `encounters` +

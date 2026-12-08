@@ -60,13 +60,6 @@ def delete_npc(npc_id: int, db: Session = Depends(get_db),
     return service.delete_npc(db, npc_id, current_user.id)
 
 
-@router.patch("/{npc_id}/visibility", response_model=NPCResponse,
-              summary="Toggle NPC visibility to players")
-def toggle_npc_visibility(npc_id: int, db: Session = Depends(get_db),
-                           current_user: User = Depends(get_current_user)):
-    return service.toggle_npc_visibility(db, npc_id, current_user.id)
-
-
 # ── Image ──────────────────────────────────────────────────────────────────────
 
 @router.post("/{npc_id}/image", response_model=NPCResponse,

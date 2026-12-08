@@ -33,7 +33,7 @@ frontend/src/
 │   ├── components/PendingInvitations.jsx # the current user's invites on /campaigns: Accept (joins, reloads the list) / Decline ✅
 │   ├── pages/CampaignMembers.jsx    # header + member count around MembersPanel ✅
 │   ├── pages/CampaignSettingsPage.jsx # /settings route — General tab (Campaign Mode select `campaign-mode-select`; edition, alignment, ability score method, leveling, currency coin-types, starting equipment, ASI — the rules settings are HIDDEN (never cleared) when the GM's draft mode is world-building; players see a read-only `campaign-mode-readonly` row) + Members tab ✅
-│   ├── pages/CampaignSettingsPage.test.jsx # currency setting (GM sees currency-type-select, player read-only "CP, SP, GP, PP" / "CP, SP, EP, GP, PP") + starting-equipment setting (GM sees starting-equipment-select, player read-only "None") + asi-feat-mode setting (GM sees asi-feat-mode-select, player read-only "Ability score increase or a feat" / "...and a feat") + campaign mode (GM full shows rules sections, world-building hides all six, save sends campaign_mode, player read-only mode + hidden rules rows) (13 tests)
+│   ├── pages/CampaignSettingsPage.test.jsx # currency setting (GM sees currency-type-select, player read-only "CP, SP, GP, PP" / "CP, SP, EP, GP, PP") + starting-equipment setting (GM sees starting-equipment-select, player read-only "None") + asi-feat-mode setting (GM sees asi-feat-mode-select, player read-only "Ability score increase or a feat" / "...and a feat") + campaign mode (GM full shows rules sections, world-building hides all six, save sends campaign_mode, player read-only mode + hidden rules rows) + status (GM select defaults Active, Ended shown + saved with the settings, player read-only) (16 tests)
 │   ├── CampaignContext.jsx      # {campaign, enterCampaign, leaveCampaign}; persisted to localStorage
 │   ├── campaignFeatures.js      # campaignFeatures(campaign) → {characters, encounters, encyclopedia, ruleSettings, npcCombatStats, sessionCharacters}; isWorldbuilding(). THE one place `campaign_mode` is read — every surface asks it
 │   ├── campaignFeatures.test.js # full = all on, world-building = all off, missing mode = full (3 tests)
@@ -267,8 +267,8 @@ frontend/src/
 ├── npcs/
 │   ├── npcService.js            # Full API client: NPCs, relationships, player relationships, image upload, music upload (uploadMusic/deleteMusic)
 │   └── pages/
-│       ├── NPCList.jsx          # Campaign NPC grid + create dialog + visibility toggle + player view ✅
-│       └── NPCDetail.jsx        # Portrait upload, section cards with Save/Reset, relationships tabs ✅
+│       ├── NPCList.jsx          # Campaign NPC grid + create dialog + read-only shared marker (is_shared) + player view ✅
+│       └── NPCDetail.jsx        # Portrait upload, section cards with Save/Reset, GM-only Sharing tab holding <RevealControl>, players see only revealed_sections, relationships tabs ✅
 ├── locations/
 │   ├── locationService.js       # Full API client: locations, maps, pins, relationships, location NPCs
 │   └── pages/
@@ -336,7 +336,9 @@ frontend/src/
 └── shared/
     ├── contentScope.jsx         # WHERE the world-tool pages work: useContentScope() → {scope, isWorld, isGm, name, basePath}; inside a campaign the scope is the campaign id (isGm/name from CampaignContext, as before), on /worlds/:worldId it is {kind:'world', id} (isGm = world creator). WorldScopeProvider loads the world and renders the page only once it is known
     ├── contentScopePaths.js     # pure helpers the services use: worldScope, isWorldScope, scopeApiPath, scopeBasePath, scopeNpcBody, scopeKey
+    ├── revealService.js         # grants API: getGrants / setGrant / getGrantees → /api/gm/worlds/{world_id}/grants|grantees; callers pass the row's own world_id, so it works on both addresses (revealService.test.js)
     └── components/
+        ├── RevealControl.jsx    # THE "Shared with" card (GM only): one row per campaign/player with "Name & existence" + a toggle chip per section; "Share with…" select adds a grantee with everything; X removes; Ended badge; onSharedChange(bool). Used by NPCDetail; T3–T5 reuse it (RevealControl.test.jsx)
         ├── ProtectedRoute.jsx   # Redirects to /login if AuthContext user is null
         ├── FeatureRoute.jsx     # <FeatureRoute feature="characters"> — redirects to the campaign dashboard when campaignFeatures says the feature is off; wraps every characters/encounters/encyclopedia route in App.jsx
         ├── ErrorBoundary.jsx    # Class component; wraps all routes in App.jsx; shows render error instead of blank page
@@ -382,10 +384,12 @@ frontend/src/
 - **NPCList purpose:** acts as a searchable NPC database — designed for cross-cutting queries ("what blacksmiths have we found?", "who was that bandit we killed?") rather than geographic browsing (use Locations for that)
 - **Location filter:** flat dropdown of all campaign locations; selecting a location shows NPCs whose `last_known_location_id` is anywhere in that location's subtree (walks `parent_location_id` + `pin_child_ids` recursively on the client); "Unplaced" option shows NPCs with no `last_known_location_id`
 - **Sort options:** Name A–Z (default) | Name Z–A | Recently added (by id desc) | Status (alive → missing → unknown → dead)
-- **Create dialog:** name (required), race, occupation, alignment, status select, summary, visible-to-players checkbox; navigates directly to NPCDetail on create
+- **Create dialog:** name (required), race, occupation, alignment, status select, summary; a new NPC is shared with no one ("Choose who sees what on the NPC's page"); navigates directly to NPCDetail on create
+- **Shared marker (GM):** read-only eye / eye-off per card from `is_shared`; sharing is set only on NPCDetail. Player View previews the NPCs shared with anyone
 - **NPCDetail portrait:** click or drag-drop to upload (10 MB limit, client-side check); remove button; upload overlay while in progress
-- **NPCDetail core fields:** name, status, race, occupation, alignment, visibility checkbox — inline editing in portrait row; per-section Save/Reset appear only when dirty
-- **Info tab sections:** Physical (age, gender, height, weight, appearance) | Personality (voice, traits, ideals, bonds, flaws, languages as removable tags) | Narrative (summary, description, backstory — labeled "Player visible") | GM Notes (amber-tinted "Private" card, GM only) | Location & Media (last known location select, last-seen notes, theme music — paste-a-link input + "Upload audio" button via `musicInputRef`/`npcService.uploadMusic` + Remove + inline `<MusicPlayer>` that plays Spotify/YouTube/uploaded audio in-browser; the old quick-info grid "Listen" link was removed in favour of the player) | Combat Stats (freeform JSON textarea, GM only) | Timeline Events (loaded on mount via `GET /timeline?npc_id=N`)
+- **NPCDetail core fields:** name, status, race, occupation, alignment — inline editing in portrait row; per-section Save/Reset appear only when dirty
+- **Sharing tab (GM, NPCDetail):** its own tab (beside Relationships; hidden in Player View) holding `<RevealControl worldId={npc.world_id} contentType="npc">` — a tab because one row per campaign/player grows long; replaces the old visibility checkbox. A player's page renders a card only for a revealed section (`revealed_sections`): Physical = appearance, Personality = personality (+ theme music), Narrative = identity (summary) / backstory, Location = whereabouts, Combat Stats read-only when `stats` is shared
+- **Info tab sections:** Physical (age, gender, height, weight, appearance) | Personality (voice, traits, ideals, bonds, flaws, languages as removable tags) | Narrative (summary, description, backstory) | GM Notes (amber-tinted "Private" card, GM only) | Location & Media (last known location select, last-seen notes, theme music — paste-a-link input + "Upload audio" button via `musicInputRef`/`npcService.uploadMusic` + Remove + inline `<MusicPlayer>` that plays Spotify/YouTube/uploaded audio in-browser; the old quick-info grid "Listen" link was removed in favour of the player) | Combat Stats (freeform JSON textarea, GM only) | Timeline Events (loaded on mount via `GET /timeline?npc_id=N`)
 - **Timeline Events card (Info tab — NPCDetail):** GM view always shows the card (with count) and a `+` toggle button in the header; clicking `+` shows an inline form with two modes — "Link existing" (select from all campaign events not already linked, optional description) and "Create new" (title required, description, era/year/month/day date fields, visible-to-players checkbox); each event row has a `×` unlink button (GM only); remove fetches the junction link ID via `getEventNpcs` then calls `removeEventNpc`; player view shows only when events exist and has no add/remove controls; event titles link to the Timeline page; data-testid `timeline-events-toggle` on `+` button, `unlink-event-{id}` on remove buttons
 - **Sessions card (Info tab — NPCDetail):** loaded on mount via `GET /sessions?npc_id=N`; GM view always shows (empty state: "No session notes linked to this NPC.") with Hidden badges; player view shows only when sessions exist; each row shows `#N — Title` (or just title if no number) + real_world_date; clickable → SessionDetail
 - **Player view:** all GM-only cards (GM Notes, Combat Stats, Player Relationships tab) hidden; all fields read-only; empty sections suppressed entirely; Timeline Events and Sessions cards hidden when no events/sessions
@@ -449,7 +453,7 @@ frontend/src/
 - **Content card:** Write/Preview toggle; Markdown textarea (with `ref` for cursor tracking) for GM; read-only ReactMarkdown for players; Image Upload button (GM) inserts `\n![](http://localhost:8000/{image_url})\n` at cursor
 - **GM Notes card (GM only):** amber border/bg "Private" card with Save/Reset when dirty; always stripped from player responses
 - **Linked content (bottom grid):** Characters Present | NPCs Featured | Locations Visited | Timeline Events — Characters use a generic `LinkCard` (link-only); NPCs use `NpcLinkCard`, Locations use `LocationLinkCard`, Timeline Events use `EventLinkCard` — all three support a "Link existing / Create new" mode toggle; read-only list for players; NPC/location names are `<Link>` components to their detail pages
-- **NpcLinkCard (create mode):** name (required), race, occupation, status select (alive/dead/missing/unknown), summary, link description, visible-to-players checkbox; calls `npcService.createNpc` then `sessionService.addNpcLink`; new NPC added to `allNpcs` state. Toggle button has `data-testid="npcs-toggle"`.
+- **NpcLinkCard (create mode):** name (required), race, occupation, status select (alive/dead/missing/unknown), summary, link description, "Share with this campaign" checkbox (→ `share_with_campaign` on the create); calls `npcService.createNpc` then `sessionService.addNpcLink`; new NPC added to `allNpcs` state. Toggle button has `data-testid="npcs-toggle"`.
 - **LocationLinkCard (create mode):** name (required), location_type, link description, visible-to-players checkbox; calls `locationService.createLocation` then `sessionService.addLocationLink`; new location added to `allLocations` state. Toggle button has `data-testid="locations-toggle"`.
 - **Timeline Events card (SessionDetail):** uses `EventLinkCard` with a "Link existing / Create new" mode toggle. "Link existing" = standard select flow; "Create new" = inline form (title required, link description optional, date fields pre-filled from session's era/year/month/day). On create, calls `settingsService.createEvent` then `sessionService.addEventLink`; newly created event defaults to `is_visible_to_players: false` and is added to `allEvents` state. The toggle button has `data-testid="timeline-events-toggle"` for tests.
 - **Sessions listed in Sidebar** for both GM and player (`BookOpen` icon, "Session Notes" label)
@@ -513,7 +517,7 @@ frontend/src/
   - **Backstory:** large resize-y monospace textarea + Write/Preview toggle; markdown rendered with ReactMarkdown; `showEditable` gated; saved via separate `backstory` useSection calling `PUT /api/characters/{id}` with `{ backstory }`
   - **Public Notes:** smaller textarea + Write/Preview; labeled "Visible to all campaign members"; `showEditable` gated; saved via `publicNotes` useSection calling `PUT` with `{ notes }`
   - **Personal Notes:** blue-tinted SectionCard (`variant="personal"`); labeled "Visible only to you and the GM"; shown only when `showPersonalNotes = isOwner || (isGm && !playerView)`; only owner can edit (textarea hidden for GM-non-owner); saved via `personalNotes` useSection calling `PUT` with `{ personal_notes }`
-  - **Related NPCs card:** create-only form toggle (`data-testid="npcs-toggle"`, owner/GM only); form fields: name (required), race, occupation, status select, summary, relationship description, visible-to-players checkbox; submit calls `characterService.createCharacterNpc` → creates NPC + junction; list shows portrait thumbnail, name (Link to NPCDetail), race/occupation, relationship; remove button (`data-testid="unlink-npc-{id}"`); calendar loaded via `settingsService.getCalendar(campaignId)` for era/month selects
+  - **Related NPCs card:** create-only form toggle (`data-testid="npcs-toggle"`, owner/GM only); form fields: name (required), race, occupation, status select, summary, relationship description, "Share with the whole campaign" checkbox (`share_with_campaign`; the player who creates it always sees it); submit calls `characterService.createCharacterNpc` → creates NPC + junction; list shows portrait thumbnail, name (Link to NPCDetail), race/occupation, relationship; remove button (`data-testid="unlink-npc-{id}"`); calendar loaded via `settingsService.getCalendar(campaignId)` for era/month selects
   - **Timeline Events card:** create-only form toggle (`data-testid="timeline-events-toggle"`, owner/GM only); form fields: title (required), description, era select, year, month select, day, link note, visible-to-players checkbox; era/month selects only shown when calendar has eras/months; submit calls `characterService.createTimelineEvent` → creates event + junction; list shows Clock icon, event_title, era_dates or "Unknown date" italic, link_description; remove button (`data-testid="unlink-event-{id}"`)
   - **GM Notes:** amber-tinted SectionCard (`variant="amber"`); gated `isGm && !displayAsPlayer`; **moved from page bottom into Narrative tab** — no longer separate from tabs
 - **CharacterDetail — key logic:**
@@ -622,7 +626,7 @@ frontend/src/
 ├── campaigns/
 │   └── pages/
 │       ├── CampaignSelection.jsx
-│       ├── CampaignSelection.test.jsx  # loading, error, empty state, campaigns grouped under their world, Add Campaign only on the user's own worlds, empty-world hint, enter (role=gm/player from created_by), navigate to dashboard, create world (submit+reload+close, error keeps dialog), add campaign sends world_id, Build World (GM's worlds only, navigates to the world's pages), logout, invitations (none hidden, accept → reload, decline) (18 tests)
+│       ├── CampaignSelection.test.jsx  # loading, error, empty state, campaigns grouped under their world, Add Campaign only on the user's own worlds, empty-world hint, enter (role=gm/player from created_by), navigate to dashboard, create world (submit+reload+close, error keeps dialog), add campaign sends world_id, Build World (GM's worlds only, navigates to the world's pages), logout, invitations (none hidden, accept → reload, decline), Ended badge on an ended campaign (19 tests)
 │       ├── CampaignMembers.jsx         # header + count around MembersPanel ✅
 │       └── CampaignMembers.test.jsx    # renders MembersPanel for the URL campaign, shows the reported member count (2 tests)
 │   └── components/
@@ -639,9 +643,9 @@ frontend/src/
 ├── npcs/
 │   └── pages/
 │       ├── NPCDetail.jsx
-│       ├── NPCDetail.test.jsx        # render smoke test, SelectItem regression, error state, GM vs player visibility, Timeline Events card (GM empty/events/hidden badge, player hide/show), Sessions card (GM empty/sessions/hidden badge, player hide/show), Timeline Events link/create/remove (GM toggle, create new flow, unlink, player view guards) (23 tests)
+│       ├── NPCDetail.test.jsx        # render smoke test, SelectItem regression, error state, GM vs player visibility, Timeline Events card (GM empty/events/hidden badge, player hide/show), Sessions card (GM empty/sessions/hidden badge, player hide/show), Timeline Events link/create/remove (GM toggle, create new flow, unlink, player view guards), sharing (GM Shared with picker on its own Sharing tab, keyed by world, old checkbox gone, no picker for players, player sees only revealed sections, shared stats read-only) (28 tests)
 │       ├── NPCList.jsx
-│       └── NPCList.test.jsx          # render, search (includes summary), location filter (unplaced + hierarchy subtree), sort, GM vs player view (10 tests)
+│       └── NPCList.test.jsx          # render, search (includes summary), location filter (unplaced + hierarchy subtree), sort, GM vs player view, shared marker (GM eye per is_shared, Player View shows only shared, create dialog has no visibility checkbox) (13 tests)
 ├── locations/
 │   └── pages/
 │       ├── LocationList.jsx
@@ -668,8 +672,10 @@ frontend/src/
 │       └── TimelineTab.test.jsx      # no-eras landing (era diagram, prose, setup form), eras-exist (list, badges, GM controls), events (title, era_dates, visibility), Unknown Date section (GM + player), linked NPC/location names (npc_name/location_name fields, clickable), Sessions section in expanded event (GM empty/sessions/hidden badge, player hide/show) (27 tests)
 └── shared/
     ├── contentScope.test.jsx      # path helpers for a campaign id vs a world; hook inside a campaign (CampaignContext role/name), on a world (creator = GM, other = player), waits for the world, load error (7 tests)
+    ├── revealService.test.js      # client URL, getGrants/setGrant (only the four body fields)/getGrantees paths (4 tests)
     ├── worldPages.test.jsx        # world routes: NPCList lists the world's NPCs, creates with world_id (no campaign_id) and opens /worlds/5/npcs/42; Sidebar shows only the 4 world tools linked to /worlds/5 and ignores a stale campaign in context (3 tests)
     └── components/
+        ├── RevealControl.test.jsx    # loads grants + grantees for the world, rows with pressed toggles, section toggle saves + onSharedChange, remove → not shared, sections-only hint, Ended badge, load error (7 tests)
         ├── ProtectedRoute.jsx
         ├── ProtectedRoute.test.jsx   # loading/null/authenticated cases (3 tests)
         ├── FeatureRoute.test.jsx     # renders when on, redirects to dashboard in world-building mode (2 tests)

@@ -12,6 +12,7 @@ from .schemas import (
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, NPC_IMAGE, MUSIC
 from gm.worlds.models import World
 from gm.worlds.access import require_world_access, require_world_gm, world_of_campaign, world_role
+from gm.worlds.visibility import ContentView, content_view, delete_grants, grant_everything, shared_ids
 from auth.models import User
 
 
@@ -31,10 +32,27 @@ def _get_npc_or_404(db: Session, npc_id: int) -> NPC:
     return npc
 
 
-def _strip_gm_fields(npc: NPC) -> NPC:
-    """Null out GM-only fields before returning to a player."""
-    npc.gm_notes = None
-    return npc
+def _npc_dict(npc: NPC) -> dict:
+    data = {c.name: getattr(npc, c.name) for c in NPC.__table__.columns}
+    if npc.status is not None:
+        data["status"] = npc.status.value
+    return data
+
+
+def _serialize(npc: NPC, view: ContentView, shared: set) -> dict:
+    """The NPC as this reader may see it: unshared sections blanked for a player (visibility.redact)."""
+    data = view.redact(_npc_dict(npc), npc.id)
+    data["is_shared"] = (npc.id in shared) if view.is_gm else None
+    return data
+
+
+def _serialize_one(db: Session, npc: NPC, view: ContentView) -> dict:
+    return _serialize(npc, view, shared_ids(db, npc.world_id, "npc", [npc.id]) if view.is_gm else set())
+
+
+def _gm_view(db: Session, npc: NPC, user_id: int) -> dict:
+    """After a GM write: the full NPC."""
+    return _serialize_one(db, npc, content_view(db, user_id, npc.world_id, "npc", role="gm"))
 
 
 def _build_relationship_response(rel: NPCRelationship, db: Session) -> NPCRelationshipResponse:
@@ -65,52 +83,51 @@ def _build_player_rel_response(rel: NPCPlayerRelationship, db: Session) -> NPCPl
 
 # ── NPC CRUD ───────────────────────────────────────────────────────────────────
 
-def create_npc(db: Session, npc_data: NPCCreate, current_user_id: int) -> NPC:
+def create_npc(db: Session, npc_data: NPCCreate, current_user_id: int) -> dict:
     world_id = npc_data.world_id or world_of_campaign(db, npc_data.campaign_id)
     _require_world_exists(db, world_id)
     require_world_gm(db, world_id, current_user_id)
 
-    db_npc = NPC(world_id=world_id, **npc_data.model_dump(exclude={"campaign_id", "world_id"}))
+    db_npc = NPC(world_id=world_id, **npc_data.model_dump(exclude={"campaign_id", "world_id", "share_with_campaign"}))
     db.add(db_npc)
     try:
+        if npc_data.share_with_campaign:
+            db.flush()
+            grant_everything(db, world_id, "npc", db_npc.id, "campaign", npc_data.campaign_id)
         db.commit()
         db.refresh(db_npc)
-        return db_npc
+        return _gm_view(db, db_npc, current_user_id)
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Failed to create NPC due to database constraint")
 
 
-def get_npcs_by_campaign(db: Session, campaign_id: int, current_user_id: int) -> List[NPC]:
+def get_npcs_by_campaign(db: Session, campaign_id: int, current_user_id: int) -> List[dict]:
     return get_npcs_by_world(db, world_of_campaign(db, campaign_id), current_user_id)
 
 
-def get_npcs_by_world(db: Session, world_id: int, current_user_id: int) -> List[NPC]:
+def get_npcs_by_world(db: Session, world_id: int, current_user_id: int) -> List[dict]:
     _require_world_exists(db, world_id)
     role = require_world_access(db, world_id, current_user_id)
+    view = content_view(db, current_user_id, world_id, "npc", role)
     query = db.query(NPC).filter(NPC.world_id == world_id)
-    if role == 'player':
-        query = query.filter(NPC.is_visible_to_players == True)
-    npcs = query.order_by(NPC.name).all()
-    if role == 'player':
-        for npc in npcs:
-            _strip_gm_fields(npc)
-    return npcs
+    ids = view.visible_ids()
+    if ids is not None:
+        query = query.filter(NPC.id.in_(ids))
+    shared = shared_ids(db, world_id, "npc") if view.is_gm else set()
+    return [_serialize(npc, view, shared) for npc in query.order_by(NPC.name).all()]
 
 
-def get_npc_by_id(db: Session, npc_id: int, current_user_id: int) -> NPC:
+def get_npc_by_id(db: Session, npc_id: int, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     role = require_world_access(db, npc.world_id, current_user_id)
-    if role == 'player' and not npc.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                            detail="This NPC is not visible to players")
-    if role == 'player':
-        _strip_gm_fields(npc)
-    return npc
+    view = content_view(db, current_user_id, npc.world_id, "npc", role)
+    view.require(npc.id)
+    return _serialize_one(db, npc, view)
 
 
-def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: int) -> NPC:
+def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     require_world_gm(db, npc.world_id, current_user_id)
 
@@ -120,7 +137,7 @@ def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: i
     try:
         db.commit()
         db.refresh(npc)
-        return npc
+        return _gm_view(db, npc, current_user_id)
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
@@ -135,23 +152,15 @@ def delete_npc(db: Session, npc_id: int, current_user_id: int) -> dict:
         delete_upload(npc.image_path)
 
     name = npc.name
+    delete_grants(db, "npc", npc.id)
     db.delete(npc)
     db.commit()
     return {"message": f"NPC '{name}' deleted successfully"}
 
 
-def toggle_npc_visibility(db: Session, npc_id: int, current_user_id: int) -> NPC:
-    npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
-    npc.is_visible_to_players = not npc.is_visible_to_players
-    db.commit()
-    db.refresh(npc)
-    return npc
-
-
 # ── Image upload ───────────────────────────────────────────────────────────────
 
-async def upload_npc_image(db: Session, npc_id: int, file: UploadFile, current_user_id: int) -> NPC:
+async def upload_npc_image(db: Session, npc_id: int, file: UploadFile, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     require_world_gm(db, npc.world_id, current_user_id)
 
@@ -161,10 +170,10 @@ async def upload_npc_image(db: Session, npc_id: int, file: UploadFile, current_u
     npc.image_path = await save_upload(file, NPC_IMAGE, npc.world_id, npc_id)
     db.commit()
     db.refresh(npc)
-    return npc
+    return _gm_view(db, npc, current_user_id)
 
 
-def delete_npc_image_endpoint(db: Session, npc_id: int, current_user_id: int) -> NPC:
+def delete_npc_image_endpoint(db: Session, npc_id: int, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     require_world_gm(db, npc.world_id, current_user_id)
 
@@ -174,12 +183,12 @@ def delete_npc_image_endpoint(db: Session, npc_id: int, current_user_id: int) ->
         db.commit()
         db.refresh(npc)
 
-    return npc
+    return _gm_view(db, npc, current_user_id)
 
 
 # ── Theme music upload ───────────────────────────────────────────────────────
 
-async def upload_npc_music(db: Session, npc_id: int, file: UploadFile, current_user_id: int) -> NPC:
+async def upload_npc_music(db: Session, npc_id: int, file: UploadFile, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     require_world_gm(db, npc.world_id, current_user_id)
 
@@ -188,10 +197,10 @@ async def upload_npc_music(db: Session, npc_id: int, file: UploadFile, current_u
     npc.theme_music_url = await save_upload(file, MUSIC, "npcs", npc.world_id, npc_id)
     db.commit()
     db.refresh(npc)
-    return npc
+    return _gm_view(db, npc, current_user_id)
 
 
-def delete_npc_music_endpoint(db: Session, npc_id: int, current_user_id: int) -> NPC:
+def delete_npc_music_endpoint(db: Session, npc_id: int, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     require_world_gm(db, npc.world_id, current_user_id)
 
@@ -201,27 +210,25 @@ def delete_npc_music_endpoint(db: Session, npc_id: int, current_user_id: int) ->
         db.commit()
         db.refresh(npc)
 
-    return npc
+    return _gm_view(db, npc, current_user_id)
 
 
 # ── NPC Relationships ──────────────────────────────────────────────────────────
 
-def _require_npc_visible(npc: NPC, role: str) -> None:
+def _readable_npc_view(db: Session, npc: NPC, user_id: int) -> ContentView:
     """A player may not reach a hidden NPC through any endpoint — same rule (and 403) as the NPC detail."""
-    if role == 'player' and not npc.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                            detail="This NPC is not visible to players")
+    role = require_world_access(db, npc.world_id, user_id)
+    view = content_view(db, user_id, npc.world_id, "npc", role)
+    view.require(npc.id)
+    return view
 
 
 def get_npc_relationships(db: Session, npc_id: int, current_user_id: int) -> List[NPCRelationshipResponse]:
     npc = _get_npc_or_404(db, npc_id)
-    role = require_world_access(db, npc.world_id, current_user_id)
-    _require_npc_visible(npc, role)
-    query = db.query(NPCRelationship).filter(NPCRelationship.npc_a_id == npc_id)
-    if role == 'player':
-        # The other side of the relationship is named in the response, so a hidden one would leak.
-        query = query.join(NPC, NPCRelationship.npc_b_id == NPC.id).filter(NPC.is_visible_to_players == True)
-    return [_build_relationship_response(r, db) for r in query.all()]
+    view = _readable_npc_view(db, npc, current_user_id)
+    rels = db.query(NPCRelationship).filter(NPCRelationship.npc_a_id == npc_id).all()
+    # The other side of the relationship is named in the response, so a hidden one would leak.
+    return [_build_relationship_response(r, db) for r in rels if view.can_see(r.npc_b_id)]
 
 
 def add_npc_relationship(db: Session, npc_id: int, data: NPCRelationshipCreate,
@@ -270,8 +277,7 @@ def delete_npc_relationship(db: Session, npc_id: int, rel_id: int, current_user_
 def get_npc_player_relationships(db: Session, npc_id: int,
                                   current_user_id: int) -> List[NPCPlayerRelationshipResponse]:
     npc = _get_npc_or_404(db, npc_id)
-    role = require_world_access(db, npc.world_id, current_user_id)
-    _require_npc_visible(npc, role)
+    _readable_npc_view(db, npc, current_user_id)
     rels = db.query(NPCPlayerRelationship).filter(NPCPlayerRelationship.npc_id == npc_id).all()
     return [_build_player_rel_response(r, db) for r in rels]
 

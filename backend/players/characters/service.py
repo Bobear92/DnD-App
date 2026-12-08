@@ -16,6 +16,8 @@ from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.campaign_tools.timeline.service import _compute_era_dates, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
+from gm.campaigns.service import require_campaign_active
+from gm.worlds.visibility import content_view, grant_everything
 
 
 # The top of the 5e XP table — the level-20 threshold. XP past it buys nothing (there is no
@@ -70,6 +72,7 @@ def create_character(character_data: CharacterCreate, user_id: int, db: Session)
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You must be a member of this campaign to create a character"
         )
+    require_campaign_active(db, character_data.campaign_id)
 
     new_character = Character(
         name=character_data.name,
@@ -157,6 +160,7 @@ def update_character(character_id: int, character_data: CharacterUpdate | Charac
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only update your own characters")
+    require_campaign_active(db, character.campaign_id)
 
     update_fields = character_data.model_dump(exclude_unset=True)
 
@@ -208,6 +212,7 @@ def delete_character(character_id: int, user_id: int, is_admin: bool, db: Sessio
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
 
     is_gm = membership.role == "gm"
+    require_campaign_active(db, character.campaign_id)
     is_owner = character.user_id == user_id
 
     if not (is_gm or is_owner):
@@ -401,26 +406,28 @@ def get_character_npcs(db: Session, character_id: int, user_id: int, is_admin: b
     if not (is_gm or is_owner or character.is_visible_to_players):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
 
-    is_player = not is_gm
     links = db.query(CharacterNpc).filter(
         CharacterNpc.character_id == character_id
     ).all()
 
+    # NPCs are world content: a player sees one (and its sections) only as the GM has shared it.
+    npc_view = content_view(db, user_id, world_of_campaign(db, character.campaign_id), "npc",
+                            role="gm" if is_gm else "player")
     result = []
     for link in links:
         npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if not npc:
+        if not npc or not npc_view.can_see(npc.id):
             continue
-        if is_player and not npc.is_visible_to_players:
-            continue
+        shown = npc_view.redact({"race": npc.race, "occupation": npc.occupation, "image_path": npc.image_path},
+                                npc.id)
         result.append(CharacterNpcResponse(
             id=link.id,
             character_id=link.character_id,
             npc_id=link.npc_id,
             npc_name=npc.name,
-            npc_race=npc.race,
-            npc_occupation=npc.occupation,
-            npc_image_path=npc.image_path,
+            npc_race=shown["race"],
+            npc_occupation=shown["occupation"],
+            npc_image_path=shown["image_path"],
             relationship_description=link.description,
             created_at=link.created_at,
         ))
@@ -440,18 +447,26 @@ def create_character_npc(
     except ValueError:
         npc_status = NPCStatus.alive
 
+    world_id = world_of_campaign(db, character.campaign_id)
     npc = NPC(
-        world_id=world_of_campaign(db, character.campaign_id),
+        world_id=world_id,
         name=data.name,
         race=data.race or "",
         occupation=data.occupation,
         alignment=data.alignment,
         status=npc_status,
         summary=data.summary,
-        is_visible_to_players=data.is_visible_to_players,
     )
     db.add(npc)
     db.flush()
+
+    # A player who writes an NPC into their character's story sees all of it; optionally so does their campaign.
+    # (The GM sees everything anyway.) Sections come from the one registry, gm/worlds/visibility.py.
+    grantees = [] if is_gm else [("user", user_id)]
+    if data.share_with_campaign:
+        grantees.append(("campaign", character.campaign_id))
+    for grantee_type, grantee_id in grantees:
+        grant_everything(db, world_id, "npc", npc.id, grantee_type, grantee_id)
 
     link = CharacterNpc(
         character_id=character_id,

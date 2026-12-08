@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -38,3 +38,50 @@ class WorldListItem(BaseModel):
     created_by: int
     created_at: datetime
     campaigns: List[WorldCampaignItem] = []
+
+
+# ── Grants: what the GM has shared (gm/worlds/visibility.py) ─────────────────
+
+class GrantSet(BaseModel):
+    """Replace everything one grantee has been given of one piece: the piece itself and which sections."""
+    grantee_type: Literal["campaign", "user"]
+    grantee_id: int
+    piece: bool = False
+    sections: List[str] = []
+
+
+class SectionInfo(BaseModel):
+    key: str
+    label: str
+
+
+class GranteeGrants(BaseModel):
+    grantee_type: str
+    grantee_id: int
+    name: str
+    campaign_status: Optional[str] = None  # a campaign grantee's active | ended
+    piece: bool
+    sections: List[str]
+
+
+class ContentGrantsResponse(BaseModel):
+    content_type: str
+    content_id: int
+    sections: List[SectionInfo]
+    grants: List[GranteeGrants]
+
+
+class GranteeCampaign(BaseModel):
+    id: int
+    name: str
+    status: str
+
+
+class GranteePlayer(BaseModel):
+    id: int
+    username: str
+
+
+class GranteesResponse(BaseModel):
+    campaigns: List[GranteeCampaign]
+    players: List[GranteePlayer]

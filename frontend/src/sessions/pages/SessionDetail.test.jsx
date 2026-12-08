@@ -418,6 +418,20 @@ describe('SessionDetail — NPCs Featured create new', () => {
     });
   });
 
+  it('"Share with this campaign" creates the NPC shared with the campaign (grants)', async () => {
+    npcService.createNpc.mockResolvedValue({ id: 43, name: 'Herald' });
+    sessionService.addNpcLink.mockResolvedValue({ id: 8, npc_id: 43, npc_name: 'Herald', description: null });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npcs-toggle'));
+    fireEvent.click(await screen.findByText('Create new'));
+    fireEvent.change(await screen.findByPlaceholderText('NPC name'), { target: { value: 'Herald' } });
+    fireEvent.click(screen.getByLabelText('Share with this campaign'));
+    fireEvent.click(screen.getByText('Create & Link'));
+    await waitFor(() => expect(npcService.createNpc).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Herald', share_with_campaign: true }),
+    ));
+  });
+
   it('calls createNpc then addNpcLink and shows new NPC in list', async () => {
     npcService.createNpc.mockResolvedValue({ id: 42, name: 'Tavern Keeper', campaign_id: 5 });
     sessionService.addNpcLink.mockResolvedValue({ id: 7, npc_id: 42, npc_name: 'Tavern Keeper', description: null });
@@ -435,8 +449,9 @@ describe('SessionDetail — NPCs Featured create new', () => {
 
     await waitFor(() => {
       expect(npcService.createNpc).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'Tavern Keeper', campaign_id: 5, status: 'alive', is_visible_to_players: false })
+        expect.objectContaining({ name: 'Tavern Keeper', campaign_id: 5, status: 'alive', share_with_campaign: false })
       );
+      expect(npcService.createNpc.mock.calls[0][0]).not.toHaveProperty('is_visible_to_players');
       expect(sessionService.addNpcLink).toHaveBeenCalledWith(
         '5', '10', { npc_id: 42, description: undefined }
       );

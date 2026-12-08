@@ -269,6 +269,72 @@ class TestCampaignMode:
         assert resp[0]["campaign_mode"] == "worldbuilding"
 
 
+class TestCampaignStatus:
+    """active | ended (World vs campaign T2). An ended campaign is read-only — no invites, no character changes — but
+    keeps its members, so what was shared with it stays visible (test_content_grants.py). The GM can reopen it."""
+
+    def _ended(self, client):
+        gm_headers, _ = make_user(client, 1)
+        player_headers, player_id = make_user(client, 2)
+        campaign_id = create_campaign(client, gm_headers).json()["id"]
+        invite_player(client, gm_headers, campaign_id, player_id)
+        char = client.post("/api/characters", json={"name": "Vex", "race": "Elf", "char_class": "Rogue",
+                                                    "campaign_id": campaign_id}, headers=player_headers)
+        assert char.status_code == 201, char.text
+        resp = client.put(f"/api/gm/campaigns/{campaign_id}", json={"status": "ended"}, headers=gm_headers)
+        assert resp.status_code == 200 and resp.json()["status"] == "ended"
+        return gm_headers, player_headers, campaign_id, char.json()["id"]
+
+    def test_defaults_to_active_in_detail_and_list(self, client):
+        headers, _ = make_user(client, 1)
+        campaign_id = create_campaign(client, headers).json()["id"]
+        assert client.get(f"/api/gm/campaigns/{campaign_id}", headers=headers).json()["status"] == "active"
+        assert client.get("/api/gm/campaigns", headers=headers).json()[0]["status"] == "active"
+
+    def test_ended_round_trips_through_the_list(self, client):
+        gm_headers, _, _, _ = self._ended(client)
+        assert client.get("/api/gm/campaigns", headers=gm_headers).json()[0]["status"] == "ended"
+
+    def test_rejects_unknown_status_and_players(self, client):
+        gm_headers, _ = make_user(client, 1)
+        player_headers, player_id = make_user(client, 2)
+        campaign_id = create_campaign(client, gm_headers).json()["id"]
+        invite_player(client, gm_headers, campaign_id, player_id)
+        url = f"/api/gm/campaigns/{campaign_id}"
+        assert client.put(url, json={"status": "paused"}, headers=gm_headers).status_code == 422
+        assert client.put(url, json={"status": "ended"}, headers=player_headers).status_code == 403
+
+    def test_ended_campaign_is_read_only(self, client):
+        gm_headers, player_headers, campaign_id, char_id = self._ended(client)
+        _, newcomer = make_user(client, 3)
+        resp = client.post(f"/api/gm/campaigns/{campaign_id}/invites", json={"user_id": newcomer}, headers=gm_headers)
+        assert resp.status_code == 400
+        resp = client.post("/api/characters", json={"name": "Two", "race": "Elf", "char_class": "Rogue",
+                                                     "campaign_id": campaign_id}, headers=player_headers)
+        assert resp.status_code == 400
+        for h in (player_headers, gm_headers):
+            assert client.put(f"/api/characters/{char_id}", json={"name": "X"}, headers=h).status_code == 400
+        assert client.delete(f"/api/characters/{char_id}", headers=player_headers).status_code == 400
+        # Reading still works.
+        assert client.get(f"/api/characters/{char_id}", headers=player_headers).status_code == 200
+
+    def test_a_pending_invite_cannot_be_accepted_once_ended(self, client):
+        gm_headers, _ = make_user(client, 1)
+        _, player_id = make_user(client, 2)
+        campaign_id = create_campaign(client, gm_headers).json()["id"]
+        invite = client.post(f"/api/gm/campaigns/{campaign_id}/invites", json={"user_id": player_id},
+                             headers=gm_headers).json()["id"]
+        client.put(f"/api/gm/campaigns/{campaign_id}", json={"status": "ended"}, headers=gm_headers)
+        from shared.security import create_access_token
+        player_headers = {"Authorization": f"Bearer {create_access_token(data={'sub': str(player_id)})}"}
+        assert client.post(f"/api/gm/campaigns/invites/{invite}/accept", headers=player_headers).status_code == 400
+
+    def test_reopening_allows_changes_again(self, client):
+        gm_headers, player_headers, campaign_id, char_id = self._ended(client)
+        client.put(f"/api/gm/campaigns/{campaign_id}", json={"status": "active"}, headers=gm_headers)
+        assert client.put(f"/api/characters/{char_id}", json={"name": "X"}, headers=player_headers).status_code == 200
+
+
 # ---------------------------------------------------------------------------
 # Deleting campaigns
 # ---------------------------------------------------------------------------

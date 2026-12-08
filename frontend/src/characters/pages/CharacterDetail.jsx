@@ -247,7 +247,7 @@ export default function CharacterDetail() {
   // NPCs linked to character
   const [characterNpcs, setCharacterNpcs] = useState([]);
   const [showNpcForm, setShowNpcForm] = useState(false);
-  const [npcForm, setNpcForm] = useState({ name: '', race: '', occupation: '', alignment: '', status: 'alive', summary: '', is_visible_to_players: false, relationship_description: '' });
+  const [npcForm, setNpcForm] = useState({ name: '', race: '', occupation: '', alignment: '', status: 'alive', summary: '', share_with_campaign: false, relationship_description: '' });
   const [savingNpc, setSavingNpc] = useState(false);
 
   const identity = useSection(null);
@@ -583,7 +583,7 @@ export default function CharacterDetail() {
     setSavingNpc(false);
     if (result.success) {
       setCharacterNpcs(n => [...n, result.data]);
-      setNpcForm({ name: '', race: '', occupation: '', alignment: '', status: 'alive', summary: '', is_visible_to_players: false, relationship_description: '' });
+      setNpcForm({ name: '', race: '', occupation: '', alignment: '', status: 'alive', summary: '', share_with_campaign: false, relationship_description: '' });
       setShowNpcForm(false);
     } else {
       setError(result.error);
@@ -1150,8 +1150,8 @@ export default function CharacterDetail() {
                       <Input value={npcForm.relationship_description} onChange={e => setNpcForm(f => ({ ...f, relationship_description: e.target.value }))} placeholder="e.g. Childhood mentor, estranged sibling…" className="h-8 text-sm" />
                     </div>
                     <div className="flex items-center gap-2">
-                      <input type="checkbox" id="npc-visible" checked={npcForm.is_visible_to_players} onChange={e => setNpcForm(f => ({ ...f, is_visible_to_players: e.target.checked }))} className="rounded" />
-                      <Label htmlFor="npc-visible" className="text-xs cursor-pointer">Visible to players</Label>
+                      <input type="checkbox" id="npc-visible" checked={npcForm.share_with_campaign} onChange={e => setNpcForm(f => ({ ...f, share_with_campaign: e.target.checked }))} className="rounded" />
+                      <Label htmlFor="npc-visible" className="text-xs cursor-pointer">Share with the whole campaign</Label>
                     </div>
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setShowNpcForm(false)}>Cancel</Button>

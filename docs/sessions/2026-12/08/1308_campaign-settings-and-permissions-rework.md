@@ -3,14 +3,14 @@ session_id: 4cccc0dd-e3df-4fe1-acaf-4d4e8965a56b
 title: Worlds own shared content (T1, T1b)
 date: 2026-12-08
 started: 13:08
-branch: feature/world-campaigns
+branch: main
 area: campaign-tools
 tags: [build, docs, worlds, visibility, campaign-tools, campaign-mode, worldbuilding-demo, migration, security, claude-md, tooling, guard-test]
 issues: [rework]
 summary: Designed + ticketed World vs campaign; built T1 (worlds own NPCs/locations/calendar/timeline) and T1b (world-level pages)
-turns: 12
+turns: 13
 stepped_in: true
-last_uuid: 951648e7-a6e5-4d8a-9ef3-79e5c11b9eaa
+last_uuid: 248d0512-cad0-4271-9421-6063d464a5c5
 ---
 
 # Worlds own shared content (T1, T1b)
@@ -290,3 +290,25 @@ last_uuid: 951648e7-a6e5-4d8a-9ef3-79e5c11b9eaa
 > **Campaign data, which …
 
 **Commands run:** 1
+
+### 13. 2026-12-08 15:19
+
+**Robert:**
+> okay yes this makes sense session notes, member and campaign setting sit there. Cool this looks right. 
+> 
+> Lets /ship-it  then in a new session i will continue with T2.
+
+**Claude:**
+> Shipped: T1 and T1b are on `main` at `788bc91` and pushed to GitHub. The `feature/world-campaigns` branch is deleted, and nothing is left uncommitted.
+> 
+> **Checks before shipping:**
+> - Tests pass: 4,048 frontend and 1,231 backend.
+> - The feat-coverage check is unchanged (52 of 114 feats complete).
+> - Database changes build cleanly from an empty database, undo, and reapply.
+> - I clicked through "Your Worlds" and the World view in a real browser.
+> 
+> The ticket shows T1 and T1b done (2 of 8). The campaign-delete problems we found are in [docs/backlog.md](docs/backlog.md): deleting a campaign that still has characters errors, and it leaves that campaign's homebrew behind.
+> 
+> **For the T2 session:** start a new branch from `main` and open [docs/tickets/world-vs-campaign.md](docs/tickets/world-vs-campaign.md) at T2. That covers sharing NPCs with campaigns and players, plus the "ended" campaign status. T …
+
+**Files edited:** `docs/backlog.md` · **Commands run:** 5

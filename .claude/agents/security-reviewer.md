@@ -19,6 +19,10 @@ A user can be GM of campaign A and a player in campaign B simultaneously. Never 
 - `gm_notes` on any model (NPCs, locations, characters, session notes, timeline events)
 - `character_data` GM-private sub-fields (none currently, but watch for additions)
 - Hidden entities (`is_visible_to_players=False`) — must be filtered at the DB query level, not just the response schema
+- **World content moving to grants** (NPCs today; locations/timeline/sessions in T3–T5 of docs/tickets/world-vs-campaign.md):
+  every read must go through `gm/worlds/visibility.py` (`content_view` → `visible_ids()` to filter the query, `require()`,
+  `redact()` for sections). Check every OTHER surface that names the content (relationships, junction links, cards) uses
+  it too, and that a grant to campaign A never reaches campaign B's players
 - Admin-only fields or system content management endpoints
 
 ### Ownership Model
