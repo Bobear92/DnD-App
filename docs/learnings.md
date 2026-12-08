@@ -37,7 +37,7 @@ These are the lessons most likely to be learned again. Each is a candidate for a
 | Ask "who else already knows this fact?" before adding a table, field or surface | Shared mechanisms | a `/subclass-features` audit column (retro §7g #9) |
 | A test that seeds a data shape the app no longer writes keeps a dead path green | Testing | a fixture check against what creation and level-up actually write |
 | Verify CLAUDE.md / doc claims about other subclasses before relying on them | Reading rules text | a Phase 0 step in `/subclass-features` |
-| Assert against what is actually rendered (a true minus sign, CSS `capitalize`, read-only text) | Testing | a note in the `test-writer` agent |
+| Assert against what is actually rendered (a true minus sign, CSS `capitalize`, read-only text) | Testing | a note in `docs/testing.md` › Queries |
 | A whole-system pass after each class, before the next one starts | Workflow | a step in the class ticket template (retro §7g #13) |
 | Background servers can die mid-session; re-check before relying on them | Tooling | a status check in `restart-*.sh` callers |
 | Warn **before** a dashboard step that shows a secret (2FA QR code, database URL, API key) not to screenshot it | Production and data safety | memory `feedback_warn_before_secret_screens`; a line in the `/release` skill |
@@ -170,7 +170,8 @@ Agreed before the first deploy. The full reasoning is in [`docs/deployment.md`](
 
 | Lesson | Enforced by | Source |
 |---|---|---|
-| **CLAUDE.md is rules and compact reference only**, capped at 60 KB (100 KB until the 2026-11-23 trim); system descriptions go to `docs/systems/` | guard test (`claudeMdBudget.test.js`), rule, memory `feedback_claude_md_after_tests` | Retro §7c |
+| **CLAUDE.md is rules and compact reference only**, capped by a byte budget (100 KB → 60 KB on 2026-11-23 → 48 KB on 2026-12-08); system descriptions go to `docs/systems/` | guard test (`claudeMdBudget.test.js`), rule, memory `feedback_claude_md_after_tests` | Retro §7c |
+| **Know-how lives in ONE place — a skill or a doc, never also an agent.** Three "expert" agents re-stated CLAUDE.md and the scaffold skills and drifted (one told pages NOT to wrap `<MainLayout>`, which most do); folded into skills + `docs/testing.md`. Keep a separate agent only for fresh eyes or different permissions (`security-reviewer`) | rule, post-turn agents & skills audit | 2026-12-08 AI-workflow review |
 | Every `docs/systems` file must be listed in CLAUDE.md's Docs index, and **read before touching that area** | guard test (`claudeMdBudget`), rule | Retro §7c |
 | **A proposal that lives only in a retro works only while someone points at it**: write it into a skill | none — this file is the partial fix | Retro §4, §6a |
 | **Move documentation verbatim and verify by script**, rather than rewriting it | none | Retro §7d |

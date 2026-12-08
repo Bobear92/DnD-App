@@ -13,9 +13,12 @@
  * The 2026-11-23 trim moved the column listing (docs/schema.md), endpoint tables (docs/api.md),
  * routes table (docs/frontend-map.md) and to-do lists (docs/backlog.md) out too, taking the file
  * from 99.7 KB to ~53 KB; the budget dropped from 100 KB to 60 KB so it cannot creep back.
+ * The 2026-12-08 trim moved the testing reference (docs/testing.md) and calendar internals
+ * (docs/systems/calendar.md) out and folded three duplicate agents into skills, taking it to ~44 KB;
+ * the budget dropped again to 48 KB.
  *
  * If the budget fails: move what you just added into the doc that owns it (docs/systems/*,
- * docs/frontend-map.md, docs/schema.md, docs/api.md, docs/backlog.md, docs/backend-tests.md)
+ * docs/frontend-map.md, docs/schema.md, docs/api.md, docs/backlog.md, docs/backend-tests.md, docs/testing.md)
  * and leave one line. Raising the number is the last resort, not the fix.
  */
 import { describe, it, expect } from 'vitest';
@@ -26,7 +29,7 @@ const REPO = path.resolve(process.cwd(), '..');
 const CLAUDE_MD = path.join(REPO, 'CLAUDE.md');
 const SYSTEMS_DIR = path.join(REPO, 'docs', 'systems');
 
-export const CLAUDE_MD_BUDGET_BYTES = 60_000;
+export const CLAUDE_MD_BUDGET_BYTES = 48_000;
 
 const text = fs.readFileSync(CLAUDE_MD, 'utf-8');
 

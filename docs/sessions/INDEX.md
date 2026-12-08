@@ -5,11 +5,17 @@
 Areas: `character-system` · `campaign-tools` · `encyclopedia` · `backend` · `tooling`. ⚠ = Robert interrupted or took over at least once.
 To find every session on a subject, use the **Tags** index at the bottom, or grep the logs' frontmatter: `grep -rl "tags:.*rune-knight" docs/sessions`. Tag vocabulary: [TAGS.md](TAGS.md).
 
+## 2026-12
+
+| Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-08 | 12:02 | [January demo roadmap planning](2026-12/08/1202_january-demo-roadmap-planning.md) | — |  |  | In january i will have the first big demo of the app for my players. It will just be the world building aspect of it and … | 3 |  |
+
 ## 2026-11
 
 | Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
 |---|---|---|---|---|---|---|---|---|
-| 2026-11-23 | 23:26 | [Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) | backend | tooling, docs, bugfix, security, deployment, campaign-tools, encyclopedia, migration, consolidation, user-rule, auth, seed-data, items-tab, data-safety |  | T2→v0.2.0; T3→v0.3.0; API client→v0.3.1; password reset→v0.4.0; links GM-only; items worklist + potions | 55 | ⚠ |
+| 2026-11-23 | 23:26 | [Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) | backend | tooling, docs, bugfix, security, deployment, campaign-tools, encyclopedia, migration, consolidation, user-rule, auth, seed-data, items-tab, data-safety |  | T2→v0.2.0; T3→v0.3.0; API client→v0.3.1; reset→v0.4.0; links GM-only; items T1 potions, T2 magic weapons | 62 | ⚠ |
 | 2026-11-23 | 18:53 | [CLAUDE.md trim to 53 KB](2026-11/23/1853_claude-md-file-cleanup.md) | tooling | docs, tooling, claude-md, consolidation | rework | Post-deploy T1 — CLAUDE.md 99.7→53 KB: schema/api/backlog docs split out, budget cap 100→60 KB, stale refs fixed | 14 | ⚠ |
 | 2026-11-15 | 17:50 | [First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) | tooling | docs, build, consolidation, deployment, data-safety, security, migration, seed-data, user-rule, guard-test, tooling | rework | Prod deploy done: T1–T9 live (v0.1.0), T10 security fixes as v0.1.1, smoke test passed, CI deploys on production | 146 | ⚠ |
 | 2026-11-15 | 12:57 | [World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md) | campaign-tools | build, campaign-mode, campaign-settings, campaign-tools, encounters, encyclopedia, character-list, migration, claude-md |  | GM toggle hides character sheets, encounters, encyclopedia, rules settings and NPC stats; Settings moved to nav top | 6 | ⚠ |

@@ -88,7 +88,7 @@ ship on green tests alone.
 
 ## Step 4 — Audit the docs
 
-CLAUDE.md is rules + compact reference only, capped at 60 KB by `src/test/claudeMdBudget.test.js`. Its "Docs index" says which file owns what.
+CLAUDE.md is rules + compact reference only, size-capped by `src/test/claudeMdBudget.test.js`. Its "Docs index" says which file owns what.
 
 **In CLAUDE.md** (one line each — never narrative):
 - **Database Schema**: table count + area list for a new table; a new code-shaping constraint

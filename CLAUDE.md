@@ -5,9 +5,9 @@
 After every turn that modifies `.jsx` or `.py` files, complete ALL of these before finishing:
 
 1. **Tests** — Run `npm test` in `frontend/`. All tests must pass. The Stop hook **blocks** if tests fail — you cannot end the turn until they pass.
-2. **Docs audit** — columns → `docs/schema.md`, endpoints → `docs/api.md`, routes → `docs/frontend-map.md`, to-dos → `docs/backlog.md`; CLAUDE.md gets only a new standing rule or cross-cutting convention. **System descriptions go to the matching `docs/systems/*.md`; frontend component/service entries, per-page UI behaviours and the frontend test catalog go to `docs/frontend-map.md`; backend test files go to `docs/backend-tests.md`.** Never grow CLAUDE.md with narrative — it loads every turn and is capped at 60 KB by a test.
-3. **Agents audit** — Check `.claude/agents/` for stale references to patterns you changed.
-4. **Backend restart** — If any `.py` file changed, kill python* and start `uvicorn main:app --reload` yourself. Never ask the user to restart.
+2. **Docs audit** — columns → `docs/schema.md`, endpoints → `docs/api.md`, routes → `docs/frontend-map.md`, to-dos → `docs/backlog.md`; CLAUDE.md gets only a new standing rule or cross-cutting convention. **System descriptions go to the matching `docs/systems/*.md`; frontend component/service entries, per-page UI behaviours and the frontend test catalog go to `docs/frontend-map.md`; backend test files go to `docs/backend-tests.md`.** Never grow CLAUDE.md with narrative — it loads every turn and is capped at 48 KB by a test.
+3. **Agents & skills audit** — Check `.claude/agents/` and `.claude/commands/` for stale references to patterns you changed.
+4. **Backend restart** — If any `.py` file changed, run `bash scripts/restart-backend.sh` yourself. Never ask the user to restart.
 
 The Stop hook runs after every turn and blocks completion if `npm test` reports failures.
 
@@ -29,6 +29,8 @@ load when needed rather than every turn. **They are not optional reading: open t
 | Spells tab, subclass spellcasting, subclass-granted spells | [docs/systems/spells.md](docs/systems/spells.md) |
 | Rests, the rest dialog, initiative recharges, Encounters | [docs/systems/rest-and-initiative.md](docs/systems/rest-and-initiative.md) |
 | Encyclopedia mechanics reference pages | [docs/systems/mechanics-pages.md](docs/systems/mechanics-pages.md) |
+| The campaign calendar: eras, absolute years, the circular FK | [docs/systems/calendar.md](docs/systems/calendar.md) |
+| Writing any test: fixtures, required coverage per module type, round-trip classes, mocking patterns | [docs/testing.md](docs/testing.md) |
 | Coverage reports and ratchet baselines | [docs/systems/coverage-worklists.md](docs/systems/coverage-worklists.md) |
 | A model, migration or table's columns | [docs/schema.md](docs/schema.md) |
 | Why a column or `character_data` key is shaped the way it is; seeding history | [docs/schema-notes.md](docs/schema-notes.md) |
@@ -41,7 +43,7 @@ load when needed rather than every turn. **They are not optional reading: open t
 
 **Where new documentation goes:** a new or changed system description → its `docs/systems/` file (create one and add a row
 here if none fits). CLAUDE.md gets at most a one-line change, plus any new STANDING RULE in "Character sheet rules".
-`src/test/claudeMdBudget.test.js` fails the build if this file passes 60 KB or links a doc that does not exist.
+`src/test/claudeMdBudget.test.js` fails the build if this file passes 48 KB or links a doc that does not exist.
 
 ### Multi-file changes — plan first
 When a change touches **3 or more files**, state a brief plan before editing:
@@ -87,7 +89,7 @@ When unsure whether a tripwire applies, raise it anyway — a 10-second flag is 
    `git checkout main && git pull --ff-only && git checkout -b feature/<short-name>`
    **This includes QA-only sessions** — a QA pass reliably turns into fixes, and branching after the first finding means the branch point is already contaminated. Branch before the app is even opened. Never accumulate unrelated work on one long-lived branch (a 10-commit / 100-file branch means `main` was stale for too long).
 2. **Develop on the branch** — commit as you go; write tests alongside each change (see Post-Turn Requirements). Commit/push only when the user asks.
-3. **Ship (`/ship-it`)** — run the full test suite + coverage gates → **verify runtime changes end-to-end** (Step 3c: drive the real app for any product-source change, skip for docs/tests/tooling-only) → audit CLAUDE.md → commit on the feature branch → **fast-forward `main` to the branch (`git merge --ff-only`) and push `main`** → delete the feature branch (local + remote). The `/ship-it` skill automates this final step (branch-aware). It is not named `/ship`: Claude Code's built-in `/ship` (review-only, no merge) shadows a project command of that name. The built-in is switched off for this repo (`skillOverrides` in `.claude/settings.json`).
+3. **Ship (`/ship-it`)** — tests + coverage gates → verify runtime changes in the real app → docs audit → commit → **fast-forward `main` (`git merge --ff-only`) and push** → delete the branch. (Not `/ship`: the built-in of that name shadows it and is switched off via `skillOverrides`.)
 4. **Next feature** starts from a fresh branch off the new `main`.
 5. **Release (`/release`)** — only when Robert asks; needs his explicit yes before pushing. `/ship-it` never touches `production`.
 
@@ -95,9 +97,10 @@ When unsure whether a tripwire applies, raise it anyway — a 10-second flag is 
 
 Commit messages end with `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`. Keep merges fast-forward (no merge commits); if `--ff-only` fails because `main` moved, rebase the feature branch on `main`, re-run tests, then merge.
 
-**This is enforced, not just documented** (it was skipped once and a whole feature landed as a direct commit on `main`):
-- `.claude/hooks/feature-branch-guard.mjs` — a `PreToolUse(Write|Edit)` hook blocks the FIRST edit of a repo file while `main`/`master`/`production` is checked out, with instructions to branch. Fires once per session, so re-issuing gets through when you genuinely need `main`. **It is a backstop, not the trigger** — it can only fire once an edit is already being attempted, which is too late for step 1 above. Branching is Claude's job at session start; the hook just catches the miss.
-- `.githooks/pre-commit` — the tool-agnostic backstop: refuses a commit on `main` or `production` whatever is driving git (both hooks tested by `src/test/branchGuards.test.js`). **One-time setup per clone: `git config core.hooksPath .githooks`.** `git merge --ff-only` creates no commit, so /ship-it's merge is unaffected; the escape hatch is `git commit --no-verify`.
+**Enforced** (a whole feature once landed as a direct commit on `main`): `.claude/hooks/feature-branch-guard.mjs` blocks
+the FIRST repo edit on `main`/`master`/`production` once per session — a backstop, not the trigger; branching at session
+start is Claude's job. `.githooks/pre-commit` refuses commits on `main`/`production` whatever drives git (one-time per
+clone: `git config core.hooksPath .githooks`; escape hatch `--no-verify`). Both tested by `src/test/branchGuards.test.js`.
 
 Uncommitted work carries across `git checkout -b`, so branching late is always safe — nothing already edited is lost.
 
@@ -296,19 +299,9 @@ The constraints that change how code is written:
   modules (calendar, encounters, locations, npcs, session_notes, timeline) call their own `_require_gm` in `service.py`.
   Either is correct — never `require_admin` for GM actions
 
-### Calendar Circular FK
-- `campaign_calendars.current_era_id → calendar_eras` and `calendar_eras.calendar_id → campaign_calendars` is a circular FK cycle
-- Resolved with `use_alter=True, name="fk_calendar_current_era"` on the `current_era_id` FK — SQLAlchemy emits it as `ALTER TABLE` after creation and excludes it from topological sort
-- Test teardown uses raw `DROP TABLE IF EXISTS ... CASCADE` instead of `Base.metadata.drop_all()` (which can't sort circular FKs)
-- `conftest.py` nullifies `campaign_calendars.current_era_id` before each-test delete: `_CIRCULAR_FK_NULLIFIERS = ["UPDATE campaign_calendars SET current_era_id = NULL"]`
-
-### Calendar Era Math
-- **Absolute year**: hidden internal integer used for sorting/conversion; never shown to GM or players
-- `era_to_absolute(era, era_year)`: `era_year + epoch_offset` (ascending) or `epoch_offset - era_year` (descending)
-- `absolute_to_era(era, absolute_year)`: reverse of above
-- **No year 0**: adjacent opposite-direction eras (e.g. BBF/ABF) offset by 1; BBF 1 = absolute X, ABF 1 = absolute X+1 (achieved via transition anchor)
-- **Transition anchor** (descending era, `anchor_this_year=None`): year 1 of the descending era is the year immediately BEFORE the anchor reference year
-- **`_load_calendar(db, cal)`**: manually attaches `.seasons`, `.months`, `.eras` as Python attributes on the ORM object so Pydantic `from_attributes=True` can serialize them (these are not SQLAlchemy relationships)
+### Calendar
+A circular FK (`campaign_calendars` ↔ `calendar_eras`) and hidden absolute-year era math — read
+[docs/systems/calendar.md](docs/systems/calendar.md) before touching the calendar, its migrations or test teardown.
 
 ---
 
@@ -467,124 +460,19 @@ Add new to-dos there, never here. The headline gaps:
 
 **Every new module — backend or frontend — MUST have a corresponding test file. Tests are written before or alongside the feature, not after.**
 
-## Testing (Backend)
+**How to write them — fixtures, required coverage per module type, the `*ListItem` round-trip class, mocking patterns —
+is in [docs/testing.md](docs/testing.md). Read it before writing tests.** Catalogs: [docs/backend-tests.md](docs/backend-tests.md)
+(backend), [docs/frontend-map.md](docs/frontend-map.md) (frontend). Backend: `cd backend && source venv/Scripts/activate && pytest`
+against `dnd_app_test`, never mocking the DB. Frontend: `cd frontend && npm test` (Vitest + RTL + jsdom).
 
-### Running tests
-```bash
-cd backend
-source venv/Scripts/activate
-pytest                        # run all tests
-pytest tests/test_auth.py     # single file
-pytest -k "test_gm"           # by name pattern
-pytest -v                     # verbose (show each test name)
-```
+**Every module with a separate `*ListItem` schema needs a `TestXxxListFieldRoundTrip` class** — `response_model` silently
+strips a field missing from the list schema, and only a write-then-read-the-LIST test catches it.
 
-### Test database
-Tests run against `dnd_app_test` (never `dnd_app_dev`). The database is derived automatically from `DATABASE_URL` in `backend/.env`. Tables are created once per session and wiped between each test — no manual setup needed.
-
-**NEVER run two pytest sessions against this repo at the same time.** The session fixture does `DROP SCHEMA public CASCADE` + `CREATE SCHEMA public` at session START, so two concurrent runs destroy each other's schema mid-test. The symptom is a terrifying mass failure (one collision produced **427 failed / 270 errors**) that looks exactly like a catastrophic regression but is pure interference — re-running alone gives a clean pass. This includes backgrounding one run and starting another in the foreground. If you see a sudden mass failure, check for a concurrent run BEFORE debugging the code.
-
-The session fixture does `DROP SCHEMA public CASCADE` + `CREATE SCHEMA public` at **session start** (not just end) so that stale schemas from model changes or interrupted runs never cause `UndefinedColumn` failures. Never change this to `create_all`-only — it won't pick up new columns on existing tables.
-
-### Fixtures and helpers (backend/tests/conftest.py)
-| Helper | Returns | Use for |
-|--------|---------|---------|
-| `client` (fixture) | `TestClient` | Every test |
-| `make_user(client, n)` | `(headers, user_id)` | Regular user |
-| `make_admin(client, n)` | `(headers, user_id)` | Admin user (flips `is_admin` in DB) |
-| `make_campaign(client, gm_headers)` | `campaign_id` | Campaign setup |
-| `invite_player(client, gm_headers, campaign_id, player_user_id)` | — | Make them a player (invite + accept) |
-| `register(client, ...)` | response | Low-level registration |
-| `auth_headers(client, ...)` | `{"Authorization": ...}` | Low-level auth header |
-
-### Test file naming and location
-One file per module: `backend/tests/test_<module>.py`, with shared fixtures in `conftest.py` and shared cross-language
-fixtures in `backend/tests/fixtures/`. **The per-file catalog (what each file covers, with counts) lives in
-[docs/backend-tests.md](docs/backend-tests.md) — add new test files there, not here.**
-
-### Required coverage for each new module
-
-**Campaign-scoped content** (NPCs, Locations, etc.) — test all of:
-- GM can create / update / delete
-- Player cannot create / update / delete
-- Non-member gets 403
-- Visibility flag: GM sees all, player sees only `is_visible_to_players=true`
-
-**System/campaign owned content** (Encyclopedia, Loot Tables) — test all of:
-- Admin can create/update/delete system content
-- Non-admin gets 403 on system content
-- GM can create/update/delete campaign content for their campaign
-- Non-GM gets 403 on campaign content
-- Non-member cannot access campaign content
-- `?campaign_id` list merges campaign entries over system entries (same name → campaign wins)
-
-**Admin-only compendium** (Races, Backgrounds, Feats) — test all of:
-- Admin can create/update/delete
-- Non-admin gets 403
-- Any authenticated user can list/get
-- `?campaign_id` returns system + campaign entries
-
-**User-owned content** (Characters) — test all of:
-- Owner can create/update/delete
-- Non-owner cannot update/delete
-- GM sees all; player sees own + `is_visible_to_players=true`
-- Only GM can toggle visibility
-
-### Patterns to follow
-- Use `pytest` classes to group related tests (`class TestCreateNPC:`)
-- Use `pytest.mark.parametrize` when the same assertions apply across multiple endpoints (see `test_encyclopedia.py`, `test_races_backgrounds_feats.py`)
-- Do not mock the database — all tests hit `dnd_app_test` via the real ORM
-- Each test is fully self-contained: create all data it needs, assert, done
-
-### List/detail schema round-trip (REQUIRED for every module with a `*ListItem` schema)
-Any module that has a separate `*ListItem` schema (distinct from `*Response`) **must** include a `TestXxxListFieldRoundTrip` class. Each test writes a value via the API (POST or PUT) and reads it back from the **list** endpoint — not the detail endpoint — to verify the field survives the `response_model=List[*ListItem]` serialization.
-
-**Why this matters:** FastAPI's `response_model` silently strips any field that exists in `*Response` but is missing from `*ListItem`. The field is saved to the DB correctly; only the list endpoint drops it. The detail endpoint passes because it uses `*Response`. Without a round-trip test, this regression is invisible.
-
-```python
-class TestWidgetListFieldRoundTrip:
-    def _list(self, client, campaign_id, headers):
-        return client.get(f"/api/.../widgets", headers=headers).json()
-
-    def test_description_in_list_after_create(self, client):
-        # POST with description → GET list → assert description present
-        ...
-
-    def test_description_in_list_after_update(self, client):
-        # PUT with description → GET list → assert description updated
-        ...
-```
-
-Modules covered: `timeline_events`, `locations`, `characters`, `session_notes`. NPCs are exempt — they use `NPCResponse` for both list and detail.
-
----
-
-## Testing (Frontend)
-
-Stack: **Vitest** + **React Testing Library** + **jsdom**. Run from `frontend/`.
-
-### Running tests
-```bash
-cd frontend
-npm test              # run all tests once
-npm run test:watch    # watch mode during development
-```
-
-### Test file naming and location
-Co-locate each test file next to the source file it tests (`Foo.jsx` → `Foo.test.jsx`). **The catalog of test files — what
-each covers, with counts — lives in [docs/frontend-map.md](docs/frontend-map.md) (component tests beside their components;
-page-level tests under "Page-level test catalog"). Add new entries there, not here.**
-
-### Setup
-- Config in `vite.config.js` under the `test` key (`environment: 'jsdom'`, `globals: true`)
-- Global setup: `src/test/setup.js` (imports `@testing-library/jest-dom` matchers; adds `window.HTMLElement.prototype.scrollIntoView = () => {}` — required because Radix UI Select calls scrollIntoView which jsdom doesn't implement)
-
-### What to test for each new frontend page/component
-- **Service calls:** the right API method is invoked with the right arguments
-- **Context interaction:** components read from and write to context correctly (not raw localStorage)
-- **Navigation:** `navigate()` is called with the correct path on success
-- **Error states:** API failures surface an error message; navigation and context updates do NOT happen
-- **Auth/GM gating:** GM-only elements are hidden in player view; restricted actions are blocked
+### NEVER run two pytest sessions at once
+The session fixture does `DROP SCHEMA public CASCADE` + `CREATE SCHEMA public` at session START, so two concurrent runs
+destroy each other's schema mid-test. The symptom is a terrifying mass failure (one collision produced **427 failed / 270
+errors**) that looks like a catastrophic regression but is pure interference. This includes backgrounding one run and
+starting another. On a sudden mass failure, check for a concurrent run BEFORE debugging the code.
 
 ### Async anchoring — the CI-only flake (READ BEFORE WRITING AN `await` IN A TEST)
 **Await the thing the assertion depends on, not whatever renders first.** Mocked services resolve
@@ -612,24 +500,6 @@ here — `npx eslint .` currently reports ~376 pre-existing errors, so a rule th
 ### Never label a feature with the level it was gained
 User-facing text must not carry an `(L15)` / `, L18` / `L2+` tag. Every surface that shows a feature already only shows it once the character HAS it — class sheets level-gate their blocks, `notes` entries carry `minLevel`, and the Action Economy tab lists what you can do right now — so the annotation is redundant clutter on a sheet the player scans mid-combat. Put the level in a **level gate**, not the label. Where the level genuinely IS the information (a not-yet-unlocked placeholder, a progression list), write it in words: "Level 2+", "7th at 13". `src/test/noLevelAnnotations.test.js` fails the build on any new occurrence (it ignores comments, identifiers like `WARLOCK_SPELLS_L1_2024`, and SVG path data, and carries positive/negative self-tests so the guard can't silently stop detecting).
 
-### Mocking patterns
-```js
-// Mock a service module
-vi.mock('../npcService', () => ({ default: { getNpcs: vi.fn() } }));
-
-// Mock useNavigate
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', async () => ({
-  ...await vi.importActual('react-router-dom'),
-  useNavigate: () => mockNavigate,
-}));
-
-// Mock a context hook
-vi.mock('../../campaigns/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 1, name: 'Test', userRole: 'gm' } }),
-}));
-```
-
 ### Key regression tests
 The tests that pin specific past bugs (login not calling `setUser`, `created_by` missing from the campaign list, stale `userRole`, the `<SelectItem value="">` crash, undefined `campaignId` in module-level components, …) are described in [docs/frontend-map.md](docs/frontend-map.md#key-regression-tests). Do not delete or weaken a test named there without reading why it exists.
 
@@ -637,66 +507,30 @@ The tests that pin specific past bugs (login not calling `setUser`, `created_by`
 
 ## Development Commands
 
-**Always start servers with the kill-first restart scripts** — never run a bare
-`npm run dev` / `uvicorn` on top of a possibly-running instance. Multiple
-instances were causing the frontend to drift off port 5173 (Vite silently
-increments to 5174+) and stale uvicorn workers to serve cached modules. Each
-script terminates any existing instance before starting, and Vite is pinned to
-5173 with `strictPort` so it fails loudly instead of drifting.
+**Always start servers with the kill-first restart scripts** — never a bare `npm run dev` / `uvicorn` on top of a
+possibly-running instance (stacked instances drifted Vite off 5173 and left stale uvicorn workers serving cached code).
+Vite is pinned to 5173 with `strictPort`.
 
 ```bash
-# Frontend — ensures the backend is up first (starts it if :8000 is dead; the
-# frontend can't function without it), kills any dev server on 5173-5176, then
-# starts Vite on 5173
-bash scripts/restart-frontend.sh
-
-# Backend — kills all python* (uvicorn reloader + worker), then starts uvicorn.
-# The backend MAY run on its own; the frontend may not.
-bash scripts/restart-backend.sh
-
-# Frontend tests
-cd frontend && npm test
-
-# Coverage ratchet gates (fail the build on a mechanization regression — see the coverage
-# worklists in docs/systems/coverage-worklists.md). Frontend class-coverage runs inside `npm test`
-# (coverage-ratchet.test.js). Backend feat-coverage is a standalone check:
-cd backend && source venv/Scripts/activate && python report_feat_effects.py --check
-# Bump a floor after mechanizing more:  npm run coverage:baseline  /  python report_feat_effects.py --write-baseline
-
-# Database
-psql -U postgres -d dnd_app_dev
-alembic revision --autogenerate -m "description"
-alembic upgrade head
+bash scripts/restart-frontend.sh   # starts the backend first if :8000 is dead, then Vite on 5173
+bash scripts/restart-backend.sh    # kills all python*, runs `alembic upgrade head`, starts uvicorn
+cd frontend && npm test            # includes the class-coverage ratchet (coverage-ratchet.test.js)
+cd backend && source venv/Scripts/activate && python report_feat_effects.py --check   # feat-coverage ratchet
+#   bump a floor after mechanizing more: npm run coverage:baseline / python report_feat_effects.py --write-baseline
+alembic revision --autogenerate -m "description" && alembic upgrade head
 ```
 
-**CI (`.github/workflows/ci.yml`):** on push to `main` + every PR — a frontend job (`npm ci` +
-`npm test`, which runs the config-contract fixture + class-coverage ratchet) and a backend job
-(Postgres service + `pytest`, then seeds feats and runs `report_feat_effects.py --check`). This is
-the durable hard gate; the frontend ratchet is *also* enforced every turn locally by the Stop hook.
+**Restart the backend yourself after every backend change — the user cannot see your terminal; never ask them.** Run
+`restart-backend.sh` with `run_in_background`, then confirm with `curl -s http://localhost:8000/health`. A running process
+silently serves stale code (this caused multi-session rabbit holes where the DB and schema files were right).
 
-**Migrations are only exercised from scratch in CI.** `pytest` builds the test schema with
-`create_all`, so it never runs the alembic chain; the backend job's feat-coverage step creates an
-empty DB and runs `alembic upgrade head` then `alembic check` (models must match the migrated schema), the sole from-scratch
-migration gate. **Alembic owns the schema: `main.py` creates no tables** — every new model needs a migration
-(`restart-backend.sh` and the production `start.sh` run `alembic upgrade head` first). Tests install `requirements-dev.txt`. Autogenerate
-run against a dev DB that already has the tables produces an **empty** migration (this is how
-`c54f8b027131` shipped with a `pass` body and broke the chain) — after `alembic revision
---autogenerate`, open the file and confirm it isn't empty.
+**CI (`.github/workflows/ci.yml`)** on push to `main` + every PR: frontend `npm ci && npm test`; backend Postgres +
+`pytest`, then seeds feats and runs `report_feat_effects.py --check`. The durable hard gate.
 
-### Backend Server Restart — REQUIRED After Every Backend Change
-
-**The user cannot see or access the terminal Claude uses to run the server. Claude must restart the server itself** after every backend change — do not ask the user to do it.
-
-After any change to backend code — models, schemas, routes, service logic, or migrations — restart with the kill-first script (it terminates the existing python/uvicorn instance before starting a fresh one):
-
-```bash
-# Restart (run_in_background=true), then confirm startup
-bash scripts/restart-backend.sh
-# in a separate call:
-sleep 4 && curl -s http://localhost:8000/health > /dev/null && echo "Server up"
-```
-
-The running process caches old modules and silently serves stale responses (missing fields, wrong behavior) until restarted. This has caused multi-session debugging rabbit holes where the DB and schema files were correct but the API returned wrong data.
+**Migrations are only exercised from scratch in CI** (`pytest` uses `create_all`): the backend job runs `alembic upgrade
+head` then `alembic check` on an empty DB. **Alembic owns the schema — `main.py` creates no tables**, so every new model
+needs a migration. Autogenerate against a dev DB that already has the tables writes an **empty** migration
+(`c54f8b027131` shipped with a `pass` body and broke the chain) — open the file and confirm it isn't empty.
 
 ---
 
