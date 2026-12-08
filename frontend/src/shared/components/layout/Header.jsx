@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { useAuth } from '../../../auth/AuthContext';
-import { useCampaign } from '../../../campaigns/CampaignContext';
+import { useContentScope } from '@/shared/contentScope';
 import { LogOut, ChevronDown } from 'lucide-react';
 
 const Header = ({ onLogout }) => {
   const { user } = useAuth();
-  const { campaign } = useCampaign();
+  const { name } = useContentScope(); // the campaign's name, or the world's on /worlds/:worldId pages
   const [showMenu, setShowMenu] = useState(false);
 
   return (
     <header className="flex items-center justify-between h-14 px-6 border-b border-border bg-card shrink-0">
-      <h1 className="text-base font-semibold text-foreground">{campaign?.name || ''}</h1>
+      <h1 className="text-base font-semibold text-foreground">{name}</h1>
 
       <div className="relative">
         <button

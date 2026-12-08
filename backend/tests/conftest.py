@@ -146,6 +146,27 @@ def make_campaign(client, gm_headers, *, name="Test Campaign"):
     return resp.json()["id"]
 
 
+def make_world(client, gm_headers, *, name="Yaara"):
+    """Create a world and return its id."""
+    resp = client.post("/api/gm/worlds", json={"name": name, "description": "A test world"}, headers=gm_headers)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+def make_campaign_in_world(client, gm_headers, world_id, *, name="Second Campaign"):
+    """Create a campaign inside an existing world and return its id."""
+    resp = client.post("/api/gm/campaigns", json={"name": name, "world_id": world_id}, headers=gm_headers)
+    assert resp.status_code == 201, resp.text
+    return resp.json()["id"]
+
+
+def world_of(client, headers, campaign_id):
+    """The world id a campaign belongs to."""
+    resp = client.get(f"/api/gm/campaigns/{campaign_id}", headers=headers)
+    assert resp.status_code == 200, resp.text
+    return resp.json()["world_id"]
+
+
 def invite_player(client, gm_headers, campaign_id, player_user_id):
     """Make a user a player of the campaign: the GM invites, then the player accepts (the consent step).
 

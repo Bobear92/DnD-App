@@ -1,60 +1,176 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ChevronRight, Globe, Hammer, LogOut, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import campaignService from '../campaignService';
+import worldService from '../worldService';
 import { useAuth } from '../../auth/AuthContext';
 import { useCampaign } from '../CampaignContext';
 import PendingInvitations from '../components/PendingInvitations';
-import './CampaignSelection.css';
+
+/**
+ * The entry page: the user's worlds, each with the campaigns they can enter. Any user can start a world (they become
+ * its GM) and add campaigns to it; players see the worlds they play in with only their own campaigns.
+ * World content (NPCs, locations, calendar, timeline) is shared by every campaign in a world.
+ */
+
+/** Name + description form, used for both a new world and a new campaign. Module scope: never declare in-render. */
+function NameDescriptionDialog({ open, onOpenChange, title, description, nameLabel, namePlaceholder, submitLabel, onSubmit }) {
+  const [form, setForm] = useState({ name: '', description: '' });
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { if (open) setForm({ name: '', description: '' }); }, [open]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    await onSubmit({ name: form.name.trim(), description: form.description.trim() || null });
+    setSaving(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="nd-name">{nameLabel}</Label>
+            <Input
+              id="nd-name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder={namePlaceholder}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="nd-description">Description</Label>
+            <Textarea
+              id="nd-description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              rows={4}
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving || !form.name.trim()}>{submitLabel}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CampaignCard({ campaign, onEnter }) {
+  return (
+    <Card className="flex flex-col">
+      <CardHeader>
+        <CardTitle className="text-lg">{campaign.name}</CardTitle>
+        <CardDescription>{campaign.description || 'No description provided'}</CardDescription>
+      </CardHeader>
+      <CardFooter className="mt-auto">
+        <Button onClick={() => onEnter(campaign)} className="w-full">
+          Enter Campaign <ChevronRight className="ml-1 h-4 w-4" />
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
+function WorldSection({ world, isGm, onEnter, onAddCampaign, onBuild }) {
+  return (
+    <section aria-label={world.name} className="space-y-4 rounded-lg border border-border bg-card/40 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="flex items-center gap-2 text-xl font-semibold text-foreground">
+            <Globe className="h-5 w-5 text-primary" /> {world.name}
+            {isGm && <Badge variant="secondary">Your world</Badge>}
+          </h2>
+          {world.description && <p className="text-sm text-muted-foreground">{world.description}</p>}
+        </div>
+        {isGm && (
+          <div className="flex gap-2">
+            {/* The world's own NPCs/locations/timeline/calendar — no campaign needed (/worlds/:worldId/...) */}
+            <Button size="sm" onClick={() => onBuild(world)}>
+              <Hammer className="mr-1 h-4 w-4" /> Build World
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => onAddCampaign(world)}>
+              <Plus className="mr-1 h-4 w-4" /> Add Campaign
+            </Button>
+          </div>
+        )}
+      </div>
+      {world.campaigns.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          No campaigns in this world yet. Build the world first and add campaigns when your players are ready.
+        </p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {world.campaigns.map((c) => <CampaignCard key={c.id} campaign={c} onEnter={onEnter} />)}
+        </div>
+      )}
+    </section>
+  );
+}
 
 const CampaignSelection = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { enterCampaign } = useCampaign();
-  const [campaigns, setCampaigns] = useState([]);
+  const [worlds, setWorlds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newCampaign, setNewCampaign] = useState({ name: '', description: '' });
+  const [creatingWorld, setCreatingWorld] = useState(false);
+  const [campaignWorld, setCampaignWorld] = useState(null); // the world a new campaign goes into
 
-
-const loadCampaigns = async () => {
-  setLoading(true);
-
-    // Get campaigns
-    const result = await campaignService.getAllCampaigns();
-    if (result.success) {
-      setCampaigns(result.data);
-    } else {
-      setError(result.error);
-    }
-
+  const loadWorlds = useCallback(async () => {
+    setLoading(true);
+    const result = await worldService.getWorlds();
+    if (result.success) setWorlds(result.data);
+    else setError(result.error);
     setLoading(false);
-  };
+  }, []);
 
-  // useEffect goes AFTER the function, not inside it
-    useEffect(() => {
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-        loadCampaigns();
-    }, []);
+  useEffect(() => { loadWorlds(); }, [loadWorlds]);
 
-  const handleCreateCampaign = async (e) => {
-    e.preventDefault();
-    
-    const result = await campaignService.createCampaign(newCampaign);
+  const handleCreateWorld = async (data) => {
+    const result = await worldService.createWorld(data);
     if (result.success) {
-      setShowCreateModal(false);
-      setNewCampaign({ name: '', description: '' });
-      loadCampaigns(); // Reload campaigns
+      setCreatingWorld(false);
+      loadWorlds();
     } else {
       setError(result.error);
     }
   };
 
-const handleEnterCampaign = (campaign) => {
-  const userRole = campaign.created_by === user?.id ? 'gm' : 'player';
-  enterCampaign({ ...campaign, userRole });
-  navigate(`/campaigns/${campaign.id}/dashboard`);
-};
+  const handleCreateCampaign = async (data) => {
+    const result = await campaignService.createCampaign({ ...data, world_id: campaignWorld.id });
+    if (result.success) {
+      setCampaignWorld(null);
+      loadWorlds();
+    } else {
+      setError(result.error);
+    }
+  };
+
+  const handleEnterCampaign = (campaign) => {
+    const userRole = campaign.created_by === user?.id ? 'gm' : 'player';
+    enterCampaign({ ...campaign, userRole });
+    navigate(`/campaigns/${campaign.id}/dashboard`);
+  };
 
   const handleLogout = () => {
     logout();
@@ -63,161 +179,85 @@ const handleEnterCampaign = (campaign) => {
 
   if (loading) {
     return (
-      <div className="campaign-page">
-        <div className="campaign-background">
-          <div className="background-overlay"></div>
-        </div>
-        <div className="loading-container">
-          <div className="loading-spinner-large"></div>
-          <p>Loading your campaigns...</p>
-        </div>
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <p className="text-muted-foreground">Loading your worlds...</p>
       </div>
     );
   }
 
   return (
-    <div className="campaign-page">
-      <div className="campaign-background">
-        <div className="background-overlay"></div>
-      </div>
-
-      <div className="campaign-container">
-        {/* Header */}
-        <div className="campaign-header">
-          <div className="header-content">
-            <h1 className="campaign-title">Select Your Campaign</h1>
-            <div className="user-info">
-              <span className="username">{user?.username}</span>
-              {user?.is_admin && <span className="admin-badge">Game Master</span>}
-              <button onClick={handleLogout} className="logout-button">
-                Logout
-              </button>
-            </div>
+    <div className="min-h-screen bg-background">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+          <h1 className="text-3xl font-bold text-foreground">Your Worlds</h1>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-muted-foreground">{user?.username}</span>
+            {user?.is_admin && <Badge>Game Master</Badge>}
+            <Button variant="outline" size="sm" onClick={handleLogout}>
+              <LogOut className="mr-1 h-4 w-4" /> Logout
+            </Button>
           </div>
-        </div>
+        </header>
 
-        {/* Error message */}
         {error && (
-          <div className="error-banner">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="2"/>
-              <path d="M8 4V9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-              <circle cx="8" cy="12" r="0.5" fill="currentColor"/>
-            </svg>
+          <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2 text-sm text-destructive">
             {error}
           </div>
         )}
 
-        {/* Create Campaign Button (any logged-in user) */}
         {user && (
-          <div className="create-campaign-section">
-            <button 
-              onClick={() => setShowCreateModal(true)}
-              className="create-campaign-button"
-            >
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                <path d="M10 4V16M4 10H16" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-              </svg>
-              Create New Campaign
-            </button>
-          </div>
+          <Button onClick={() => setCreatingWorld(true)}>
+            <Plus className="mr-1 h-4 w-4" /> Create New World
+          </Button>
         )}
 
         {/* Invites wait here until the player accepts (consent step) */}
-        <PendingInvitations onAccepted={() => loadCampaigns()} />
+        <PendingInvitations onAccepted={() => loadWorlds()} />
 
-        {/* Campaign List */}
-        <div className="campaigns-grid">
-          {campaigns.length === 0 ? (
-            <div className="empty-state">
-              <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
-                <path d="M32 8L40 24H56L44 36L48 52L32 42L16 52L20 36L8 24H24L32 8Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
-              </svg>
-              <h2>No Campaigns Yet</h2>
-              <p>Create your first campaign to begin your adventure, or wait to be invited by a Game Master.</p>
-            </div>
-          ) : (
-            campaigns.map((campaign) => (
-              <div key={campaign.id} className="campaign-card">
-                <div className="campaign-card-header">
-                  <h3 className="campaign-name">{campaign.name}</h3>
-                </div>
-                <div className="campaign-card-body">
-                  <p className="campaign-description">
-                    {campaign.description || "No description provided"}
-                  </p>
-                </div>
-                <div className="campaign-card-footer">
-                  <button 
-                    onClick={() => handleEnterCampaign(campaign)}
-                    className="enter-campaign-button"
-                  >
-                    Enter Campaign
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                      <path d="M6 3L11 8L6 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+        {worlds.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border p-10 text-center">
+            <Globe className="mx-auto mb-3 h-12 w-12 text-muted-foreground" />
+            <h2 className="text-xl font-semibold text-foreground">No Worlds Yet</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Create your first world to begin, or wait to be invited to a campaign by a Game Master.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {worlds.map((w) => (
+              <WorldSection
+                key={w.id}
+                world={w}
+                isGm={w.created_by === user?.id}
+                onEnter={handleEnterCampaign}
+                onAddCampaign={setCampaignWorld}
+                onBuild={(world) => navigate(`/worlds/${world.id}/locations`)}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Create Campaign Modal */}
-      {showCreateModal && (
-        <div className="modal-overlay" onClick={() => setShowCreateModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>Create New Campaign</h2>
-              <button 
-                onClick={() => setShowCreateModal(false)}
-                className="modal-close"
-              >
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                  <path d="M6 6L18 18M6 18L18 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                </svg>
-              </button>
-            </div>
-            <form onSubmit={handleCreateCampaign} className="modal-form">
-              <div className="form-group">
-                <label htmlFor="campaign-name">Campaign Name</label>
-                <input
-                  type="text"
-                  id="campaign-name"
-                  value={newCampaign.name}
-                  onChange={(e) => setNewCampaign({ ...newCampaign, name: e.target.value })}
-                  required
-                  placeholder="The Lost Mines of Phandelver"
-                  autoFocus
-                />
-              </div>
-              <div className="form-group">
-                <label htmlFor="campaign-description">Description</label>
-                <textarea
-                  id="campaign-description"
-                  value={newCampaign.description}
-                  onChange={(e) => setNewCampaign({ ...newCampaign, description: e.target.value })}
-                  placeholder="A thrilling adventure awaits..."
-                  rows="4"
-                />
-              </div>
-              <div className="modal-actions">
-                <button 
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="cancel-button"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="submit-button">
-                  Create Campaign
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <NameDescriptionDialog
+        open={creatingWorld}
+        onOpenChange={setCreatingWorld}
+        title="Create New World"
+        description="A world holds the shared places, people and history. Add campaigns to it for each group of players."
+        nameLabel="World Name"
+        namePlaceholder="Yaara"
+        submitLabel="Create World"
+        onSubmit={handleCreateWorld}
+      />
+      <NameDescriptionDialog
+        open={campaignWorld !== null}
+        onOpenChange={(open) => { if (!open) setCampaignWorld(null); }}
+        title={campaignWorld ? `New Campaign in ${campaignWorld.name}` : 'New Campaign'}
+        description="A campaign is one group of players with its own table rules."
+        nameLabel="Campaign Name"
+        namePlaceholder="The Lost Mines of Phandelver"
+        submitLabel="Create Campaign"
+        onSubmit={handleCreateCampaign}
+      />
     </div>
   );
 };

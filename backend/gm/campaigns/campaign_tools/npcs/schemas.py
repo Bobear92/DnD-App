@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, Field, HttpUrl, model_validator
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 
@@ -47,7 +47,16 @@ class NPCBase(BaseModel):
 
 
 class NPCCreate(NPCBase):
-    campaign_id: int
+    # Where it goes: straight into a world (the GM building it before any campaign), or through a campaign (stored on
+    # that campaign's world). Exactly one of the two.
+    world_id: Optional[int] = None
+    campaign_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def _one_scope(self):
+        if (self.world_id is None) == (self.campaign_id is None):
+            raise ValueError("Give exactly one of world_id or campaign_id")
+        return self
 
 
 class NPCUpdate(BaseModel):
@@ -86,7 +95,7 @@ class NPCUpdate(BaseModel):
 
 class NPCResponse(NPCBase):
     id: int
-    campaign_id: int
+    world_id: int
     image_path: Optional[str] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
@@ -131,7 +140,6 @@ class NPCPlayerRelationshipResponse(BaseModel):
     npc_id: int
     user_id: int
     username: str
-    campaign_id: int
     relationship_type: str
     description: Optional[str] = None
     created_at: datetime

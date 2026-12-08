@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 0/7 done.
+**Status:** 2/8 done (T1, T1b).
 
 ## Decisions (settled — do not re-litigate)
 
@@ -40,35 +40,52 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - `content_grants` model + the `REVEALABLE_TYPES` registry (content type → model, sections, field → section map).
 - One resolver: `visible_ids(db, user, world_id, content_type)` + `visible_sections(...)` + `require_visible(...)`.
 - One serializer helper that strips the fields of unrevealed sections.
-- `require_world_gm` / `require_world_access` in `shared/dependencies.py`, replacing the 7 per-tool `_require_member` /
-  `_require_gm` copies.
+- `world_of_campaign` / `world_role` / `require_world_access` / `require_world_gm` in `backend/gm/worlds/access.py`
+  (built in T1; the world-content services' local `_require_*` are now one-line wrappers over it).
 - One frontend `<RevealControl>` (the "Shared with" picker) + one `revealService`.
 - Adding a revealable type after T2 = a registry entry + its section map + a leak test. If it needs more than that, stop:
   the abstraction is not finished.
 
 ---
 
-## T1 — World → Campaign restructure  ⬜
+## T1 — World → Campaign restructure  ✅
 - deps: none
-- scope: new `backend/gm/worlds/` module (models/schemas/service/routes); `gm/campaigns/models.py` (`world_id`,
-  `status` active|ended, `current_era_id/year/month_order/day`); `world_id` replaces `campaign_id` on locations, npcs,
-  the calendar and the timeline; `require_world_gm` / `require_world_access`; one fresh migration (data wiped);
-  frontend `WorldContext`, a World list page (replaces the campaign selection as the entry point), a World page listing
-  its campaigns, routes for world content; seed script and test fixtures.
-- **open question — decide with Robert at the start:** `campaign_mode: 'worldbuilding'` (`campaignFeatures.js`: a
-  campaign with no characters/encounters) overlaps with the World. Either fold it away (a World with no campaigns yet
-  IS world-building; the World's own pages are the no-rules view), or keep it as a campaign mode for a lore-only
-  player group. Preserved-intent rule: do not remove it without his yes.
+- shipped:
+  - `backend/gm/worlds/` (World model, CRUD routes at `/api/gm/worlds`, `access.py`); `campaigns.world_id`;
+    `POST /api/gm/campaigns` takes an optional `world_id` (left out → a new world named after the campaign).
+  - `world_id` replaces `campaign_id` on locations, location_relationships, npcs, campaign_calendars (one per world),
+    timeline_events; npc_player_relationships became per world (unique npc + user).
+  - Migration `b7c1d2e3f4a5` KEEPS data: each campaign became a world with the same id, so upload paths still resolve.
+  - **URLs unchanged:** world content is still reached through `/campaigns/:campaignId/...`; services resolve the
+    campaign to its world. That left ~90 frontend files untouched. No `WorldContext` or world routes were needed.
+  - Frontend: the `/campaigns` page is now "Your Worlds" (worlds → campaigns, Create New World, GM-only Add Campaign),
+    rewritten in Tailwind (legacy `CampaignSelection.css` deleted); `worldService`.
+  - Docs: `docs/systems/worlds-and-visibility.md`, schema, api, frontend-map, backend-tests.
+- moved out: the campaign `status` (active | ended) → T2, where ended campaigns first matter; the per-campaign current
+  date → T4.
+- **`campaign_mode` stays (Robert, 2026-12-08):** it remains a per-campaign setting, and its job is the toggle for
+  whether players in that campaign can make characters (`worldbuilding` = lore only, no characters). Keep reading it
+  only through `campaignFeatures.js`; it moves with the campaign, not to the World.
 - visibility in this ticket: the existing booleans are kept, read as "visible to every campaign in the World", so the
   app stays usable until T2.
-- guard: backend tests for worlds CRUD, campaign-in-world, a World's GM is GM of its campaigns, a player of campaign A
-  can reach the World's content; a `TestWorldListFieldRoundTrip`; frontend tests for the World pages and context.
-- done: as the GM, create Yaara, create two campaigns in it, invite a different player to each; both players see the
-  same visible NPC; the old campaign-scoped data paths are gone.
+- guard: `tests/test_worlds.py` (30), `CampaignSelection.test.jsx` (17), `worldService.test.js` (7).
+- not yet verified by hand: two campaigns with different players in one world (covered by tests; Robert's QA).
+
+## T1b — Build a world before any campaign exists  ✅
+- deps: T1
+- why: Robert (2026-12-08): a GM usually builds the world first, before any campaign.
+- shipped: world content mounted under `/api/gm/worlds/{world_id}/…` as well as under a campaign (one router, two
+  prefixes, `scope_world_id`); NPC list/create by world. Frontend: "Build World" on Your Worlds → `/worlds/:worldId/…`,
+  the same four pages driven by `useContentScope()`; sidebar shows only the world tools; session links and Player
+  Relationships hidden on a world.
+- guard: `TestWorldLevelAddresses` (both prefixes match route for route), `contentScope.test.jsx`,
+  `worldPages.test.jsx`.
+- T2 must make `<RevealControl>` work on both addresses (it should take the page's `scope`).
 
 ## T2 — Vertical slice: grants on NPCs, end to end  ⬜
 - deps: T1
 - why NPCs: relationships name the other NPC, so they are the leak edge case; NPCs have the most natural sections.
+- also: `campaigns.status` (active | ended, GM sets it on Campaign Settings; ended = read-only), moved here from T1.
 - scope: `content_grants` model + migration; `REVEALABLE_TYPES` with the NPC entry and its sections; the resolver and
   section-stripping helper; NPC service and relationship endpoints switched to it; drop `npcs.is_visible_to_players`;
   grant CRUD routes; `<RevealControl>` on NPC detail; NPC list/detail render only the revealed sections.

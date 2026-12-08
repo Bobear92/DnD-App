@@ -1,4 +1,5 @@
 import { createApiClient } from '@/lib/apiClient';
+import { isWorldScope } from '@/shared/contentScopePaths';
 import { API_BASE, uploadUrl } from '@/lib/api';
 
 const BASE_URL = `${API_BASE}/gm/campaigns`;
@@ -10,8 +11,9 @@ export function mapNpcImageUrl(imagePath) {
 }
 
 const npcService = {
-  getNpcs: async (campaignId) => {
-    const res = await api.get(`/npcs/campaign/${campaignId}`);
+  // scope: a campaign id or a world (shared/contentScope.jsx)
+  getNpcs: async (scope) => {
+    const res = await api.get(isWorldScope(scope) ? `/npcs/world/${scope.id}` : `/npcs/campaign/${scope}`);
     return res.data;
   },
 

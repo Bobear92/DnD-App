@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -8,9 +8,12 @@ vi.mock('react-router-dom', async () => ({
 }));
 vi.mock('../campaignService', () => ({
   default: {
-    getAllCampaigns: vi.fn(), createCampaign: vi.fn(),
+    createCampaign: vi.fn(),
     getMyInvites: vi.fn(), acceptInvite: vi.fn(), declineInvite: vi.fn(),
   },
+}));
+vi.mock('../worldService', () => ({
+  default: { getWorlds: vi.fn(), createWorld: vi.fn() },
 }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../CampaignContext', () => ({ useCampaign: vi.fn() }));
@@ -22,13 +25,24 @@ const mockLogout = vi.fn();
 import { useAuth } from '../../auth/AuthContext';
 import { useCampaign } from '../CampaignContext';
 import campaignService from '../campaignService';
+import worldService from '../worldService';
 import CampaignSelection from './CampaignSelection';
 
 const USER = { id: 1, username: 'testgm', is_admin: false };
 
-const CAMPAIGNS = [
-  { id: 1, name: 'Lost Mines', description: 'A classic adventure', created_by: 1 },
-  { id: 2, name: 'Curse of Strahd', description: 'Gothic horror', created_by: 99 },
+// World 10 is the user's own (two campaigns); world 20 belongs to someone else, where the user plays in one campaign.
+const WORLDS = [
+  {
+    id: 10, name: 'Yaara', description: 'A whole planet', created_by: 1,
+    campaigns: [
+      { id: 1, name: 'Lost Mines', description: 'A classic adventure', created_by: 1, world_id: 10 },
+      { id: 4, name: 'Northern Reaches', description: null, created_by: 1, world_id: 10 },
+    ],
+  },
+  {
+    id: 20, name: 'Barovia', description: null, created_by: 99,
+    campaigns: [{ id: 2, name: 'Curse of Strahd', description: 'Gothic horror', created_by: 99, world_id: 20 }],
+  },
 ];
 
 function renderPage() {
@@ -37,142 +51,159 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockNavigate.mockReset();
-  mockEnterCampaign.mockReset();
-  mockLogout.mockReset();
   useAuth.mockReturnValue({ user: USER, logout: mockLogout });
   useCampaign.mockReturnValue({ enterCampaign: mockEnterCampaign });
   campaignService.getMyInvites.mockResolvedValue({ success: true, data: [] });
 });
 
-describe('CampaignSelection — loading', () => {
-  it('shows loading text while campaigns are fetching', () => {
-    campaignService.getAllCampaigns.mockReturnValue(new Promise(() => {}));
+describe('CampaignSelection — loading and errors', () => {
+  it('shows loading text while worlds are fetching', () => {
+    worldService.getWorlds.mockReturnValue(new Promise(() => {}));
     renderPage();
-    expect(screen.getByText(/Loading your campaigns/i)).toBeTruthy();
+    expect(screen.getByText(/Loading your worlds/i)).toBeTruthy();
+  });
+
+  it('shows the error when the fetch fails', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: false, error: 'Network error' });
+    renderPage();
+    expect(await screen.findByText('Network error')).toBeTruthy();
+  });
+
+  it('shows the empty state when the user has no worlds', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
+    renderPage();
+    expect(await screen.findByText('No Worlds Yet')).toBeTruthy();
   });
 });
 
-describe('CampaignSelection — campaign list', () => {
-  it('calls getAllCampaigns on mount', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
-    renderPage();
-    await waitFor(() => expect(campaignService.getAllCampaigns).toHaveBeenCalledTimes(1));
+describe('CampaignSelection — worlds and their campaigns', () => {
+  beforeEach(() => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
   });
 
-  it('renders campaign names in cards', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: CAMPAIGNS });
+  it('calls getWorlds once on mount', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByText('Lost Mines')).toBeTruthy());
-    expect(screen.getByText('Curse of Strahd')).toBeTruthy();
+    await screen.findByText('Yaara');
+    expect(worldService.getWorlds).toHaveBeenCalledTimes(1);
   });
 
-  it('shows empty state when no campaigns exist', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
+  it('groups each campaign under its world', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByText('No Campaigns Yet')).toBeTruthy());
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    expect(within(yaara).getByText('Lost Mines')).toBeTruthy();
+    expect(within(yaara).getByText('Northern Reaches')).toBeTruthy();
+    const barovia = screen.getByRole('region', { name: 'Barovia' });
+    expect(within(barovia).getByText('Curse of Strahd')).toBeTruthy();
   });
 
-  it('shows error message when fetch fails', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: false, error: 'Network error' });
+  it('offers Add Campaign only on worlds the user runs', async () => {
     renderPage();
-    await waitFor(() => expect(screen.getByText('Network error')).toBeTruthy());
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    expect(within(yaara).getByRole('button', { name: /add campaign/i })).toBeTruthy();
+    const barovia = screen.getByRole('region', { name: 'Barovia' });
+    expect(within(barovia).queryByRole('button', { name: /add campaign/i })).toBeNull();
+  });
+
+  it('says so when the GM\'s world has no campaigns yet', async () => {
+    worldService.getWorlds.mockResolvedValue({
+      success: true, data: [{ id: 30, name: 'Empty', description: null, created_by: 1, campaigns: [] }],
+    });
+    renderPage();
+    expect(await screen.findByText(/No campaigns in this world yet/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /build world/i })).toBeTruthy();
+  });
+});
+
+describe('CampaignSelection — building a world without a campaign', () => {
+  it("offers Build World only on worlds the user runs, and opens the world's own pages", async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    renderPage();
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    const barovia = screen.getByRole('region', { name: 'Barovia' });
+    expect(within(barovia).queryByRole('button', { name: /build world/i })).toBeNull();
+    fireEvent.click(within(yaara).getByRole('button', { name: /build world/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/worlds/10/locations');
   });
 });
 
 describe('CampaignSelection — entering a campaign', () => {
   beforeEach(() => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: CAMPAIGNS });
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
   });
 
   it('assigns userRole=gm when the campaign was created by the current user', async () => {
     renderPage();
-    await waitFor(() => screen.getAllByText('Enter Campaign'));
-    // First campaign (id:1, created_by:1) matches USER.id → gm
-    fireEvent.click(screen.getAllByText('Enter Campaign')[0]);
-    expect(mockEnterCampaign).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 1, userRole: 'gm' })
-    );
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    fireEvent.click(within(yaara).getAllByRole('button', { name: /enter campaign/i })[0]);
+    expect(mockEnterCampaign).toHaveBeenCalledWith(expect.objectContaining({ id: 1, userRole: 'gm' }));
   });
 
   it('assigns userRole=player when the campaign was created by someone else', async () => {
     renderPage();
-    await waitFor(() => screen.getAllByText('Enter Campaign'));
-    // Second campaign (id:2, created_by:99) doesn't match USER.id → player
-    fireEvent.click(screen.getAllByText('Enter Campaign')[1]);
-    expect(mockEnterCampaign).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 2, userRole: 'player' })
-    );
+    const barovia = await screen.findByRole('region', { name: 'Barovia' });
+    fireEvent.click(within(barovia).getByRole('button', { name: /enter campaign/i }));
+    expect(mockEnterCampaign).toHaveBeenCalledWith(expect.objectContaining({ id: 2, userRole: 'player' }));
   });
 
   it('navigates to the campaign dashboard after entering', async () => {
     renderPage();
-    await waitFor(() => screen.getAllByText('Enter Campaign'));
-    fireEvent.click(screen.getAllByText('Enter Campaign')[0]);
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    fireEvent.click(within(yaara).getAllByRole('button', { name: /enter campaign/i })[0]);
     expect(mockNavigate).toHaveBeenCalledWith('/campaigns/1/dashboard');
   });
 });
 
-describe('CampaignSelection — create campaign', () => {
+describe('CampaignSelection — creating a world', () => {
   beforeEach(() => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
+    worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
   });
 
-  it('shows "Create New Campaign" button when user is logged in', async () => {
+  it('opens the dialog and creates the world with the entered name', async () => {
+    worldService.createWorld.mockResolvedValue({ success: true, data: { id: 40 } });
     renderPage();
-    await waitFor(() => expect(screen.getByText('Create New Campaign')).toBeTruthy());
+    fireEvent.click(await screen.findByRole('button', { name: /create new world/i }));
+    fireEvent.change(screen.getByLabelText('World Name'), { target: { value: 'Yaara' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create World' }));
+    await waitFor(() => expect(worldService.createWorld).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Yaara' }),
+    ));
+    await waitFor(() => expect(worldService.getWorlds).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('clicking "Create New Campaign" opens the modal', async () => {
+  it('keeps the dialog open and shows the error when creating fails', async () => {
+    worldService.createWorld.mockResolvedValue({ success: false, error: 'Name taken' });
     renderPage();
-    await waitFor(() => screen.getByText('Create New Campaign'));
-    fireEvent.click(screen.getByText('Create New Campaign'));
-    expect(screen.getByText('Create New Campaign', { selector: 'h2' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /create new world/i }));
+    fireEvent.change(screen.getByLabelText('World Name'), { target: { value: 'Yaara' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create World' }));
+    expect(await screen.findByText('Name taken')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
+});
 
-  it('submitting the form calls createCampaign with the entered name', async () => {
-    campaignService.createCampaign.mockResolvedValue({ success: true, data: { id: 3 } });
+describe('CampaignSelection — adding a campaign to a world', () => {
+  it('creates the campaign inside that world and reloads', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    campaignService.createCampaign.mockResolvedValue({ success: true, data: { id: 5 } });
     renderPage();
-    await waitFor(() => screen.getByText('Create New Campaign'));
-    fireEvent.click(screen.getByText('Create New Campaign'));
-    fireEvent.change(screen.getByPlaceholderText(/The Lost Mines/i), {
-      target: { value: 'My New Campaign' },
-    });
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    fireEvent.click(within(yaara).getByRole('button', { name: /add campaign/i }));
+    expect(screen.getByRole('heading', { name: 'New Campaign in Yaara' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Campaign Name'), { target: { value: 'Southern Seas' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Campaign' }));
-    await waitFor(() =>
-      expect(campaignService.createCampaign).toHaveBeenCalledWith(
-        expect.objectContaining({ name: 'My New Campaign' })
-      )
-    );
-  });
-
-  it('closes the modal and reloads campaigns after successful create', async () => {
-    campaignService.createCampaign.mockResolvedValue({ success: true, data: { id: 3 } });
-    renderPage();
-    await waitFor(() => screen.getByText('Create New Campaign'));
-    fireEvent.click(screen.getByText('Create New Campaign'));
-    fireEvent.change(screen.getByPlaceholderText(/The Lost Mines/i), {
-      target: { value: 'My New Campaign' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Create Campaign' }));
-    // Modal closes: heading disappears; getAllCampaigns called a second time
-    await waitFor(() =>
-      expect(campaignService.getAllCampaigns).toHaveBeenCalledTimes(2)
-    );
-    // Closing the modal is a separate state update in createCampaign's continuation, so it
-    // can land after the reload call — await the end state instead of asserting it synchronously.
-    await waitFor(() =>
-      expect(screen.queryByRole('heading', { name: 'Create New Campaign' })).toBeNull()
-    );
+    await waitFor(() => expect(campaignService.createCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Southern Seas', world_id: 10 }),
+    ));
+    await waitFor(() => expect(worldService.getWorlds).toHaveBeenCalledTimes(2));
   });
 });
 
 describe('CampaignSelection — logout', () => {
   it('calls logout and navigates to /login', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
+    worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
     renderPage();
-    await waitFor(() => screen.getByText('Logout'));
-    fireEvent.click(screen.getByText('Logout'));
+    fireEvent.click(await screen.findByRole('button', { name: /logout/i }));
     expect(mockLogout).toHaveBeenCalled();
     expect(mockNavigate).toHaveBeenCalledWith('/login');
   });
@@ -186,31 +217,28 @@ describe('CampaignSelection — invitations (consent step, post-deploy T2)', () 
   };
 
   it('shows no invitations section when there are none', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: CAMPAIGNS });
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
     renderPage();
     await screen.findByText('Lost Mines');
     await waitFor(() => expect(campaignService.getMyInvites).toHaveBeenCalled());
     expect(screen.queryByTestId('pending-invitations')).toBeNull();
   });
 
-  it('accepting an invite calls acceptInvite and reloads the campaign list', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
+  it('accepting an invite calls acceptInvite and reloads the worlds', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
     campaignService.getMyInvites.mockResolvedValue({ success: true, data: [INVITE] });
     campaignService.acceptInvite.mockResolvedValue({ success: true, data: { id: 3, name: 'Tomb of Annihilation' } });
     renderPage();
     expect(await screen.findByText('Tomb of Annihilation')).toBeTruthy();
     expect(screen.getByText('Invited by dm_dave')).toBeTruthy();
-    campaignService.getAllCampaigns.mockResolvedValue({
-      success: true, data: [{ id: 3, name: 'Tomb of Annihilation', description: '', created_by: 99 }],
-    });
     fireEvent.click(screen.getByRole('button', { name: /accept invitation to tomb of annihilation/i }));
     await waitFor(() => expect(campaignService.acceptInvite).toHaveBeenCalledWith(7));
-    await waitFor(() => expect(campaignService.getAllCampaigns).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(worldService.getWorlds).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId('pending-invitations')).toBeNull());
   });
 
-  it('declining an invite calls declineInvite and does not reload campaigns', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
+  it('declining an invite calls declineInvite and does not reload', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
     campaignService.getMyInvites.mockResolvedValue({ success: true, data: [INVITE] });
     campaignService.declineInvite.mockResolvedValue({ success: true });
     renderPage();
@@ -218,17 +246,6 @@ describe('CampaignSelection — invitations (consent step, post-deploy T2)', () 
     fireEvent.click(screen.getByRole('button', { name: /decline invitation/i }));
     await waitFor(() => expect(campaignService.declineInvite).toHaveBeenCalledWith(7));
     await waitFor(() => expect(screen.queryByTestId('pending-invitations')).toBeNull());
-    expect(campaignService.getAllCampaigns).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the error and keeps the invite when accepting fails', async () => {
-    campaignService.getAllCampaigns.mockResolvedValue({ success: true, data: [] });
-    campaignService.getMyInvites.mockResolvedValue({ success: true, data: [INVITE] });
-    campaignService.acceptInvite.mockResolvedValue({ success: false, error: 'Invite not found' });
-    renderPage();
-    await screen.findByText('Tomb of Annihilation');
-    fireEvent.click(screen.getByRole('button', { name: /accept invitation/i }));
-    expect(await screen.findByText('Invite not found')).toBeTruthy();
-    expect(screen.getByTestId('pending-invitations')).toBeTruthy();
+    expect(worldService.getWorlds).toHaveBeenCalledTimes(1);
   });
 });

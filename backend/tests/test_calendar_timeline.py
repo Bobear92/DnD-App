@@ -1,6 +1,6 @@
 """Tests for the calendar (seasons/months/eras) and timeline event modules."""
 import pytest
-from .conftest import make_user, make_campaign, invite_player
+from .conftest import make_user, make_campaign, invite_player, world_of
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -108,7 +108,7 @@ class TestCalendarCRUD:
         cal = make_calendar(client, gm_h, cid)
         assert cal["name"] == "Yaara Calendar"
         assert cal["days_per_month"] == 30
-        assert cal["campaign_id"] == cid
+        assert cal["world_id"] == world_of(client, gm_h, cid)
 
     def test_player_cannot_create_calendar(self, client):
         gm_h, _ = make_user(client, 1)

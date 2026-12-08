@@ -49,7 +49,7 @@ const CALENDAR = {
 function renderTab(isGm = true) {
   return render(
     <MemoryRouter>
-      <CalendarTab campaignId="1" isGm={isGm} />
+      <CalendarTab scope="1" isGm={isGm} />
     </MemoryRouter>
   );
 }
@@ -76,8 +76,9 @@ describe('CalendarTab — no calendar (404)', () => {
   it('player sees "not set up" message — no Set Up button', async () => {
     settingsService.getCalendar.mockRejectedValue({ response: { status: 404 } });
     renderTab(false);
-    await waitFor(() => expect(screen.queryByText('Set Up Calendar')).toBeNull());
-    expect(screen.getByText(/No calendar has been set up/i)).toBeTruthy();
+    // Anchor on the fetched state: the negative alone passes trivially while still loading (CI-only flake).
+    expect(await screen.findByText(/No calendar has been set up/i)).toBeTruthy();
+    expect(screen.queryByText('Set Up Calendar')).toBeNull();
   });
 
   it('clicking Set Up Calendar shows config form', async () => {

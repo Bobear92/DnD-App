@@ -72,7 +72,7 @@ class LocationUpdate(BaseModel):
 
 class LocationResponse(BaseModel):
     id: int
-    campaign_id: int
+    world_id: int
     name: str
     description: Optional[str] = None
     gm_notes: Optional[str] = None
@@ -108,7 +108,7 @@ class LocationResponse(BaseModel):
 
 class LocationListItem(BaseModel):
     id: int
-    campaign_id: int
+    world_id: int
     name: str
     description: Optional[str] = None
     location_type: Optional[str] = None
@@ -158,7 +158,7 @@ class LocationRelationshipCreate(BaseModel):
 
 class LocationRelationshipResponse(BaseModel):
     id: int
-    campaign_id: int
+    world_id: int
     location_a_id: int
     location_b_id: int
     label: Optional[str] = None

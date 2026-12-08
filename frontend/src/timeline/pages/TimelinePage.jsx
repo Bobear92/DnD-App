@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useCampaign } from '../../campaigns/CampaignContext';
 import settingsService from '../../settings/settingsService';
 import npcService from '../../npcs/npcService';
 import locationService from '../../locations/locationService';
@@ -18,6 +17,7 @@ import {
   ChevronDown, ChevronRight, Scroll, MoveRight, Users, CalendarDays,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared/contentScope';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -151,7 +151,7 @@ function eraYearSpan(era) {
 // ── Event card (visual timeline) ──────────────────────────────────────────────
 
 function TimelineEventCard({
-  event, eraDates, side, eras, calendarMonths, isGm, campaignId, npcs, locations,
+  event, eraDates, side, eras, calendarMonths, isGm, scope, npcs, locations,
   expanded, onToggle, onEdit, onDelete, onToggleVisibility,
 }) {
   const isSpan = event.end_absolute_year != null || event.end_year != null
@@ -225,7 +225,7 @@ function TimelineEventCard({
         <div className="px-3 pb-3 border-t border-border" onClick={e => e.stopPropagation()}>
           <ExpandedEventDetail
             event={event}
-            campaignId={campaignId}
+            scope={scope}
             isGm={isGm}
             npcs={npcs}
             locations={locations}
@@ -238,7 +238,7 @@ function TimelineEventCard({
 
 // ── Expanded event detail (NPC/location/session links + GM notes) ─────────────
 
-function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
+function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
   const navigate = useNavigate();
   const [linkedNpcs, setLinkedNpcs] = useState([]);
   const [linkedLocations, setLinkedLocations] = useState([]);
@@ -261,9 +261,9 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
       setLoading(true);
       try {
         const [n, l, s] = await Promise.all([
-          settingsService.getEventNpcs(campaignId, event.id),
-          settingsService.getEventLocations(campaignId, event.id),
-          sessionService.listSessions(campaignId, { event_id: event.id }).catch(() => []),
+          settingsService.getEventNpcs(scope, event.id),
+          settingsService.getEventLocations(scope, event.id),
+          (isWorldScope(scope) ? Promise.resolve([]) : sessionService.listSessions(scope, { event_id: event.id })).catch(() => []),
         ]);
         setLinkedNpcs(n);
         setLinkedLocations(l);
@@ -275,13 +275,13 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
       }
     };
     load();
-  }, [campaignId, event.id]);
+  }, [scope, event.id]);
 
   const handleAddNpc = async () => {
     if (addNpcId === '__none__') return;
     setSavingNpc(true);
     try {
-      const link = await settingsService.addEventNpc(campaignId, event.id, {
+      const link = await settingsService.addEventNpc(scope, event.id, {
         npc_id: Number(addNpcId),
         description: addNpcDesc.trim() || undefined,
       });
@@ -297,7 +297,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
 
   const handleRemoveNpc = async (linkId) => {
     try {
-      await settingsService.removeEventNpc(campaignId, event.id, linkId);
+      await settingsService.removeEventNpc(scope, event.id, linkId);
       setLinkedNpcs(prev => prev.filter(n => n.id !== linkId));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to remove NPC');
@@ -308,7 +308,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
     if (addLocId === '__none__') return;
     setSavingLoc(true);
     try {
-      const link = await settingsService.addEventLocation(campaignId, event.id, {
+      const link = await settingsService.addEventLocation(scope, event.id, {
         location_id: Number(addLocId),
         description: addLocDesc.trim() || undefined,
       });
@@ -324,7 +324,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
 
   const handleRemoveLocation = async (linkId) => {
     try {
-      await settingsService.removeEventLocation(campaignId, event.id, linkId);
+      await settingsService.removeEventLocation(scope, event.id, linkId);
       setLinkedLocations(prev => prev.filter(l => l.id !== linkId));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to remove location');
@@ -335,7 +335,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
     setSavingNotes(true);
     try {
       const toSave = gmNotes.trim() || null;
-      await settingsService.updateEvent(campaignId, event.id, { gm_notes: toSave });
+      await settingsService.updateEvent(scope, event.id, { gm_notes: toSave });
       setSavedNotes(toSave || '');
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to save notes');
@@ -368,7 +368,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
             {linkedNpcs.map(link => (
               <div key={link.id} className="flex items-center gap-2 text-sm">
                 <button className="flex-1 text-left hover:underline text-primary/90"
-                  onClick={() => navigate(`/campaigns/${campaignId}/npcs/${link.npc_id}`)}>
+                  onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${link.npc_id}`)}>
                   {link.npc_name}
                 </button>
                 {link.description && <span className="text-xs text-muted-foreground">{link.description}</span>}
@@ -411,7 +411,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
             {linkedLocations.map(link => (
               <div key={link.id} className="flex items-center gap-2 text-sm">
                 <button className="flex-1 text-left hover:underline text-primary/90"
-                  onClick={() => navigate(`/campaigns/${campaignId}/locations/${link.location_id}`)}>
+                  onClick={() => navigate(`${scopeBasePath(scope)}/locations/${link.location_id}`)}>
                   {link.location_name}
                 </button>
                 {link.description && <span className="text-xs text-muted-foreground">{link.description}</span>}
@@ -446,7 +446,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
       )}
 
       {/* Sessions */}
-      {(isGm || linkedSessions.length > 0) && (
+      {!isWorldScope(scope) && (isGm || linkedSessions.length > 0) && (
         <div>
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 flex items-center gap-1">
             <Scroll className="w-3 h-3" />Sessions
@@ -458,7 +458,7 @@ function ExpandedEventDetail({ event, campaignId, isGm, npcs, locations }) {
               {linkedSessions.map(s => (
                 <div key={s.id} className="flex items-center justify-between gap-2 text-sm">
                   <button className="flex-1 text-left hover:underline text-primary/90"
-                    onClick={() => navigate(`/campaigns/${campaignId}/sessions/${s.id}`)}>
+                    onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}>
                     {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
                   </button>
                   <div className="flex items-center gap-2 shrink-0">
@@ -917,7 +917,7 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
 
 // ── Visual timeline ───────────────────────────────────────────────────────────
 
-function VisualTimeline({ events, eras, calendarMonths, campaignId, isGm, npcs, locations, onEdit, onDelete, onToggleVisibility }) {
+function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locations, onEdit, onDelete, onToggleVisibility }) {
   const [expandedId, setExpandedId] = useState(null);
 
   const datedEvents = events.filter(e => e.absolute_year !== null);
@@ -992,7 +992,7 @@ function VisualTimeline({ events, eras, calendarMonths, campaignId, isGm, npcs, 
                   {isLeft && (
                     <TimelineEventCard
                       event={event} eraDates={eventEraDates} side="left" eras={eras} calendarMonths={calendarMonths}
-                      isGm={isGm} campaignId={campaignId} npcs={npcs} locations={locations}
+                      isGm={isGm} scope={scope} npcs={npcs} locations={locations}
                       expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
                       onEdit={onEdit} onDelete={onDelete} onToggleVisibility={onToggleVisibility}
                     />
@@ -1020,7 +1020,7 @@ function VisualTimeline({ events, eras, calendarMonths, campaignId, isGm, npcs, 
                   {!isLeft && (
                     <TimelineEventCard
                       event={event} eraDates={eventEraDates} side="right" eras={eras} calendarMonths={calendarMonths}
-                      isGm={isGm} campaignId={campaignId} npcs={npcs} locations={locations}
+                      isGm={isGm} scope={scope} npcs={npcs} locations={locations}
                       expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
                       onEdit={onEdit} onDelete={onDelete} onToggleVisibility={onToggleVisibility}
                     />
@@ -1076,7 +1076,7 @@ function VisualTimeline({ events, eras, calendarMonths, campaignId, isGm, npcs, 
                 {expandedId === event.id && (
                   <div className="mt-3 border-t border-border" onClick={e => e.stopPropagation()}>
                     <ExpandedEventDetail
-                      event={event} campaignId={campaignId}
+                      event={event} scope={scope}
                       isGm={isGm} npcs={npcs} locations={locations}
                     />
                   </div>
@@ -1195,9 +1195,7 @@ function initDateDraft(cal) {
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function TimelinePage() {
-  const { campaignId } = useParams();
-  const { campaign } = useCampaign();
-  const isGm = campaign?.userRole === 'gm';
+  const { scope, isWorld, isGm, name: scopeName } = useContentScope();
 
   const [calendar, setCalendar] = useState(null);
   const [events, setEvents] = useState([]);
@@ -1220,8 +1218,8 @@ export default function TimelinePage() {
   const eras = calendar?.eras ?? [];
 
   // Era sort: 'chronological' or 'manual', persisted per campaign
-  const sortKey = `timeline-era-sort-${campaignId}`;
-  const orderKey = `timeline-era-order-${campaignId}`;
+  const sortKey = `timeline-era-sort-${scopeKey(scope)}`;
+  const orderKey = `timeline-era-order-${scopeKey(scope)}`;
   const [eraSort, setEraSort] = useState(() => localStorage.getItem(sortKey) || 'chronological');
   const [manualEraOrder, setManualEraOrder] = useState(() => {
     try { return JSON.parse(localStorage.getItem(orderKey)) || []; } catch { return []; }
@@ -1278,13 +1276,13 @@ export default function TimelinePage() {
     setError('');
     try {
       const [cal, evts, npcList, locList] = await Promise.all([
-        settingsService.getCalendar(campaignId).catch(err => {
+        settingsService.getCalendar(scope).catch(err => {
           if (err.response?.status === 404) return null;
           throw err;
         }),
-        settingsService.getEvents(campaignId).catch(() => []),
-        npcService.getNpcs(campaignId).catch(() => []),
-        locationService.getLocations(campaignId).catch(() => []),
+        settingsService.getEvents(scope).catch(() => []),
+        npcService.getNpcs(scope).catch(() => []),
+        locationService.getLocations(scope).catch(() => []),
       ]);
       setCalendar(cal);
       setDateDraft(initDateDraft(cal));
@@ -1296,47 +1294,47 @@ export default function TimelinePage() {
     } finally {
       setLoading(false);
     }
-  }, [campaignId]);
+  }, [scope]);
 
   useEffect(() => { load(); }, [load]);
 
   const handleCreateEra = async (data) => {
-    await settingsService.createEra(campaignId, data);
+    await settingsService.createEra(scope, data);
     await load();
   };
 
   const handleUpdateEra = async (eraId, data) => {
-    await settingsService.updateEra(campaignId, eraId, data);
+    await settingsService.updateEra(scope, eraId, data);
     await load();
   };
 
   const handleDeleteEra = async (eraId) => {
-    await settingsService.deleteEra(campaignId, eraId);
+    await settingsService.deleteEra(scope, eraId);
     await load();
   };
 
   const handleToggleEraVisibility = async (eraId, isVisible) => {
-    await settingsService.patchEraVisibility(campaignId, eraId, isVisible);
+    await settingsService.patchEraVisibility(scope, eraId, isVisible);
     await load();
   };
 
   const handleCreateEvent = async (data) => {
-    await settingsService.createEvent(campaignId, data);
+    await settingsService.createEvent(scope, data);
     await load();
   };
 
   const handleUpdateEvent = async (eventId, data) => {
-    await settingsService.updateEvent(campaignId, eventId, data);
+    await settingsService.updateEvent(scope, eventId, data);
     await load();
   };
 
   const handleDeleteEvent = async (eventId) => {
-    await settingsService.deleteEvent(campaignId, eventId);
+    await settingsService.deleteEvent(scope, eventId);
     setEvents(prev => prev.filter(e => e.id !== eventId));
   };
 
   const handleToggleEventVisibility = async (eventId, isVisible) => {
-    await settingsService.patchEventVisibility(campaignId, eventId, isVisible);
+    await settingsService.patchEventVisibility(scope, eventId, isVisible);
     setEvents(prev => prev.map(e => e.id === eventId ? { ...e, is_visible_to_players: isVisible } : e));
   };
 
@@ -1350,7 +1348,7 @@ export default function TimelinePage() {
         current_month_order: dateDraft.month_order !== '__none__' ? Number(dateDraft.month_order) : null,
         current_day: dateDraft.day !== '' ? Number(dateDraft.day) : null,
       };
-      const cal = await settingsService.updateCalendar(campaignId, payload);
+      const cal = await settingsService.updateCalendar(scope, payload);
       setCalendar(cal);
       setDateDraft(initDateDraft(cal));
     } catch (err) {
@@ -1379,7 +1377,7 @@ export default function TimelinePage() {
         <TimelineLanding
           isGm={isGm}
           onSetUp={async (data) => {
-            if (!calendar) await settingsService.createCalendar(campaignId, { name: 'Campaign Calendar' });
+            if (!calendar) await settingsService.createCalendar(scope, { name: 'Campaign Calendar' });
             await handleCreateEra(data);
           }}
         />
@@ -1395,7 +1393,7 @@ export default function TimelinePage() {
           <div className="flex items-center gap-2">
             <Clock className="w-6 h-6" />
             <h1 className="text-2xl font-bold">Timeline</h1>
-            <span className="text-sm text-muted-foreground">{campaign?.name}</span>
+            <span className="text-sm text-muted-foreground">{scopeName}</span>
           </div>
           {playerView && (
             <p className="text-xs text-muted-foreground mt-1 ml-8">Showing player view</p>
@@ -1483,7 +1481,7 @@ export default function TimelinePage() {
         events={displayEvents}
         eras={visibleEras}
         calendarMonths={calendar?.months ?? []}
-        campaignId={campaignId}
+        scope={scope}
         isGm={effectiveIsGm}
         npcs={npcs}
         locations={locations}

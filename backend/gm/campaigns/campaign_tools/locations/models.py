@@ -15,7 +15,7 @@ class Location(Base):
     __tablename__ = "locations"
 
     id = Column(Integer, primary_key=True, index=True)
-    campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    world_id = Column(Integer, ForeignKey("worlds.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(200), nullable=False, index=True)
     description = Column(Text, nullable=True)
     gm_notes = Column(Text, nullable=True)
@@ -51,7 +51,7 @@ class Location(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     def __repr__(self):
-        return f"<Location(id={self.id}, name='{self.name}', campaign_id={self.campaign_id})>"
+        return f"<Location(id={self.id}, name='{self.name}', world_id={self.world_id})>"
 
 
 class LocationNPC(Base):
@@ -75,7 +75,7 @@ class LocationRelationship(Base):
     __tablename__ = "location_relationships"
 
     id = Column(Integer, primary_key=True, index=True)
-    campaign_id = Column(Integer, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    world_id = Column(Integer, ForeignKey("worlds.id", ondelete="CASCADE"), nullable=False, index=True)
     location_a_id = Column(Integer, ForeignKey("locations.id", ondelete="CASCADE"), nullable=False)
     location_b_id = Column(Integer, ForeignKey("locations.id", ondelete="CASCADE"), nullable=False)
     label = Column(String(200), nullable=True)

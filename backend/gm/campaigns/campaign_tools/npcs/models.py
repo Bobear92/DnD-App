@@ -17,7 +17,7 @@ class NPC(Base):
     __tablename__ = "npcs"
 
     id = Column(Integer, primary_key=True, index=True)
-    campaign_id = Column(Integer, ForeignKey('campaigns.id', ondelete='CASCADE'), nullable=False, index=True)
+    world_id = Column(Integer, ForeignKey('worlds.id', ondelete='CASCADE'), nullable=False, index=True)
 
     # Core identity
     name = Column(String(200), nullable=False, index=True)
@@ -65,7 +65,7 @@ class NPC(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
     def __repr__(self):
-        return f"<NPC(id={self.id}, name='{self.name}', campaign_id={self.campaign_id})>"
+        return f"<NPC(id={self.id}, name='{self.name}', world_id={self.world_id})>"
 
 
 class NPCRelationship(Base):
@@ -88,19 +88,18 @@ class NPCRelationship(Base):
 
 
 class NPCPlayerRelationship(Base):
-    """NPC-to-player relationship, scoped to a campaign."""
+    """NPC-to-player relationship, per world (the NPC's world): it outlives the campaign the player met them in."""
     __tablename__ = "npc_player_relationships"
 
     id = Column(Integer, primary_key=True, index=True)
     npc_id = Column(Integer, ForeignKey('npcs.id', ondelete='CASCADE'), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    campaign_id = Column(Integer, ForeignKey('campaigns.id', ondelete='CASCADE'), nullable=False)
     relationship_type = Column(String(100), nullable=False)
     description = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
-        UniqueConstraint('npc_id', 'user_id', 'campaign_id', name='uq_npc_player_relationship'),
+        UniqueConstraint('npc_id', 'user_id', name='uq_npc_player_relationship'),
     )
 
     def __repr__(self):

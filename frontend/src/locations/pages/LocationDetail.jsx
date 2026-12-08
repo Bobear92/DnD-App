@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
-import { useCampaign } from '../../campaigns/CampaignContext';
 import locationService, { mapImageUrl } from '../locationService';
 import { mapNpcImageUrl } from '../../npcs/npcService';
 import settingsService from '../../settings/settingsService';
@@ -20,6 +19,7 @@ import {
   Link, Users, ExternalLink, Move, UserCircle, Shield,
   Leaf, Wind, Sword, BookOpen, LandPlot, GitBranch, Clock, Scroll,
 } from 'lucide-react';
+import { useContentScope, scopeBasePath, isWorldScope } from '@/shared/contentScope';
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
@@ -81,8 +81,8 @@ function PlayerField({ label, value }) {
 
 export default function LocationDetail() {
   const navigate = useNavigate();
-  const { campaignId, locationId } = useParams();
-  const { campaign } = useCampaign();
+  const { locationId } = useParams();
+  const { scope, isWorld, isGm, name: scopeName } = useContentScope();
   const [location, setLocation] = useState(null);
   const [allLocations, setAllLocations] = useState([]);
   const [locationListItem, setLocationListItem] = useState(null);
@@ -143,21 +143,21 @@ export default function LocationDetail() {
   const [sessions, setSessions] = useState([]);
 
   useEffect(() => {
-    if (!campaignId) { navigate('/campaigns'); return; }
-    loadAll(campaignId, locationId);
-  }, [campaignId, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!scope) { navigate('/campaigns'); return; }
+    loadAll(scope, locationId);
+  }, [scope, locationId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadAll = async (campaignId, locId) => {
+  const loadAll = async (scope, locId) => {
     setLoading(true);
     setError('');
     try {
       const [loc, mapList, allLocs, npcs, events, sessionsData] = await Promise.all([
-        locationService.getLocation(campaignId, locId),
-        locationService.getMaps(campaignId, locId),
-        locationService.getLocations(campaignId),
-        locationService.getLocationNpcs(campaignId, locId),
-        settingsService.getEventsForLocation(campaignId, locId).catch(() => []),
-        sessionService.listSessions(campaignId, { location_id: locId }).catch(() => []),
+        locationService.getLocation(scope, locId),
+        locationService.getMaps(scope, locId),
+        locationService.getLocations(scope),
+        locationService.getLocationNpcs(scope, locId),
+        settingsService.getEventsForLocation(scope, locId).catch(() => []),
+        (isWorldScope(scope) ? Promise.resolve([]) : sessionService.listSessions(scope, { location_id: locId })).catch(() => []),
       ]);
       setLocation(loc);
       setEditForm(EMPTY_EDIT_FORM(loc));
@@ -168,7 +168,7 @@ export default function LocationDetail() {
       setLocationNpcs(npcs);
       setTimelineEvents(events);
       setSessions(sessionsData);
-      if (mapList.length > 0) await selectMap(campaignId, locId, mapList[0]);
+      if (mapList.length > 0) await selectMap(scope, locId, mapList[0]);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load location');
     } finally {
@@ -176,14 +176,14 @@ export default function LocationDetail() {
     }
   };
 
-  const selectMap = async (campaignId, locId, map) => {
+  const selectMap = async (scope, locId, map) => {
     setSelectedMap(map);
     setZoom(1);
     setOpenPinId(null);
     setMovingPin(null);
     setAddingPin(false);
     try {
-      const pinList = await locationService.getPins(campaignId, locId, map.id);
+      const pinList = await locationService.getPins(scope, locId, map.id);
       setPins(pinList);
     } catch {
       setPins([]);
@@ -191,15 +191,15 @@ export default function LocationDetail() {
   };
 
   const refreshPins = async () => {
-    if (!selectedMap || !campaign) return;
-    const pinList = await locationService.getPins(campaignId, locationId, selectedMap.id);
+    if (!selectedMap || !scope) return;
+    const pinList = await locationService.getPins(scope, locationId, selectedMap.id);
     setPins(pinList);
   };
 
   const handleSaveEdit = async () => {
     setSaving(true);
     try {
-      const updated = await locationService.updateLocation(campaignId, locationId, editForm);
+      const updated = await locationService.updateLocation(scope, locationId, editForm);
       setLocation(updated);
       // Refresh hierarchy fields — backend may have auto-cleared conflicting flags
       setEditForm(f => ({
@@ -217,7 +217,7 @@ export default function LocationDetail() {
 
   const handleToggleLocationVisibility = async () => {
     try {
-      const updated = await locationService.toggleLocationVisibility(campaignId, locationId);
+      const updated = await locationService.toggleLocationVisibility(scope, locationId);
       setLocation(prev => ({ ...prev, is_visible_to_players: updated.is_visible_to_players }));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to update visibility');
@@ -246,7 +246,7 @@ export default function LocationDetail() {
     setUploading(true);
     setUploadFailure('');
     try {
-      const newMap = await locationService.uploadMap(campaignId, locationId, uploadName, uploadFile);
+      const newMap = await locationService.uploadMap(scope, locationId, uploadName, uploadFile);
       const updatedMaps = [...maps, newMap];
       setMaps(updatedMaps);
       setShowUpload(false);
@@ -254,7 +254,7 @@ export default function LocationDetail() {
       setUploadFile(null);
       setUploadPreview(null);
       setError(''); // a stale banner from an earlier failure must not outlive a success
-      await selectMap(campaignId, locationId, newMap);
+      await selectMap(scope, locationId, newMap);
     } catch (err) {
       setUploadFailure(err.response?.data?.detail || 'Upload failed');
     } finally {
@@ -266,11 +266,11 @@ export default function LocationDetail() {
     e.stopPropagation();
     if (!window.confirm('Delete this map? This will also remove all its pins.')) return;
     try {
-      await locationService.deleteMap(campaignId, locationId, mapId);
+      await locationService.deleteMap(scope, locationId, mapId);
       const remaining = maps.filter(m => m.id !== mapId);
       setMaps(remaining);
       if (selectedMap?.id === mapId) {
-        if (remaining.length > 0) await selectMap(campaignId, locationId, remaining[0]);
+        if (remaining.length > 0) await selectMap(scope, locationId, remaining[0]);
         else { setSelectedMap(null); setPins([]); }
       }
     } catch (err) {
@@ -281,7 +281,7 @@ export default function LocationDetail() {
   const handleToggleMapVisibility = async (mapId, e) => {
     e.stopPropagation();
     try {
-      const updated = await locationService.toggleMapVisibility(campaignId, locationId, mapId);
+      const updated = await locationService.toggleMapVisibility(scope, locationId, mapId);
       setMaps(prev => prev.map(m => m.id === mapId ? { ...m, is_visible_to_players: updated.is_visible_to_players } : m));
       if (selectedMap?.id === mapId) setSelectedMap(prev => ({ ...prev, is_visible_to_players: updated.is_visible_to_players }));
     } catch (err) {
@@ -293,7 +293,7 @@ export default function LocationDetail() {
     if (!newLocForm.name.trim()) return;
     setCreatingLoc(true);
     try {
-      const created = await locationService.createLocation(campaignId, {
+      const created = await locationService.createLocation(scope, {
         name: newLocForm.name,
         location_type: newLocForm.location_type,
         status: newLocForm.status,
@@ -318,7 +318,7 @@ export default function LocationDetail() {
     setNpcForm({ npc_id: '', description: '' });
     setLoadingNpcs(true);
     try {
-      const npcs = await locationService.getCampaignNpcs(campaignId);
+      const npcs = await locationService.getCampaignNpcs(scope);
       const linked = new Set(locationNpcs.map(n => n.npc_id));
       setCampaignNpcs(npcs.filter(n => !linked.has(n.id)));
     } catch {
@@ -332,7 +332,7 @@ export default function LocationDetail() {
     if (!npcForm.npc_id) return;
     setAddingNpc(true);
     try {
-      const added = await locationService.addLocationNpc(campaignId, locationId, {
+      const added = await locationService.addLocationNpc(scope, locationId, {
         npc_id: parseInt(npcForm.npc_id),
         description: npcForm.description || null,
       });
@@ -348,7 +348,7 @@ export default function LocationDetail() {
   const handleRemoveNpc = async (lnId) => {
     if (!window.confirm('Remove this NPC from this location?')) return;
     try {
-      await locationService.removeLocationNpc(campaignId, locationId, lnId);
+      await locationService.removeLocationNpc(scope, locationId, lnId);
       setLocationNpcs(prev => prev.filter(n => n.id !== lnId));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to remove NPC');
@@ -365,7 +365,7 @@ export default function LocationDetail() {
   const handleMovePin = async (pin, x, y) => {
     setMovingPin(null);
     try {
-      await locationService.updatePin(campaignId, locationId, selectedMap.id, pin.id, { x_percent: x, y_percent: y });
+      await locationService.updatePin(scope, locationId, selectedMap.id, pin.id, { x_percent: x, y_percent: y });
       await refreshPins();
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to move pin');
@@ -398,7 +398,7 @@ export default function LocationDetail() {
         is_visible_to_players: pinForm.is_visible_to_players,
         linked_location_id: pinForm.linked_location_id ? parseInt(pinForm.linked_location_id) : null,
       };
-      await locationService.createPin(campaignId, locationId, selectedMap.id, payload);
+      await locationService.createPin(scope, locationId, selectedMap.id, payload);
       await refreshPins();
       setShowPinDialog(false);
       setAddingPin(false);
@@ -420,7 +420,7 @@ export default function LocationDetail() {
         is_visible_to_players: pinForm.is_visible_to_players,
         linked_location_id: pinForm.linked_location_id ? parseInt(pinForm.linked_location_id) : null,
       };
-      await locationService.updatePin(campaignId, locationId, selectedMap.id, editingPin.id, payload);
+      await locationService.updatePin(scope, locationId, selectedMap.id, editingPin.id, payload);
       await refreshPins();
       setShowPinDialog(false);
       setEditingPin(null);
@@ -434,7 +434,7 @@ export default function LocationDetail() {
   const handleDeletePin = async (pinId) => {
     if (!window.confirm('Delete this pin?')) return;
     try {
-      await locationService.deletePin(campaignId, locationId, selectedMap.id, pinId);
+      await locationService.deletePin(scope, locationId, selectedMap.id, pinId);
       await refreshPins();
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to delete pin');
@@ -453,7 +453,6 @@ export default function LocationDetail() {
     setShowPinDialog(true);
   };
 
-  const isGm = campaign?.userRole === 'gm';
   // What a PLAYER sees: a real player always, or the GM previewing with Player View (T3 — real players used to get
   // the GM-shaped page because these checks read only the GM's local preview toggle).
   const asPlayer = !isGm || playerView;
@@ -463,10 +462,10 @@ export default function LocationDetail() {
   const visibleNpcs = asPlayer ? locationNpcs.filter(n => n.is_visible_to_players) : locationNpcs;
 
   useEffect(() => {
-    if (!campaign || !visibleMaps.length) return;
+    if (!scope || !visibleMaps.length) return;
     const currentVisible = visibleMaps.some(m => m.id === selectedMap?.id);
     if (!currentVisible) {
-      selectMap(campaignId, locationId, visibleMaps[0]);
+      selectMap(scope, locationId, visibleMaps[0]);
     }
   }, [asPlayer]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -489,7 +488,7 @@ export default function LocationDetail() {
     return (
       <MainLayout>
         <div className="p-6">
-          <Button variant="ghost" onClick={() => navigate(`/campaigns/${campaignId}/locations`)}>
+          <Button variant="ghost" onClick={() => navigate(`${scopeBasePath(scope)}/locations`)}>
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Locations
           </Button>
           <p className="text-destructive mt-4">{error || 'Location not found.'}</p>
@@ -503,7 +502,7 @@ export default function LocationDetail() {
       <div className="p-6 max-w-6xl mx-auto">
         {/* Back + header */}
         <div className="flex items-start gap-4 mb-6">
-          <Button variant="ghost" size="sm" onClick={() => navigate(`/campaigns/${campaignId}/locations`)} className="mt-1 shrink-0">
+          <Button variant="ghost" size="sm" onClick={() => navigate(`${scopeBasePath(scope)}/locations`)} className="mt-1 shrink-0">
             <ArrowLeft className="w-4 h-4 mr-1" /> Locations
           </Button>
           <div className="flex-1 min-w-0">
@@ -578,7 +577,7 @@ export default function LocationDetail() {
                 {visibleMaps.map((m) => (
                   <div
                     key={m.id}
-                    onClick={() => selectMap(campaignId, locationId, m)}
+                    onClick={() => selectMap(scope, locationId, m)}
                     className={`relative group rounded-lg overflow-hidden border-2 cursor-pointer transition-colors ${
                       selectedMap?.id === m.id ? 'border-primary' : 'border-transparent hover:border-muted-foreground/30'
                     }`}
@@ -694,7 +693,7 @@ export default function LocationDetail() {
                                       </div>
                                       {pin.description && <p className="text-xs text-muted-foreground mb-2">{pin.description}</p>}
                                       {linkedLoc && (
-                                        <button onClick={() => navigate(`/campaigns/${campaignId}/locations/${linkedLoc.id}`)} className="w-full flex items-center gap-1 text-xs py-1 px-2 rounded bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 mb-1">
+                                        <button onClick={() => navigate(`${scopeBasePath(scope)}/locations/${linkedLoc.id}`)} className="w-full flex items-center gap-1 text-xs py-1 px-2 rounded bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 mb-1">
                                           <ExternalLink className="w-3 h-3" /> Go to {linkedLoc.name}
                                         </button>
                                       )}
@@ -826,7 +825,7 @@ export default function LocationDetail() {
                             <div
                               key={npc.id}
                               className="border rounded-md overflow-hidden cursor-pointer hover:bg-muted/50 transition-colors"
-                              onClick={() => navigate(`/campaigns/${campaignId}/npcs/${npc.npc_id}`)}
+                              onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${npc.npc_id}`)}
                             >
                               <div className="flex items-stretch gap-0">
                                 {imgUrl && (
@@ -884,7 +883,7 @@ export default function LocationDetail() {
                           <div key={s.id} className="flex items-center justify-between gap-2 text-sm">
                             <button
                               className="text-left hover:underline font-medium"
-                              onClick={() => navigate(`/campaigns/${campaignId}/sessions/${s.id}`)}
+                              onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
                             >
                               {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
                             </button>
@@ -1063,7 +1062,7 @@ export default function LocationDetail() {
                           />
                           <div>
                             <Label htmlFor="hier-toplevel" className="cursor-pointer font-medium">Set as Top-Level Location</Label>
-                            <p className="text-xs text-muted-foreground mt-0.5">Makes this the root of the world hierarchy. Only one location can be top-level per campaign.</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">Makes this the root of the world hierarchy. Only one location can be top-level per world.</p>
                           </div>
                         </div>
 
@@ -1115,14 +1114,14 @@ export default function LocationDetail() {
                             <p className="text-xs font-medium text-muted-foreground mb-2">Child Locations</p>
                             <div className="space-y-1">
                               {childrenByParent.map(child => (
-                                <div key={child.id} className="flex items-center gap-2 text-sm py-1 px-2 rounded hover:bg-muted cursor-pointer" onClick={() => navigate(`/campaigns/${campaignId}/locations/${child.id}`)}>
+                                <div key={child.id} className="flex items-center gap-2 text-sm py-1 px-2 rounded hover:bg-muted cursor-pointer" onClick={() => navigate(`${scopeBasePath(scope)}/locations/${child.id}`)}>
                                   <Link className="w-3 h-3 text-muted-foreground shrink-0" />
                                   <span className="flex-1 truncate">{child.name}</span>
                                   <span className="text-xs text-muted-foreground">manually set</span>
                                 </div>
                               ))}
                               {childrenByPin.map(child => (
-                                <div key={child.id} className="flex items-center gap-2 text-sm py-1 px-2 rounded hover:bg-muted cursor-pointer" onClick={() => navigate(`/campaigns/${campaignId}/locations/${child.id}`)}>
+                                <div key={child.id} className="flex items-center gap-2 text-sm py-1 px-2 rounded hover:bg-muted cursor-pointer" onClick={() => navigate(`${scopeBasePath(scope)}/locations/${child.id}`)}>
                                   <MapPin className="w-3 h-3 text-muted-foreground shrink-0" />
                                   <span className="flex-1 truncate">{child.name}</span>
                                   <span className="text-xs text-muted-foreground">via map pin</span>
@@ -1157,7 +1156,7 @@ export default function LocationDetail() {
                             <div
                               key={npc.id}
                               className="border rounded-md overflow-hidden cursor-pointer hover:bg-muted/50 transition-colors"
-                              onClick={() => navigate(`/campaigns/${campaignId}/npcs/${npc.npc_id}`)}
+                              onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${npc.npc_id}`)}
                             >
                               <div className="flex items-stretch gap-0">
                                 {imgUrl && (
@@ -1228,8 +1227,8 @@ export default function LocationDetail() {
                   </CardContent>
                 </Card>
 
-                {/* Row 7: Sessions — GM view */}
-                <Card>
+                {/* Row 7: Sessions — GM view (a campaign's; hidden when building the world on its own) */}
+                <Card className={isWorld ? 'hidden' : undefined}>
                   <CardHeader><CardTitle className="text-base flex items-center gap-2"><Scroll className="w-4 h-4" /> Sessions</CardTitle></CardHeader>
                   <CardContent>
                     {sessions.length === 0 ? (
@@ -1240,7 +1239,7 @@ export default function LocationDetail() {
                           <div key={s.id} className="flex items-center justify-between gap-2 text-sm">
                             <button
                               className="text-left hover:underline font-medium"
-                              onClick={() => navigate(`/campaigns/${campaignId}/sessions/${s.id}`)}
+                              onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
                             >
                               {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
                             </button>
@@ -1386,7 +1385,7 @@ export default function LocationDetail() {
                   <Loader2 className="w-4 h-4 animate-spin" /> Loading NPCs…
                 </div>
               ) : campaignNpcs.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-2">No unlinked NPCs available. Create NPCs in the campaign first.</p>
+                <p className="text-sm text-muted-foreground py-2">No unlinked NPCs available. Create some NPCs first.</p>
               ) : (
                 <select className="w-full border rounded-md px-3 py-2 text-sm bg-background" value={npcForm.npc_id} onChange={(e) => setNpcForm(f => ({ ...f, npc_id: e.target.value }))}>
                   <option value="">— Select an NPC —</option>

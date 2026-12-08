@@ -29,6 +29,7 @@ load when needed rather than every turn. **They are not optional reading: open t
 | Spells tab, subclass spellcasting, subclass-granted spells | [docs/systems/spells.md](docs/systems/spells.md) |
 | Rests, the rest dialog, initiative recharges, Encounters | [docs/systems/rest-and-initiative.md](docs/systems/rest-and-initiative.md) |
 | Encyclopedia mechanics reference pages | [docs/systems/mechanics-pages.md](docs/systems/mechanics-pages.md) |
+| Worlds vs campaigns: who owns what, world roles, the campaign + world addresses for world content (`useContentScope`) | [docs/systems/worlds-and-visibility.md](docs/systems/worlds-and-visibility.md) |
 | The campaign calendar: eras, absolute years, the circular FK | [docs/systems/calendar.md](docs/systems/calendar.md) |
 | Writing any test: fixtures, required coverage per module type, round-trip classes, mocking patterns | [docs/testing.md](docs/testing.md) |
 | Coverage reports and ratchet baselines | [docs/systems/coverage-worklists.md](docs/systems/coverage-worklists.md) |
@@ -220,7 +221,7 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 ## Business Rules (Enforce These Always)
 
 ### Campaigns
-- **Any authenticated user can create a campaign** — they become the GM (`campaign_members` role `'gm'`)
+- **Any authenticated user can create a world or a campaign** — they become the GM (`campaign_members` role `'gm'`). A campaign lives in a world (created alongside it when no `world_id` is given); the world's creator is GM of all its campaigns. World content (NPCs, locations, calendar, timeline) is keyed by `world_id`; roles in a world come ONLY from `gm/worlds/access.py`
 - **The GM invites; the player must accept** (`campaign_invites`) — no direct add, no self-service join
 - **Players see ONLY campaigns they are assigned to**
 - **Each campaign has exactly ONE GM** — the user who created it
@@ -245,11 +246,11 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 
 ---
 
-## Database Schema (46 Tables)
+## Database Schema (47 Tables)
 
 **The full column listing is [docs/schema.md](docs/schema.md); why each column is shaped the way it is goes in
 [docs/schema-notes.md](docs/schema-notes.md).** Read schema.md before touching a model or migration, and update it in
-the same change. Tables by area: core (`users` + `password_reset_tokens`, `campaigns`, `campaign_members`, `campaign_invites`, `characters` + `character_timeline_events`,
+the same change. Tables by area: core (`users` + `password_reset_tokens`, `worlds`, `campaigns`, `campaign_members`, `campaign_invites`, `characters` + `character_timeline_events`,
 `character_npcs`); compendium (`races`, `backgrounds`, `feats`, `character_classes`, `class_features`, `spells`,
 `creatures`, the six item tables, `loot_tables`); GM tools (`npcs` + 2 relationship tables, `locations` + maps/pins/links/
 relationships/npcs, the calendar's 5 tables, `timeline_events` + 2 junctions, `session_notes` + 4 junctions, `encounters` +
@@ -309,7 +310,7 @@ A circular FK (`campaign_calendars` ↔ `calendar_eras`) and hidden absolute-yea
 
 Base URL `http://localhost:8000` (docs at `/docs` only with `API_DOCS=true`; liveness is `/health`). **Every endpoint, with its method and auth rule, is listed in
 [docs/api.md](docs/api.md).** Read it before adding or changing a route, and update its table in the same change.
-Route prefixes: `/api/auth`, `/api/characters`, `/races` `/backgrounds` `/feats` (no `/api`), `/api/classes`,
+Route prefixes: `/api/auth`, `/api/gm/worlds`, `/api/characters`, `/races` `/backgrounds` `/feats` (no `/api`), `/api/classes`,
 `/api/gm/campaigns` (campaigns, plus `/{id}/locations|calendar|timeline|sessions|encounters`), `/api/gm/campaigns/npcs`,
 `/api/gm/tools/loot-tables`, `/api/encyclopedia/{bestiary|spells|items/<category>}`.
 

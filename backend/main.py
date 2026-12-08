@@ -7,7 +7,7 @@ from shared.dependencies import require_campaign_query_member
 from shared.email import check_email_config
 from shared.file_storage import LocalStorage, get_storage
 from auth.routes import router as auth_router
-from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, session_notes_router, encounters_router
+from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, session_notes_router, encounters_router, worlds_router
 from players.characters.routes import router as characters_router
 from players.races import router as races_router
 from players.backgrounds import router as backgrounds_router
@@ -51,13 +51,22 @@ if isinstance(_storage, LocalStorage):
 
 # Include routers
 app.include_router(auth_router)
+app.include_router(worlds_router)
 app.include_router(campaigns_router)
 app.include_router(characters_router)
 app.include_router(npcs_router)
 app.include_router(loot_tables_router)
-app.include_router(locations_router)
-app.include_router(calendar_router)
-app.include_router(timeline_router)
+# World content (docs/systems/worlds-and-visibility.md) is mounted under BOTH addresses: inside a campaign, and directly
+# on the world so a GM can build it before any campaign exists. The routes take the world from scope_world_id
+# (gm/worlds/access.py); tests/test_worlds.py runs every one through both.
+WORLD_CONTENT_ROUTERS = [
+    (locations_router, "locations"),
+    (calendar_router, "calendar"),
+    (timeline_router, "timeline"),
+]
+for _router, _segment in WORLD_CONTENT_ROUTERS:
+    app.include_router(_router, prefix=f"/api/gm/campaigns/{{campaign_id}}/{_segment}")
+    app.include_router(_router, prefix=f"/api/gm/worlds/{{world_id}}/{_segment}")
 app.include_router(session_notes_router)
 app.include_router(encounters_router)
 

@@ -1,94 +1,96 @@
 import { createApiClient } from '@/lib/apiClient';
+import { scopeApiPath } from '@/shared/contentScopePaths';
 import { API_BASE } from '@/lib/api';
 
-const BASE_URL = `${API_BASE}/gm/campaigns`;
+// Paths are built from a SCOPE (a campaign id, or a world): shared/contentScope.jsx.
+const BASE_URL = `${API_BASE}/gm`;
 
 const api = createApiClient(BASE_URL);
 
 const settingsService = {
   // ── Calendar ──────────────────────────────────────────────────────────────
 
-  getCalendar: async (campaignId) => {
-    const res = await api.get(`/${campaignId}/calendar`);
+  getCalendar: async (scope) => {
+    const res = await api.get(`/${scopeApiPath(scope)}/calendar`);
     return res.data;
   },
 
-  createCalendar: async (campaignId, data) => {
-    const res = await api.post(`/${campaignId}/calendar`, data);
+  createCalendar: async (scope, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/calendar`, data);
     return res.data;
   },
 
-  updateCalendar: async (campaignId, data) => {
-    const res = await api.put(`/${campaignId}/calendar`, data);
+  updateCalendar: async (scope, data) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/calendar`, data);
     return res.data;
   },
 
   // ── Seasons ───────────────────────────────────────────────────────────────
 
-  createSeason: async (campaignId, data) => {
-    const res = await api.post(`/${campaignId}/calendar/seasons`, data);
+  createSeason: async (scope, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/calendar/seasons`, data);
     return res.data;
   },
 
-  updateSeason: async (campaignId, seasonId, data) => {
-    const res = await api.put(`/${campaignId}/calendar/seasons/${seasonId}`, data);
+  updateSeason: async (scope, seasonId, data) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/calendar/seasons/${seasonId}`, data);
     return res.data;
   },
 
-  deleteSeason: async (campaignId, seasonId) => {
-    await api.delete(`/${campaignId}/calendar/seasons/${seasonId}`);
+  deleteSeason: async (scope, seasonId) => {
+    await api.delete(`/${scopeApiPath(scope)}/calendar/seasons/${seasonId}`);
   },
 
   // ── Months ────────────────────────────────────────────────────────────────
 
-  createMonth: async (campaignId, data) => {
-    const res = await api.post(`/${campaignId}/calendar/months`, data);
+  createMonth: async (scope, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/calendar/months`, data);
     return res.data;
   },
 
-  updateMonth: async (campaignId, monthId, data) => {
-    const res = await api.put(`/${campaignId}/calendar/months/${monthId}`, data);
+  updateMonth: async (scope, monthId, data) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/calendar/months/${monthId}`, data);
     return res.data;
   },
 
-  deleteMonth: async (campaignId, monthId) => {
-    await api.delete(`/${campaignId}/calendar/months/${monthId}`);
+  deleteMonth: async (scope, monthId) => {
+    await api.delete(`/${scopeApiPath(scope)}/calendar/months/${monthId}`);
   },
 
   // ── Weekdays ──────────────────────────────────────────────────────────────
 
-  createWeekday: async (campaignId, data) => {
-    const res = await api.post(`/${campaignId}/calendar/weekdays`, data);
+  createWeekday: async (scope, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/calendar/weekdays`, data);
     return res.data;
   },
 
-  updateWeekday: async (campaignId, weekdayId, data) => {
-    const res = await api.put(`/${campaignId}/calendar/weekdays/${weekdayId}`, data);
+  updateWeekday: async (scope, weekdayId, data) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/calendar/weekdays/${weekdayId}`, data);
     return res.data;
   },
 
-  deleteWeekday: async (campaignId, weekdayId) => {
-    await api.delete(`/${campaignId}/calendar/weekdays/${weekdayId}`);
+  deleteWeekday: async (scope, weekdayId) => {
+    await api.delete(`/${scopeApiPath(scope)}/calendar/weekdays/${weekdayId}`);
   },
 
   // ── Eras ──────────────────────────────────────────────────────────────────
 
-  createEra: async (campaignId, data) => {
-    const res = await api.post(`/${campaignId}/calendar/eras`, data);
+  createEra: async (scope, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/calendar/eras`, data);
     return res.data;
   },
 
-  updateEra: async (campaignId, eraId, data) => {
-    const res = await api.put(`/${campaignId}/calendar/eras/${eraId}`, data);
+  updateEra: async (scope, eraId, data) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/calendar/eras/${eraId}`, data);
     return res.data;
   },
 
-  deleteEra: async (campaignId, eraId) => {
-    await api.delete(`/${campaignId}/calendar/eras/${eraId}`);
+  deleteEra: async (scope, eraId) => {
+    await api.delete(`/${scopeApiPath(scope)}/calendar/eras/${eraId}`);
   },
 
-  patchEraVisibility: async (campaignId, eraId, isVisible) => {
-    const res = await api.patch(`/${campaignId}/calendar/eras/${eraId}/visibility`, {
+  patchEraVisibility: async (scope, eraId, isVisible) => {
+    const res = await api.patch(`/${scopeApiPath(scope)}/calendar/eras/${eraId}/visibility`, {
       is_visible_to_players: isVisible,
     });
     return res.data;
@@ -96,27 +98,27 @@ const settingsService = {
 
   // ── Timeline Events ───────────────────────────────────────────────────────
 
-  getEvents: async (campaignId) => {
-    const res = await api.get(`/${campaignId}/timeline`);
+  getEvents: async (scope) => {
+    const res = await api.get(`/${scopeApiPath(scope)}/timeline`);
     return res.data;
   },
 
-  createEvent: async (campaignId, data) => {
-    const res = await api.post(`/${campaignId}/timeline`, data);
+  createEvent: async (scope, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/timeline`, data);
     return res.data;
   },
 
-  updateEvent: async (campaignId, eventId, data) => {
-    const res = await api.put(`/${campaignId}/timeline/${eventId}`, data);
+  updateEvent: async (scope, eventId, data) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/timeline/${eventId}`, data);
     return res.data;
   },
 
-  deleteEvent: async (campaignId, eventId) => {
-    await api.delete(`/${campaignId}/timeline/${eventId}`);
+  deleteEvent: async (scope, eventId) => {
+    await api.delete(`/${scopeApiPath(scope)}/timeline/${eventId}`);
   },
 
-  patchEventVisibility: async (campaignId, eventId, isVisible) => {
-    const res = await api.patch(`/${campaignId}/timeline/${eventId}/visibility`, {
+  patchEventVisibility: async (scope, eventId, isVisible) => {
+    const res = await api.patch(`/${scopeApiPath(scope)}/timeline/${eventId}/visibility`, {
       is_visible_to_players: isVisible,
     });
     return res.data;
@@ -124,43 +126,43 @@ const settingsService = {
 
   // ── Event NPC Links ───────────────────────────────────────────────────────
 
-  getEventNpcs: async (campaignId, eventId) => {
-    const res = await api.get(`/${campaignId}/timeline/${eventId}/npcs`);
+  getEventNpcs: async (scope, eventId) => {
+    const res = await api.get(`/${scopeApiPath(scope)}/timeline/${eventId}/npcs`);
     return res.data;
   },
 
-  addEventNpc: async (campaignId, eventId, data) => {
-    const res = await api.post(`/${campaignId}/timeline/${eventId}/npcs`, data);
+  addEventNpc: async (scope, eventId, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/timeline/${eventId}/npcs`, data);
     return res.data;
   },
 
-  removeEventNpc: async (campaignId, eventId, linkId) => {
-    await api.delete(`/${campaignId}/timeline/${eventId}/npcs/${linkId}`);
+  removeEventNpc: async (scope, eventId, linkId) => {
+    await api.delete(`/${scopeApiPath(scope)}/timeline/${eventId}/npcs/${linkId}`);
   },
 
   // ── Event Location Links ──────────────────────────────────────────────────
 
-  getEventLocations: async (campaignId, eventId) => {
-    const res = await api.get(`/${campaignId}/timeline/${eventId}/locations`);
+  getEventLocations: async (scope, eventId) => {
+    const res = await api.get(`/${scopeApiPath(scope)}/timeline/${eventId}/locations`);
     return res.data;
   },
 
-  addEventLocation: async (campaignId, eventId, data) => {
-    const res = await api.post(`/${campaignId}/timeline/${eventId}/locations`, data);
+  addEventLocation: async (scope, eventId, data) => {
+    const res = await api.post(`/${scopeApiPath(scope)}/timeline/${eventId}/locations`, data);
     return res.data;
   },
 
-  removeEventLocation: async (campaignId, eventId, linkId) => {
-    await api.delete(`/${campaignId}/timeline/${eventId}/locations/${linkId}`);
+  removeEventLocation: async (scope, eventId, linkId) => {
+    await api.delete(`/${scopeApiPath(scope)}/timeline/${eventId}/locations/${linkId}`);
   },
 
-  getEventsForLocation: async (campaignId, locationId) => {
-    const res = await api.get(`/${campaignId}/timeline?location_id=${locationId}`);
+  getEventsForLocation: async (scope, locationId) => {
+    const res = await api.get(`/${scopeApiPath(scope)}/timeline?location_id=${locationId}`);
     return res.data;
   },
 
-  getEventsForNpc: async (campaignId, npcId) => {
-    const res = await api.get(`/${campaignId}/timeline?npc_id=${npcId}`);
+  getEventsForNpc: async (scope, npcId) => {
+    const res = await api.get(`/${scopeApiPath(scope)}/timeline?npc_id=${npcId}`);
     return res.data;
   },
 };

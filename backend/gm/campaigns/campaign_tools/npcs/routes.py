@@ -35,6 +35,13 @@ def get_npcs_by_campaign(campaign_id: int, db: Session = Depends(get_db),
     return service.get_npcs_by_campaign(db, campaign_id, current_user.id)
 
 
+@router.get("/world/{world_id}", response_model=List[NPCResponse],
+            summary="List all NPCs in a world (the GM building it, or any player in it)")
+def get_npcs_by_world(world_id: int, db: Session = Depends(get_db),
+                      current_user: User = Depends(get_current_user)):
+    return service.get_npcs_by_world(db, world_id, current_user.id)
+
+
 @router.get("/{npc_id}", response_model=NPCResponse, summary="Get a specific NPC")
 def get_npc(npc_id: int, db: Session = Depends(get_db),
             current_user: User = Depends(get_current_user)):

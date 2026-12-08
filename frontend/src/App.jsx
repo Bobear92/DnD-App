@@ -40,6 +40,10 @@ import SpecialAttacksPage from './encyclopedia/pages/SpecialAttacksPage';
 import MagicalAttacksPage from './encyclopedia/pages/MagicalAttacksPage';
 import DamageMitigationPage from './encyclopedia/pages/DamageMitigationPage';
 import MainLayout from './shared/components/layout/MainLayout';
+import { WorldScopeProvider } from './shared/contentScope';
+
+// A world's own pages: the same world-tool pages as inside a campaign, scoped to the world (shared/contentScope.jsx).
+const worldPage = (page) => <ProtectedRoute><WorldScopeProvider>{page}</WorldScopeProvider></ProtectedRoute>;
 
 function App() {
   return (
@@ -84,6 +88,12 @@ function App() {
             <Route path="/campaigns/:campaignId/encyclopedia/mechanics/damage-mitigation" element={<ProtectedRoute><FeatureRoute feature="encyclopedia"><MainLayout><DamageMitigationPage /></MainLayout></FeatureRoute></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/encyclopedia/spells/:spellId" element={<ProtectedRoute><FeatureRoute feature="encyclopedia"><MainLayout><SpellEditPage /></MainLayout></FeatureRoute></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/encyclopedia/items/:category/:itemId" element={<ProtectedRoute><FeatureRoute feature="encyclopedia"><MainLayout><ItemEditPage /></MainLayout></FeatureRoute></ProtectedRoute>} />
+            <Route path="/worlds/:worldId/npcs" element={worldPage(<NPCList />)} />
+            <Route path="/worlds/:worldId/npcs/:npcId" element={worldPage(<NPCDetail />)} />
+            <Route path="/worlds/:worldId/locations" element={worldPage(<LocationList />)} />
+            <Route path="/worlds/:worldId/locations/:locationId" element={worldPage(<LocationDetail />)} />
+            <Route path="/worlds/:worldId/timeline" element={worldPage(<MainLayout><TimelinePage /></MainLayout>)} />
+            <Route path="/worlds/:worldId/campaign-time" element={worldPage(<MainLayout><CampaignSettings /></MainLayout>)} />
             <Route path="/" element={<Navigate to="/campaigns" replace />} />
           </Routes>
           </ErrorBoundary>

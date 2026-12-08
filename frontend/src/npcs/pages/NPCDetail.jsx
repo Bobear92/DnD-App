@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import settingsService from '../../settings/settingsService';
 import { cn } from '@/lib/utils';
+import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
 
 const STATUS_STYLES = {
   alive: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
@@ -76,7 +77,6 @@ const toEditForm = (npc) => ({
   last_seen_notes: npc.last_seen_notes || '',
   theme_music_url: npc.theme_music_url || '',
   stats: npc.stats ? JSON.stringify(npc.stats, null, 2) : '',
-  campaign_id: npc.campaign_id,
 });
 
 function sectionFields(form, keys) {
@@ -101,11 +101,12 @@ function isDirty(editForm, npc, keys) {
 
 export default function NPCDetail() {
   const navigate = useNavigate();
-  const { campaignId, npcId } = useParams();
+  const { npcId } = useParams();
+  const { scope, isWorld, isGm, name: scopeName } = useContentScope();
   const { campaign } = useCampaign();
-  const isGm = campaign?.userRole === 'gm';
   // The stat block is rules content; world-building campaigns hide it (the data is kept).
-  const showCombatStats = campaignFeatures(campaign).npcCombatStats;
+  // A world on its own has no table rules, so stats show; inside a campaign its mode decides.
+  const showCombatStats = campaignFeatures(isWorld ? null : campaign).npcCombatStats;
 
   const [npc, setNpc] = useState(null);
   const [allNpcs, setAllNpcs] = useState([]);
@@ -165,19 +166,19 @@ export default function NPCDetail() {
   const [langInput, setLangInput] = useState('');
 
   useEffect(() => {
-    if (!campaignId || !npcId) { navigate('/campaigns'); return; }
+    if (!scope || !npcId) { navigate('/campaigns'); return; }
     loadAll();
-  }, [npcId, campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [npcId, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!isGm || !campaignId) return;
-    settingsService.getEvents(campaignId)
+    if (!isGm || !scope) return;
+    settingsService.getEvents(scope)
       .then(data => setAllEvents(Array.isArray(data) ? data.map(e => ({ id: e.id, name: e.title })) : []))
       .catch(() => {});
-    settingsService.getCalendar(campaignId)
+    settingsService.getCalendar(scope)
       .then(cal => { setCalendarEras(cal?.eras || []); setCalendarMonths(cal?.months || []); })
       .catch(() => {});
-  }, [isGm, campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isGm, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadAll = async () => {
     setLoading(true);
@@ -185,12 +186,12 @@ export default function NPCDetail() {
     try {
       const [npcData, npcsData, locsData, relsData, playerRelsData, eventsData, sessionsData] = await Promise.all([
         npcService.getNpc(npcId),
-        npcService.getNpcs(campaignId),
-        locationService.getLocations(campaignId),
+        npcService.getNpcs(scope),
+        locationService.getLocations(scope),
         npcService.getRelationships(npcId),
         isGm ? npcService.getPlayerRelationships(npcId) : Promise.resolve([]),
-        settingsService.getEventsForNpc(campaignId, npcId).catch(() => []),
-        sessionService.listSessions(campaignId, { npc_id: npcId }).catch(() => []),
+        settingsService.getEventsForNpc(scope, npcId).catch(() => []),
+        (isWorldScope(scope) ? Promise.resolve([]) : sessionService.listSessions(scope, { npc_id: npcId })).catch(() => []),
       ]);
       setNpc(npcData);
       setEditForm(toEditForm(npcData));
@@ -201,9 +202,10 @@ export default function NPCDetail() {
       setTimelineEvents(eventsData);
       setSessions(sessionsData);
 
-      if (isGm) {
+      // Player relationships are offered to a campaign's members; a world view has no member list to pick from.
+      if (isGm && !isWorld) {
         try {
-          const campaignData = await npcService.getCampaignDetails(campaignId);
+          const campaignData = await npcService.getCampaignDetails(scope);
           setCampaignMembers(campaignData.members || []);
         } catch {}
       }
@@ -364,7 +366,7 @@ export default function NPCDetail() {
     try {
       const created = await npcService.createPlayerRelationship(npcId, {
         user_id: Number(playerRelForm.user_id),
-        campaign_id: Number(campaignId),
+        ...scopeNpcBody(scope),
         relationship_type: playerRelForm.relationship_type,
         description: playerRelForm.description,
       });
@@ -393,8 +395,8 @@ export default function NPCDetail() {
   const handleLinkEvent = async (eventId, description) => {
     setAddingEventLink(true);
     try {
-      await settingsService.addEventNpc(campaignId, eventId, { npc_id: Number(npcId), description: description || null });
-      const updated = await settingsService.getEventsForNpc(campaignId, npcId).catch(() => []);
+      await settingsService.addEventNpc(scope, eventId, { npc_id: Number(npcId), description: description || null });
+      const updated = await settingsService.getEventsForNpc(scope, npcId).catch(() => []);
       setTimelineEvents(updated);
       setShowAddEventLink(false);
       setEventLinkSelectedId('');
@@ -419,9 +421,9 @@ export default function NPCDetail() {
         day: newEventDay !== '' ? Number(newEventDay) : null,
         is_visible_to_players: newEventVisible,
       };
-      const newEvent = await settingsService.createEvent(campaignId, eventData);
-      await settingsService.addEventNpc(campaignId, newEvent.id, { npc_id: Number(npcId) });
-      const updated = await settingsService.getEventsForNpc(campaignId, npcId).catch(() => []);
+      const newEvent = await settingsService.createEvent(scope, eventData);
+      await settingsService.addEventNpc(scope, newEvent.id, { npc_id: Number(npcId) });
+      const updated = await settingsService.getEventsForNpc(scope, npcId).catch(() => []);
       setTimelineEvents(updated);
       setAllEvents(prev => [...prev, { id: newEvent.id, name: newEvent.title }]);
       setShowAddEventLink(false);
@@ -437,9 +439,9 @@ export default function NPCDetail() {
   const handleUnlinkEvent = async (eventId) => {
     setDeletingEventId(eventId);
     try {
-      const links = await settingsService.getEventNpcs(campaignId, eventId);
+      const links = await settingsService.getEventNpcs(scope, eventId);
       const link = links.find(l => l.npc_id === Number(npcId));
-      if (link) await settingsService.removeEventNpc(campaignId, eventId, link.id);
+      if (link) await settingsService.removeEventNpc(scope, eventId, link.id);
       setTimelineEvents(prev => prev.filter(e => e.id !== eventId));
     } catch (err) {
       setSaveError(err.response?.data?.detail || 'Failed to unlink event.');
@@ -470,7 +472,7 @@ export default function NPCDetail() {
     return (
       <MainLayout>
         <div className="p-6">
-          <Button variant="ghost" onClick={() => navigate(`/campaigns/${campaignId}/npcs`)} className="mb-4">
+          <Button variant="ghost" onClick={() => navigate(`${scopeBasePath(scope)}/npcs`)} className="mb-4">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to NPCs
           </Button>
           <div className="p-4 bg-destructive/10 text-destructive rounded-md">{error}</div>
@@ -503,7 +505,7 @@ export default function NPCDetail() {
         {/* Page header */}
         <div className="flex items-start justify-between mb-6">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="sm" onClick={() => navigate(`/campaigns/${campaignId}/npcs`)}>
+            <Button variant="ghost" size="sm" onClick={() => navigate(`${scopeBasePath(scope)}/npcs`)}>
               <ArrowLeft className="w-4 h-4 mr-1" /> NPCs
             </Button>
             <div>
@@ -660,7 +662,7 @@ export default function NPCDetail() {
           <TabsList className="mb-4">
             <TabsTrigger value="info">Info</TabsTrigger>
             <TabsTrigger value="relationships">Relationships</TabsTrigger>
-            {isGm && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
+            {isGm && !isWorld && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
           </TabsList>
 
           {/* ── Info Tab ── */}
@@ -887,7 +889,7 @@ export default function NPCDetail() {
                             <p className="text-xs font-medium text-muted-foreground mb-0.5">Last Known Location</p>
                             <button
                               className="text-sm text-primary hover:underline flex items-center gap-1"
-                              onClick={() => navigate(`/campaigns/${campaignId}/locations/${loc.id}`)}
+                              onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
                             >
                               <MapPin className="w-3.5 h-3.5" /> {loc.name}
                             </button>
@@ -1022,7 +1024,7 @@ export default function NPCDetail() {
                       <div className="text-sm space-y-0.5 min-w-0">
                         <div className="flex items-center gap-2">
                           <Link
-                            to={`/campaigns/${campaignId}/timeline`}
+                            to={`${scopeBasePath(scope)}/timeline`}
                             className="font-medium hover:underline"
                           >
                             {ev.title}
@@ -1209,8 +1211,8 @@ export default function NPCDetail() {
               </Card>
             )}
 
-            {/* Sessions */}
-            {(viewOnly ? sessions.length > 0 : true) && (
+            {/* Sessions — a campaign's; not shown when building the world on its own */}
+            {!isWorld && (viewOnly ? sessions.length > 0 : true) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -1227,7 +1229,7 @@ export default function NPCDetail() {
                           <div className="flex items-center justify-between gap-2">
                             <button
                               className="font-medium text-left hover:underline text-primary/90"
-                              onClick={() => navigate(`/campaigns/${campaignId}/sessions/${s.id}`)}
+                              onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
                             >
                               {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
                             </button>
@@ -1278,7 +1280,7 @@ export default function NPCDetail() {
                             <div className="flex items-center gap-2 mb-0.5">
                               <button
                                 className="font-medium text-sm text-primary hover:underline flex items-center gap-1"
-                                onClick={() => navigate(`/campaigns/${campaignId}/npcs/${otherId}`)}
+                                onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${otherId}`)}
                               >
                                 {other?.name || `NPC #${otherId}`}
                                 <ExternalLink className="w-3 h-3" />

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
-import { useCampaign } from '../../campaigns/CampaignContext';
 import locationService, { mapImageUrl } from '../locationService';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,6 +15,7 @@ import {
   Loader2, Pencil,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useContentScope, scopeBasePath } from '@/shared/contentScope';
 
 // ── Tree builder ─────────────────────────────────────────────────────────────
 
@@ -48,7 +48,7 @@ function buildHierarchyTree(topLevel, locMap, locs) {
 
 // ── LocationTreeNode ─────────────────────────────────────────────────────────
 
-function LocationTreeNode({ node, depth, navigate, campaignId, isGm, asPlayer, onToggleVisibility }) {
+function LocationTreeNode({ node, depth, navigate, scope, isGm, asPlayer, onToggleVisibility }) {
   const [expanded, setExpanded] = useState(true);
   const { loc, children } = node;
 
@@ -56,7 +56,7 @@ function LocationTreeNode({ node, depth, navigate, campaignId, isGm, asPlayer, o
     <div className={cn(depth > 0 && 'border-l border-border ml-4 pl-3')}>
       <div
         className="flex items-center gap-1.5 py-1.5 px-2 rounded-md hover:bg-muted cursor-pointer group"
-        onClick={() => navigate(`/campaigns/${campaignId}/locations/${loc.id}`)}
+        onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
       >
         {children.length > 0 ? (
           <button
@@ -99,7 +99,7 @@ function LocationTreeNode({ node, depth, navigate, campaignId, isGm, asPlayer, o
               node={child}
               depth={depth + 1}
               navigate={navigate}
-              campaignId={campaignId}
+              scope={scope}
               isGm={isGm}
               asPlayer={asPlayer}
               onToggleVisibility={onToggleVisibility}
@@ -113,11 +113,11 @@ function LocationTreeNode({ node, depth, navigate, campaignId, isGm, asPlayer, o
 
 // ── LocationCard (flat/grid view) ────────────────────────────────────────────
 
-function LocationCard({ loc, navigate, campaignId, isGm, asPlayer, onToggleVisibility }) {
+function LocationCard({ loc, navigate, scope, isGm, asPlayer, onToggleVisibility }) {
   return (
     <Card
       className="cursor-pointer hover:shadow-md transition-shadow"
-      onClick={() => navigate(`/campaigns/${campaignId}/locations/${loc.id}`)}
+      onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
     >
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
@@ -176,8 +176,7 @@ function SectionHeader({ icon: Icon, title, count, open, onToggle }) {
 
 export default function LocationList() {
   const navigate = useNavigate();
-  const { campaignId } = useParams();
-  const { campaign } = useCampaign();
+  const { scope, isWorld, isGm, name: scopeName } = useContentScope();
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -201,15 +200,15 @@ export default function LocationList() {
   });
 
   useEffect(() => {
-    if (!campaignId) { navigate('/campaigns'); return; }
-    loadLocations(campaignId);
-  }, [campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!scope) { navigate('/campaigns'); return; }
+    loadLocations(scope);
+  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const loadLocations = async (campaignId) => {
+  const loadLocations = async (scope) => {
     setLoading(true);
     setError('');
     try {
-      setLocations(await locationService.getLocations(campaignId));
+      setLocations(await locationService.getLocations(scope));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load locations');
     } finally {
@@ -221,10 +220,10 @@ export default function LocationList() {
     if (!form.name.trim()) return;
     setCreating(true);
     try {
-      await locationService.createLocation(campaignId, form);
+      await locationService.createLocation(scope, form);
       setShowCreate(false);
       setForm({ name: '', description: '', gm_notes: '', location_type: '', status: '', is_visible_to_players: false });
-      await loadLocations(campaignId);
+      await loadLocations(scope);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to create location');
     } finally {
@@ -235,7 +234,7 @@ export default function LocationList() {
   const handleToggleVisibility = async (locationId, e) => {
     e.stopPropagation();
     try {
-      const updated = await locationService.toggleLocationVisibility(campaignId, locationId);
+      const updated = await locationService.toggleLocationVisibility(scope, locationId);
       setLocations(prev => prev.map(l =>
         l.id === locationId ? { ...l, is_visible_to_players: updated.is_visible_to_players } : l
       ));
@@ -244,7 +243,6 @@ export default function LocationList() {
     }
   };
 
-  const isGm = campaign?.userRole === 'gm';
   // What a PLAYER sees: a real player always, or the GM previewing with Player View (T3 — real players used to get
   // the GM-shaped page because these checks read only the GM's local preview toggle).
   const asPlayer = !isGm || playerView;
@@ -301,20 +299,20 @@ export default function LocationList() {
   };
 
   useEffect(() => {
-    if (!topLevel || !campaignId) {
+    if (!topLevel || !scope) {
       setTopLevelMaps([]);
       setSelectedTopMapId(null);
       return;
     }
     setLoadingTopMap(true);
-    locationService.getMaps(campaignId, topLevel.id)
+    locationService.getMaps(scope, topLevel.id)
       .then((maps) => {
         setTopLevelMaps(maps);
         if (maps.length > 0) setSelectedTopMapId(maps[0].id);
       })
       .catch(() => {})
       .finally(() => setLoadingTopMap(false));
-  }, [topLevel?.id, campaignId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [topLevel?.id, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Top-level map derived data ───────────────────────────────────────────────
 
@@ -323,7 +321,7 @@ export default function LocationList() {
 
   // ── Handlers for toggle visibility in tree ──────────────────────────────────
 
-  const toggleProps = { campaignId, isGm, asPlayer, onToggleVisibility: handleToggleVisibility };
+  const toggleProps = { scope, isGm, asPlayer, onToggleVisibility: handleToggleVisibility };
 
   // ── Loading ─────────────────────────────────────────────────────────────────
 
@@ -354,7 +352,7 @@ export default function LocationList() {
               Locations
             </h1>
             <p className="text-muted-foreground text-sm mt-1">
-              {campaign?.name} — {!isGm ? 'the places your party knows about' : asPlayer ? 'showing player view' : 'manage campaign locations and maps'}
+              {scopeName} — {!isGm ? 'the places your party knows about' : asPlayer ? 'showing player view' : 'manage locations and maps'}
             </p>
           </div>
           <div className="flex gap-2">
@@ -502,7 +500,7 @@ export default function LocationList() {
                           size="sm"
                           variant="outline"
                           className="text-xs h-7"
-                          onClick={() => navigate(`/campaigns/${campaignId}/locations/${topLevel.id}`)}
+                          onClick={() => navigate(`${scopeBasePath(scope)}/locations/${topLevel.id}`)}
                         >
                           <Pencil className="w-3 h-3 mr-1.5" />
                           Edit {topLevel.name}
@@ -546,7 +544,7 @@ export default function LocationList() {
                         </div>
                         <button
                           className="pointer-events-auto text-xs text-white/80 hover:text-white flex items-center gap-1"
-                          onClick={(e) => { e.stopPropagation(); navigate(`/campaigns/${campaignId}/locations/${topLevel.id}`); }}
+                          onClick={(e) => { e.stopPropagation(); navigate(`${scopeBasePath(scope)}/locations/${topLevel.id}`); }}
                         >
                           Open Location <ChevronRight className="w-3 h-3" />
                         </button>
@@ -595,7 +593,7 @@ export default function LocationList() {
                       <div
                         key={loc.id}
                         className="flex items-center gap-1.5 py-1.5 px-2 rounded-md hover:bg-muted cursor-pointer"
-                        onClick={() => navigate(`/campaigns/${campaignId}/locations/${loc.id}`)}
+                        onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
                       >
                         <span className="w-4 shrink-0" />
                         <span className="text-sm flex-1 min-w-0 truncate">{loc.name}</span>
@@ -640,7 +638,7 @@ export default function LocationList() {
                       <div
                         key={loc.id}
                         className="flex items-center gap-1.5 py-1.5 px-2 rounded-md hover:bg-muted cursor-pointer"
-                        onClick={() => navigate(`/campaigns/${campaignId}/locations/${loc.id}`)}
+                        onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
                       >
                         <span className="w-4 shrink-0" />
                         <span className="text-sm flex-1 min-w-0 truncate">{loc.name}</span>

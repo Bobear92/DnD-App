@@ -28,7 +28,7 @@ frontend/src/
 │   ├── (lib/apiClient.js)          # THE axios factory `createApiClient(baseURL)` — token + 401-with-token → clear login, /login?expired=1 (once); every service uses it; guard `src/test/singleApiClient.test.js`; tests `lib/apiClient.test.js` (9)
 │   └── authService.js               # + errorText (FastAPI detail string OR 422 list → text) and PASSWORD_MIN_LENGTH; authService.test.js (4 tests)
 ├── campaigns/
-│   ├── pages/CampaignSelection.jsx  # List campaigns, create modal, enter → sets CampaignContext ✅
+│   ├── pages/CampaignSelection.jsx  # "Your Worlds": each world with its campaigns; Create New World; GM-only Build World (→ /worlds/:id/locations) and Add Campaign (createCampaign with world_id); enter → sets CampaignContext ✅
 │   ├── components/MembersPanel.jsx  # THE member list + pending invites (cancel) + invite search (→ Invite) + remove; GM-only controls; used by CampaignMembers + Settings › Members ✅
 │   ├── components/PendingInvitations.jsx # the current user's invites on /campaigns: Accept (joins, reloads the list) / Decline ✅
 │   ├── pages/CampaignMembers.jsx    # header + member count around MembersPanel ✅
@@ -37,6 +37,7 @@ frontend/src/
 │   ├── CampaignContext.jsx      # {campaign, enterCampaign, leaveCampaign}; persisted to localStorage
 │   ├── campaignFeatures.js      # campaignFeatures(campaign) → {characters, encounters, encyclopedia, ruleSettings, npcCombatStats, sessionCharacters}; isWorldbuilding(). THE one place `campaign_mode` is read — every surface asks it
 │   ├── campaignFeatures.test.js # full = all on, world-building = all off, missing mode = full (3 tests)
+│   ├── worldService.js          # getWorlds, getWorld, createWorld, updateWorld, deleteWorld → /api/gm/worlds (worldService.test.js, 8 tests)
 │   └── campaignService.js       # getAllCampaigns, getCampaignById, createCampaign, updateCampaign, deleteCampaign,
 │                                #   addPlayer(campaignId, userId), removePlayer(campaignId, userId),
 │                                #   searchUsers(q) → GET /api/auth/users/search
@@ -333,6 +334,8 @@ frontend/src/
 │   ├── Dashboard.jsx            # Current date display (loads calendar API) + GM date-set form ✅
 │   └── Dashboard.test.jsx       # loading, 404 no-calendar, date formatting, GM/player gating, save date (9 tests) ✅
 └── shared/
+    ├── contentScope.jsx         # WHERE the world-tool pages work: useContentScope() → {scope, isWorld, isGm, name, basePath}; inside a campaign the scope is the campaign id (isGm/name from CampaignContext, as before), on /worlds/:worldId it is {kind:'world', id} (isGm = world creator). WorldScopeProvider loads the world and renders the page only once it is known
+    ├── contentScopePaths.js     # pure helpers the services use: worldScope, isWorldScope, scopeApiPath, scopeBasePath, scopeNpcBody, scopeKey
     └── components/
         ├── ProtectedRoute.jsx   # Redirects to /login if AuthContext user is null
         ├── FeatureRoute.jsx     # <FeatureRoute feature="characters"> — redirects to the campaign dashboard when campaignFeatures says the feature is off; wraps every characters/encounters/encyclopedia route in App.jsx
@@ -619,7 +622,7 @@ frontend/src/
 ├── campaigns/
 │   └── pages/
 │       ├── CampaignSelection.jsx
-│       ├── CampaignSelection.test.jsx  # load list, empty state, enter (role=gm/player), navigate to dashboard, create modal (submit+close+reload), logout, invitations (none hidden, accept → acceptInvite + reload, decline, accept error) (15 tests)
+│       ├── CampaignSelection.test.jsx  # loading, error, empty state, campaigns grouped under their world, Add Campaign only on the user's own worlds, empty-world hint, enter (role=gm/player from created_by), navigate to dashboard, create world (submit+reload+close, error keeps dialog), add campaign sends world_id, Build World (GM's worlds only, navigates to the world's pages), logout, invitations (none hidden, accept → reload, decline) (18 tests)
 │       ├── CampaignMembers.jsx         # header + count around MembersPanel ✅
 │       └── CampaignMembers.test.jsx    # renders MembersPanel for the URL campaign, shows the reported member count (2 tests)
 │   └── components/
@@ -664,6 +667,8 @@ frontend/src/
 │       ├── TimelineTab.jsx
 │       └── TimelineTab.test.jsx      # no-eras landing (era diagram, prose, setup form), eras-exist (list, badges, GM controls), events (title, era_dates, visibility), Unknown Date section (GM + player), linked NPC/location names (npc_name/location_name fields, clickable), Sessions section in expanded event (GM empty/sessions/hidden badge, player hide/show) (27 tests)
 └── shared/
+    ├── contentScope.test.jsx      # path helpers for a campaign id vs a world; hook inside a campaign (CampaignContext role/name), on a world (creator = GM, other = player), waits for the world, load error (7 tests)
+    ├── worldPages.test.jsx        # world routes: NPCList lists the world's NPCs, creates with world_id (no campaign_id) and opens /worlds/5/npcs/42; Sidebar shows only the 4 world tools linked to /worlds/5 and ignores a stale campaign in context (3 tests)
     └── components/
         ├── ProtectedRoute.jsx
         ├── ProtectedRoute.test.jsx   # loading/null/authenticated cases (3 tests)
@@ -685,7 +690,8 @@ The one routes table (CLAUDE.md dropped its one-line copy on 2026-11-23), with e
 | `/login` | Login | ✅ Functional |
 | `/forgot-password` | ForgotPassword | ✅ Public — email a reset link (same reply whether or not the account exists) |
 | `/reset-password?token=` | ResetPassword | ✅ Public — set a new password from the emailed link; sends you to log in |
-| `/campaigns` | CampaignSelection | ✅ Any authenticated user can create |
+| `/campaigns` | CampaignSelection | ✅ "Your Worlds" — any user can create a world; its GM adds campaigns to it |
+| `/worlds/:worldId/npcs`, `/npcs/:npcId`, `/locations`, `/locations/:locationId`, `/timeline`, `/campaign-time` | the same NPC/Location/Timeline/Calendar pages, wrapped in `WorldScopeProvider` | ✅ The GM builds the world before any campaign exists. Sidebar shows only the world tools; session sections and the Player Relationships tab are hidden (they belong to a campaign). Scope comes from `useContentScope()` (`shared/contentScope.jsx`) |
 | `/campaigns/:campaignId/dashboard` | Dashboard | ⚠️ Static placeholder |
 | `/campaigns/:campaignId/characters` | CharacterList | ✅ Functional |
 | `/campaigns/:campaignId/locations` | LocationList | ✅ Functional |

@@ -1,4 +1,4 @@
-# Database schema (46 tables)
+# Database schema (47 tables)
 
 Moved out of CLAUDE.md on 2026-11-23. **This file is the current column listing — update it in the same change as any model/migration.** Why a column is shaped the way it is goes in [schema-notes.md](schema-notes.md).
 
@@ -15,8 +15,14 @@ password_reset_tokens            ← one-time reset links (migration a01182d8bd3
   id, user_id (FK→users, CASCADE), token_hash (String(64), unique — SHA-256 of the emailed token; the raw token is never
   stored), expires_at (PASSWORD_RESET_MINUTES, default 60), used_at (nullable — single use), created_at
 
+worlds                          ← a GM's world; owns the shared content and holds many campaigns (migration b7c1d2e3f4a5)
+  id, name (String(200)), description, created_by (FK→users — the GM of the world and of every campaign in it),
+  created_at, updated_at
+  Access is decided ONLY in gm/worlds/access.py: 'gm' = creator, 'player' = member of any campaign in the world.
+
 campaigns
-  id, name, description, edition (String(10), default "5e"),
+  id, world_id (FK→worlds, NOT NULL — no ON DELETE: a world is deletable only once it has no campaigns),
+  name, description, edition (String(10), default "5e"),
   use_alignment (boolean, default true),                    ← GM toggle; hides alignment field when false
   ability_score_method (String(20), default "standard_spread"), ← "standard_spread" | "point_buy" | "roll"
   allow_reroll_ones (boolean, default false),               ← only applies when ability_score_method="roll"
@@ -124,7 +130,7 @@ class_features
 
 -- GM Campaign Tools
 npcs
-  id, campaign_id (FK→campaigns),
+  id, world_id (FK→worlds CASCADE),             ← world content: shared by every campaign in the world
   -- Core
   name, race, occupation, alignment,
   status (ENUM: alive/dead/missing/unknown),
@@ -151,11 +157,10 @@ npc_relationships                    ← NPC-to-NPC named relationships
   relationship_type, description, created_at
   UNIQUE(npc_a_id, npc_b_id)
 
-npc_player_relationships             ← NPC-to-player named relationships (campaign-scoped)
+npc_player_relationships             ← NPC-to-player named relationships, per world (the NPC's); the user must be a player there
   id, npc_id (FK→npcs CASCADE), user_id (FK→users CASCADE),
-  campaign_id (FK→campaigns CASCADE),
   relationship_type, description, created_at
-  UNIQUE(npc_id, user_id, campaign_id)
+  UNIQUE(npc_id, user_id)
 
 location_npcs                        ← junction: NPCs manually linked to a location
   id, location_id (FK→locations), npc_id (FK→npcs),
@@ -164,7 +169,7 @@ location_npcs                        ← junction: NPCs manually linked to a loc
   UNIQUE(location_id, npc_id)
 
 locations
-  id, campaign_id (FK→campaigns), name,
+  id, world_id (FK→worlds CASCADE), name,
   description,                      ← player-visible
   gm_notes,                         ← GM only, never returned to players
   location_type, status,
@@ -181,7 +186,7 @@ locations
   is_visible_to_players (boolean), created_at, updated_at
 
 location_relationships
-  id, campaign_id (FK→campaigns),
+  id, world_id (FK→worlds CASCADE),
   location_a_id (FK→locations), location_b_id (FK→locations),
   label, direction (ENUM: a_above_b/b_above_a/same_level),
   created_at, updated_at
@@ -200,8 +205,8 @@ location_links                       ← polymorphic: links a location to any ot
   id, location_id (FK→locations), content_type (string), content_id, notes, created_at
 
 -- GM Campaign Calendar System
-campaign_calendars
-  id, campaign_id (FK→campaigns CASCADE, UNIQUE),
+campaign_calendars                    ← one per WORLD (the table name predates worlds)
+  id, world_id (FK→worlds CASCADE, UNIQUE),
   name (default "Campaign Calendar"), days_per_month (default 30),
   use_weeks (boolean, default false),   ← GM must opt in; false = no weekday tracking
   days_per_week (integer, nullable),    ← only meaningful when use_weeks=true
@@ -236,8 +241,8 @@ calendar_eras
   is_visible_to_players (boolean), created_at, updated_at
 
 -- GM Campaign Timeline
-timeline_events
-  id, campaign_id (FK→campaigns CASCADE),
+timeline_events                       ← one shared world timeline; every campaign in the world edits it
+  id, world_id (FK→worlds CASCADE),
   title, description,
   gm_notes (Text, nullable),                ← GM only; never returned to players
   era_id (FK→calendar_eras SET NULL, nullable),
@@ -376,8 +381,8 @@ Every upload goes through `shared/file_storage.py` (its `UploadKind` rows are th
 
 ```
 uploads/characters/{character_id}/uuid.ext          ← character portraits
-uploads/maps/{campaign_id}/{location_id}/uuid.ext   ← location map images
-uploads/npcs/{campaign_id}/{npc_id}/uuid.ext        ← NPC portraits
+uploads/maps/{world_id}/{location_id}/uuid.ext      ← location map images (migrated worlds kept their campaign's id)
+uploads/npcs/{world_id}/{npc_id}/uuid.ext           ← NPC portraits
 uploads/sessions/{campaign_id}/{session_id}/uuid.ext ← session images
-uploads/music/{characters/<id> | npcs/<cid>/<id> | sessions/<cid>/<id>}/uuid.ext ← uploaded theme audio
+uploads/music/{characters/<id> | npcs/<world_id>/<id> | sessions/<campaign_id>/<id>}/uuid.ext ← uploaded theme audio
 ```

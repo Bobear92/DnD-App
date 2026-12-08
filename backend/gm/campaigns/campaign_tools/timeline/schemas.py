@@ -54,7 +54,7 @@ class EventVisibilityUpdate(BaseModel):
 
 class EventResponse(BaseModel):
     id: int
-    campaign_id: int
+    world_id: int
     title: str
     description: Optional[str] = None
     gm_notes: Optional[str] = None
@@ -82,7 +82,7 @@ class EventResponse(BaseModel):
 
 class EventListItem(BaseModel):
     id: int
-    campaign_id: int
+    world_id: int
     title: str
     description: Optional[str] = None
     gm_notes: Optional[str] = None
