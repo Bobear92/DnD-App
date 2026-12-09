@@ -241,7 +241,7 @@ export default function CharacterDetail() {
   // Timeline events linked to character
   const [timelineEvents, setTimelineEvents] = useState([]);
   const [showEventForm, setShowEventForm] = useState(false);
-  const [eventForm, setEventForm] = useState({ title: '', description: '', era_id: '__none__', year: '', month_order: '__none__', day: '', is_visible_to_players: false, link_description: '' });
+  const [eventForm, setEventForm] = useState({ title: '', description: '', era_id: '__none__', year: '', month_order: '__none__', day: '', share_with_campaign: false, link_description: '' });
   const [savingEvent, setSavingEvent] = useState(false);
 
   // NPCs linked to character
@@ -553,14 +553,15 @@ export default function CharacterDetail() {
       year: eventForm.year ? parseInt(eventForm.year.replace(/,/g, '')) : null,
       month_order: eventForm.month_order === '__none__' ? null : parseInt(eventForm.month_order),
       day: eventForm.day ? parseInt(eventForm.day) : null,
-      is_visible_to_players: eventForm.is_visible_to_players,
+      // Whoever writes the event sees it; the box also shares it (all of it) with the character's campaign.
+      share_with_campaign: eventForm.share_with_campaign,
       link_description: eventForm.link_description || null,
     };
     const result = await characterService.createTimelineEvent(characterId, payload);
     setSavingEvent(false);
     if (result.success) {
       setTimelineEvents(ev => [...ev, result.data]);
-      setEventForm({ title: '', description: '', era_id: '__none__', year: '', month_order: '__none__', day: '', is_visible_to_players: false, link_description: '' });
+      setEventForm({ title: '', description: '', era_id: '__none__', year: '', month_order: '__none__', day: '', share_with_campaign: false, link_description: '' });
       setShowEventForm(false);
     } else {
       setError(result.error);
@@ -1264,8 +1265,8 @@ export default function CharacterDetail() {
                       <Input value={eventForm.link_description} onChange={e => setEventForm(f => ({ ...f, link_description: e.target.value }))} placeholder="e.g. Character's birthdate" className="h-8 text-sm" />
                     </div>
                     <div className="flex items-center gap-2">
-                      <input type="checkbox" id="event-visible" checked={eventForm.is_visible_to_players} onChange={e => setEventForm(f => ({ ...f, is_visible_to_players: e.target.checked }))} className="rounded" />
-                      <Label htmlFor="event-visible" className="text-xs cursor-pointer">Visible to players</Label>
+                      <input type="checkbox" id="event-visible" checked={eventForm.share_with_campaign} onChange={e => setEventForm(f => ({ ...f, share_with_campaign: e.target.checked }))} className="rounded" />
+                      <Label htmlFor="event-visible" className="text-xs cursor-pointer">Share with the whole campaign</Label>
                     </div>
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setShowEventForm(false)}>Cancel</Button>

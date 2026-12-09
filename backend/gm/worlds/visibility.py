@@ -16,8 +16,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from gm.campaigns.campaign_tools.calendar.models import CalendarEra, CampaignCalendar
 from gm.campaigns.campaign_tools.locations.models import Location, LocationMap, MapPin
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.worlds.access import world_role
 from gm.worlds.models import ContentGrant
@@ -102,6 +104,26 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
             .join(MapPin, MapPin.map_id == LocationMap.id)
             .filter(MapPin.id == pin_id)
         ),
+    ),
+    # An era is all-or-nothing: its name and numbering. A player sees dates only in the eras shared with them (an
+    # event's date in a hidden era is not shown, and its era id is never named).
+    "era": RevealableType(
+        model=CalendarEra,
+        label="era",
+        sections={},
+        world_query=lambda db, era_id: (
+            db.query(CampaignCalendar.world_id).join(CalendarEra, CalendarEra.calendar_id == CampaignCalendar.id)
+            .filter(CalendarEra.id == era_id)
+        ),
+    ),
+    # An event is its title and place on the timeline; what happened is a section. Its NPC / location links show
+    # only those the player can see.
+    "timeline_event": RevealableType(
+        model=TimelineEvent,
+        label="event",
+        sections={
+            "description": ("What happened", ("description",)),
+        },
     ),
 }
 

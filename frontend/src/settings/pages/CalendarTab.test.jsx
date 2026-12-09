@@ -177,3 +177,24 @@ describe('CalendarTab — calendar exists', () => {
     );
   });
 });
+
+// Each campaign keeps its own "today" on its world's calendar (World vs campaign T4): a world has no date to set.
+describe('CalendarTab — current date on a world vs a campaign', () => {
+  it('on a world, the GM gets a note instead of the date editor', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    render(
+      <MemoryRouter>
+        <CalendarTab scope={{ kind: 'world', id: 5 }} isGm />
+      </MemoryRouter>
+    );
+    expect(await screen.findByTestId('world-has-no-date')).toBeTruthy();
+    expect(screen.queryByText('Select era')).toBeNull();
+  });
+
+  it('inside a campaign, the GM gets the date editor and no note', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    renderTab(true);
+    await waitFor(() => expect(screen.getByText('Current Date')).toBeTruthy());
+    expect(screen.queryByTestId('world-has-no-date')).toBeNull();
+  });
+});

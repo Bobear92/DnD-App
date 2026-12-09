@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.sql import func
 from shared.database import Base
 
@@ -23,7 +23,7 @@ class TimelineEvent(Base):
     end_day = Column(Integer, nullable=True)
     end_absolute_year = Column(Integer, nullable=True)  # computed from end_era + end_year
     gm_notes = Column(Text, nullable=True)
-    is_visible_to_players = Column(Boolean, nullable=False, default=False)
+    # What a player sees of an event is decided by grants (gm/worlds/visibility.py, type 'timeline_event').
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

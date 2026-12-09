@@ -21,7 +21,7 @@ worlds                          ← a GM's world; owns the shared content and ho
   Access is decided ONLY in gm/worlds/access.py: 'gm' = creator, 'player' = member of any campaign in the world.
 
 content_grants                  ← what the GM has shared of world content (migration c8e2f4a6b1d3); read ONLY via gm/worlds/visibility.py
-  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin'),
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin' | 'era' | 'timeline_event'),
   content_id (no FK — polymorphic; the content's delete calls visibility.delete_grants),
   section (String(40), NULL = the piece itself; else a section key of that type),
   grantee_type ('campaign' | 'user'), grantee_id, created_at
@@ -42,6 +42,9 @@ campaigns
                                                               rules settings, NPC combat stats, session Characters Present. Read it ONLY via campaigns/campaignFeatures.js
   status (String(20), default "active"),                    ← "active" | "ended"; ended = read-only (no invites, no character create/edit/delete) but
                                                               members are kept, so what was shared with it stays visible. Gate: gm/campaigns/service.require_campaign_active
+  current_era_id (FK→calendar_eras SET NULL, name fk_campaign_current_era),
+  current_year, current_month_order, current_day (all nullable)   ← THIS campaign's "today" on its world's one calendar;
+                                                              read/written through the campaign address of the calendar (T4)
   created_by (FK→users), created_at, updated_at
 
 campaign_members
@@ -221,9 +224,7 @@ campaign_calendars                    ← one per WORLD (the table name predates
   name (default "Campaign Calendar"), days_per_month (default 30),
   use_weeks (boolean, default false),   ← GM must opt in; false = no weekday tracking
   days_per_week (integer, nullable),    ← only meaningful when use_weeks=true
-  current_era_id (FK→calendar_eras SET NULL, use_alter=True ← breaks circular FK),
-  current_year, current_month_order, current_day,
-  created_at, updated_at
+  created_at, updated_at                ← no current date: each campaign keeps its own (campaigns.current_*)
 
 calendar_seasons
   id, calendar_id (FK→campaign_calendars CASCADE),
@@ -248,8 +249,8 @@ calendar_eras
   anchor_era_id (FK→calendar_eras SET NULL, nullable),
   anchor_era_year, anchor_this_year (nullable = transition anchor for descending),
   era_start_absolute, era_end_absolute (nullable = open-ended),
-  is_current (boolean),
-  is_visible_to_players (boolean), created_at, updated_at
+  is_current (boolean), created_at, updated_at
+  ← what a player sees: grants, content type 'era' (all-or-nothing). No visibility column.
 
 -- GM Campaign Timeline
 timeline_events                       ← one shared world timeline; every campaign in the world edits it
@@ -263,7 +264,8 @@ timeline_events                       ← one shared world timeline; every campa
   end_era_id (FK→calendar_eras SET NULL, nullable),
   end_year, end_month_order, end_day (all nullable),
   end_absolute_year (computed from end_era + end_year; used for span overlap detection),
-  is_visible_to_players (boolean), created_at, updated_at
+  created_at, updated_at
+  ← what a player sees: grants, content type 'timeline_event' (piece + 'description' section). No visibility column.
 
 timeline_event_npcs                  ← junction: NPC linked to a timeline event
   id, event_id (FK→timeline_events CASCADE), npc_id (FK→npcs CASCADE),

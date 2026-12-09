@@ -19,11 +19,7 @@ class CampaignCalendar(Base):
     days_per_month = Column(Integer, nullable=False, default=30)
     use_weeks = Column(Boolean, nullable=False, default=False)
     days_per_week = Column(Integer, nullable=True)
-    # Current date in the campaign world
-    current_era_id = Column(Integer, ForeignKey("calendar_eras.id", ondelete="SET NULL", use_alter=True, name="fk_calendar_current_era"), nullable=True)
-    current_year = Column(Integer, nullable=True)
-    current_month_order = Column(Integer, nullable=True)
-    current_day = Column(Integer, nullable=True)
+    # No current date here: each campaign keeps its own "today" on this shared calendar (campaigns.current_*).
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -83,7 +79,7 @@ class CalendarEra(Base):
     era_start_absolute = Column(Integer, nullable=True)  # null = from the beginning of time
     era_end_absolute = Column(Integer, nullable=True)    # null = no defined end
     is_current = Column(Boolean, nullable=False, default=False)
-    is_visible_to_players = Column(Boolean, nullable=False, default=False)
+    # What a player sees of an era is decided by grants (gm/worlds/visibility.py, type 'era').
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

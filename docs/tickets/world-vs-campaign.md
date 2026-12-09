@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 4/8 done (T1, T1b, T2, T3 — T3 awaiting Robert's in-app check).
+**Status:** 5/8 done (T1, T1b, T2, T3, T4). Next: T5 (session notes).
 
 ## Decisions (settled — do not re-litigate)
 
@@ -146,7 +146,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
   `TestLocationSharing` in test_locations.py, test_security_review's cross-world share; LocationList/LocationDetail/
   SessionDetail tests.
 
-## T4 — Calendar eras, timeline events, per-campaign date  ⬜
+## T4 — Calendar eras, timeline events, per-campaign date  ✅ (Robert QA'd in the app 2026-12-09)
 - deps: T2
 - fix while here (T2 security review): the timeline list's `?npc_id=` filter tells a player which visible events link
   a HIDDEN NPC id. Drop the filter for players unless they can see that NPC (same for sessions in T5). The same holds
@@ -157,11 +157,32 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - guard: leak tests (a hidden event's NPC/location junctions not exposed); tests that two campaigns in one World show
   different "today" on the same calendar.
 - done: two campaigns at different dates on Yaara's one timeline, each player seeing only what was granted.
+- shipped (branch feature/world-vs-campaign-t4):
+  - Registry: `era` (no sections; `world_query` through its calendar), `timeline_event` (`description` section).
+  - Migration `e5a2b8c1d9f3`: `campaigns.current_*` (copied from each world's calendar), drops the calendar's date (the
+    circular FK is gone) and the two `is_visible_to_players` flags; shares nothing. Both `PATCH …/visibility` routes gone.
+  - Calendar: `scope_campaign_id` beside `scope_world_id` — the campaign address reads/writes that campaign's date (null
+    for a player of another campaign); the world address has none (PUT with a date → 400). Eras through grants.
+  - Timeline: `EraDating` is the one place era dates are built (events, sessions, character events); hidden era ids
+    blanked; sections redacted; `share_with_campaign_id` on create; deletes take grants. The `?npc_id=` /
+    `?location_id=` oracle fixed, and `?event_id=` on sessions.
+  - Character timeline events: the player author is granted it; `share_with_campaign` also grants the campaign.
+  - Frontend: TimelinePage share dialogs (event + era) via `<RevealControl>`, Not shared / Shared markers, player view by
+    `is_shared`, no visibility boxes, world shows "no current date"; CalendarTab the same note; NPCDetail "Share with this
+    campaign"; SessionDetail/CharacterDetail send the share fields. `settings/pages/TimelineTab.jsx` deleted (orphaned
+    since TimelinePage replaced it in 0b555bd).
+- guard: `TestLeakEra`, `TestLeakTimelineEvent`, `TestCampaignDates`, `TestCharacterTimelineEventGrants`; TimelinePage
+  sharing tests, CalendarTab + worldPages world-date tests, CharacterDetail share box.
+- verified: Robert in the app — two campaigns of one world at different dates; an event/era shared with one campaign
+  not seen by the other; a new world's Timeline shows the "no current date" note while its campaign's Dashboard keeps
+  its own date; nothing from Yaara shows in the new world.
+- passed to T5: a session's own `era_id` is still returned as stored (only its `era_dates` are filtered), and the
+  session service still blanks `gm_notes` by mutating the ORM row — fix both when sessions move to grants.
 
 ## T5 — Session notes  ⬜
 - deps: T2
 - fix while here: the sessions list's `?npc_id=` / `?location_id=` filters have the same hidden-piece oracle as the
-  timeline's (see T4).
+  timeline's (see T4; `?event_id=` was fixed in T4). Also the two T4 hand-offs above (session `era_id`, ORM mutation).
 - scope: registry entry (campaign-scoped: grantees are that campaign or its players); session_notes service; drop
   `session_notes.is_visible_to_players`; SessionList/SessionDetail.
 - guard: leak tests, including linked NPCs/locations/events that the player cannot see staying hidden inside a visible

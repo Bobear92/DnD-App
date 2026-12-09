@@ -19,7 +19,7 @@ from shared.file_storage import (
 )
 from gm.campaigns.models import CampaignMember
 from gm.campaigns.campaign_tools.timeline.schemas import EraDate
-from gm.campaigns.campaign_tools.timeline.service import _compute_era_dates, _resolve_absolute_year
+from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC
 from gm.worlds.visibility import content_view
@@ -53,7 +53,7 @@ def _require_member(db: Session, campaign_id: int, user_id: int) -> CampaignMemb
 # ── Response builder ──────────────────────────────────────────────────────────
 
 def _link_view(db: Session, campaign_id: int, user_id: Optional[int], is_player: bool, content_type: str = "npc"):
-    """Which NPCs / locations a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
+    """Which NPCs / locations / timeline events a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
     if not is_player:
         return None
     return content_view(db, user_id, world_of_campaign(db, campaign_id), content_type, role="player")
@@ -62,11 +62,12 @@ def _link_view(db: Session, campaign_id: int, user_id: Optional[int], is_player:
 def _session_to_response(db: Session, session: SessionNote, is_player: bool,
                          user_id: Optional[int] = None) -> SessionNote:
     """Attach era_dates and all link lists to a session for serialization. A player call passes `user_id`."""
-    era_dates = _compute_era_dates(
-        db, world_of_campaign(db, session.campaign_id), session.absolute_year, session.month_order, session.day, is_player
-    )
+    world_id = world_of_campaign(db, session.campaign_id)
+    dating = EraDating(db, world_id, user_id, "player" if is_player else "gm")
+    era_dates = dating.dates(session.absolute_year, session.month_order, session.day)
     npc_view = _link_view(db, session.campaign_id, user_id, is_player)
     location_view = _link_view(db, session.campaign_id, user_id, is_player, "location")
+    event_view = _link_view(db, session.campaign_id, user_id, is_player, "timeline_event")
     session.era_dates = era_dates
 
     npc_links_raw = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session.id).all()
@@ -95,7 +96,7 @@ def _session_to_response(db: Session, session: SessionNote, is_player: bool,
     event_links = []
     for link in event_links_raw:
         event = db.query(TimelineEvent).filter(TimelineEvent.id == link.event_id).first()
-        if event and (not is_player or event.is_visible_to_players):
+        if event and (event_view is None or event_view.can_see(event.id)):
             event_links.append(SessionNoteEventResponse(
                 id=link.id, session_id=link.session_id, event_id=link.event_id,
                 event_title=event.title, description=link.description, created_at=link.created_at,
@@ -130,6 +131,12 @@ def list_sessions(
     member = _require_member(db, campaign_id, user_id)
     is_player = member.role != "gm"
 
+    # Filtering by an event the player cannot see would tell them which sessions link it (an oracle for a hidden
+    # id), so it finds nothing. (The same for ?npc_id= / ?location_id= is T5 of docs/tickets/world-vs-campaign.md.)
+    if event_id is not None and is_player and not _link_view(
+            db, campaign_id, user_id, is_player, "timeline_event").can_see(event_id):
+        return []
+
     query = db.query(SessionNote).filter(SessionNote.campaign_id == campaign_id)
     if is_player:
         query = query.filter(SessionNote.is_visible_to_players == True)
@@ -158,11 +165,9 @@ def list_sessions(
         SessionNote.id.asc(),
     ).all()
 
-    world_id = world_of_campaign(db, campaign_id)
+    dating = EraDating(db, world_of_campaign(db, campaign_id), user_id, "player" if is_player else "gm")
     for s in sessions:
-        s.era_dates = _compute_era_dates(
-            db, world_id, s.absolute_year, s.month_order, s.day, is_player
-        )
+        s.era_dates = dating.dates(s.absolute_year, s.month_order, s.day)
         if is_player:
             s.gm_notes = None
 
@@ -406,11 +411,12 @@ def list_event_links(db: Session, campaign_id: int, session_id: int, user_id: in
     if is_player and not session.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
 
+    event_view = _link_view(db, campaign_id, user_id, is_player, "timeline_event")
     links = db.query(SessionNoteTimelineEvent).filter(SessionNoteTimelineEvent.session_id == session_id).all()
     result = []
     for link in links:
         event = db.query(TimelineEvent).filter(TimelineEvent.id == link.event_id).first()
-        if event and (not is_player or event.is_visible_to_players):
+        if event and (event_view is None or event_view.can_see(event.id)):
             result.append(SessionNoteEventResponse(
                 id=link.id, session_id=link.session_id, event_id=link.event_id,
                 event_title=event.title, description=link.description, created_at=link.created_at,

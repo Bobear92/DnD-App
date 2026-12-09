@@ -28,9 +28,8 @@ _engine = create_engine(os.environ["DATABASE_URL"])
 _SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_engine)
 
 # Tables with circular FKs that must be nullified before deletion/drop.
-_CIRCULAR_FK_NULLIFIERS = [
-    "UPDATE campaign_calendars SET current_era_id = NULL",
-]
+# (None today: the calendar's current date, the one cycle, moved to campaigns in World vs campaign T4.)
+_CIRCULAR_FK_NULLIFIERS = []
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -192,6 +191,8 @@ ALL_SECTIONS = {
     "location": ["details", "lore", "environment", "adventure"],
     "map": [],
     "pin": ["description"],
+    "era": [],
+    "timeline_event": ["description"],
 }
 
 

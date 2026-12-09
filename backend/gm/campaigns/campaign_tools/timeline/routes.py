@@ -7,7 +7,7 @@ from shared.dependencies import get_current_user
 from gm.worlds.access import scope_world_id
 from auth.models import User
 from .schemas import (
-    EventCreate, EventUpdate, EventVisibilityUpdate, EventResponse, EventListItem,
+    EventCreate, EventUpdate, EventResponse, EventListItem,
     EventNPCAdd, EventNPCResponse,
     EventLocationAdd, EventLocationResponse,
 )
@@ -70,17 +70,6 @@ def delete_event(
     current_user: User = Depends(get_current_user),
 ):
     service.delete_event(db, world, event_id, current_user.id)
-
-
-@router.patch("/{event_id}/visibility", response_model=EventResponse)
-def update_event_visibility(
-    event_id: int,
-    data: EventVisibilityUpdate,
-    world: int = Depends(scope_world_id),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return service.update_event_visibility(db, world, event_id, data, current_user.id)
 
 
 # ── NPC links ─────────────────────────────────────────────────────────────────

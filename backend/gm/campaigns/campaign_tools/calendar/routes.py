@@ -4,13 +4,15 @@ from typing import List
 
 from shared.database import get_db
 from shared.dependencies import get_current_user
-from gm.worlds.access import scope_world_id
+from typing import Optional
+
+from gm.worlds.access import scope_campaign_id, scope_world_id
 from auth.models import User
 from .schemas import (
     CalendarCreate, CalendarUpdate, CalendarResponse,
     SeasonCreate, SeasonUpdate, SeasonResponse,
     MonthCreate, MonthUpdate, MonthResponse,
-    EraCreate, EraUpdate, EraVisibilityUpdate, EraResponse,
+    EraCreate, EraUpdate, EraResponse,
     WeekdayCreate, WeekdayUpdate, WeekdayResponse,
 )
 from . import service
@@ -26,29 +28,32 @@ router = APIRouter(
 def create_calendar(
     data: CalendarCreate,
     world: int = Depends(scope_world_id),
+    campaign_id: Optional[int] = Depends(scope_campaign_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return service.create_calendar(db, world, data, current_user.id)
+    return service.create_calendar(db, world, data, current_user.id, campaign_id)
 
 
 @router.get("", response_model=CalendarResponse)
 def get_calendar(
     world: int = Depends(scope_world_id),
+    campaign_id: Optional[int] = Depends(scope_campaign_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return service.get_calendar(db, world, current_user.id)
+    return service.get_calendar(db, world, current_user.id, campaign_id)
 
 
 @router.put("", response_model=CalendarResponse)
 def update_calendar(
     data: CalendarUpdate,
     world: int = Depends(scope_world_id),
+    campaign_id: Optional[int] = Depends(scope_campaign_id),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return service.update_calendar(db, world, data, current_user.id)
+    return service.update_calendar(db, world, data, current_user.id, campaign_id)
 
 
 # ── Seasons ───────────────────────────────────────────────────────────────────
@@ -148,17 +153,6 @@ def delete_era(
     current_user: User = Depends(get_current_user),
 ):
     service.delete_era(db, world, era_id, current_user.id)
-
-
-@router.patch("/eras/{era_id}/visibility", response_model=EraResponse)
-def update_era_visibility(
-    era_id: int,
-    data: EraVisibilityUpdate,
-    world: int = Depends(scope_world_id),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return service.update_era_visibility(db, world, era_id, data, current_user.id)
 
 
 # ── Weekdays ──────────────────────────────────────────────────────────────────

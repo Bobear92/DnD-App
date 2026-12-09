@@ -324,7 +324,7 @@ class TestLeakNpc:
 
     def test_not_through_timeline_links(self, client):
         h_gm, h_p, _, cid, shown, hidden = self._setup(client)
-        e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "is_visible_to_players": True},
+        e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "share_with_campaign_id": cid},
                         headers=h_gm).json()["id"]
         for npc in (shown, hidden):
             client.post(f"/api/gm/campaigns/{cid}/timeline/{e}/npcs", json={"npc_id": npc}, headers=h_gm)
@@ -414,7 +414,7 @@ class TestLeakLocation:
         hidden = _location(client, h_gm, cid, "Secret Lair", visible=False)
         s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
                         headers=h_gm).json()["id"]
-        e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "is_visible_to_players": True},
+        e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "share_with_campaign_id": cid},
                         headers=h_gm).json()["id"]
         for loc in (shown, hidden):
             client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/locations", json={"location_id": loc}, headers=h_gm)
@@ -545,3 +545,155 @@ class TestLeakPin:
         _pin(client, h_gm, cid, loc, mid, "Trapdoor", linked_location_id=child)
         listed = {l["id"]: l for l in client.get(LOC(cid), headers=h_p).json()}
         assert listed[loc]["pin_child_ids"] == []
+
+
+class TestLeakEra:
+    """A hidden era is never named — not in the calendar, an event's dates, an event's era id, the current date, a
+    session's or a character event's dates (T4)."""
+
+    def _setup(self, client):
+        h_gm, h_p, uid_p, cid = _player_setup(client)
+        base = f"/api/gm/campaigns/{cid}/calendar"
+        assert client.post(base, json={"name": "Cal"}, headers=h_gm).status_code == 201
+        shown = client.post(f"{base}/eras", json={"name": "Age of Light", "abbreviation": "AL",
+                                                  "direction": "ascending"}, headers=h_gm).json()
+        hidden = client.post(f"{base}/eras", json={"name": "The Hidden Age", "abbreviation": "HA",
+                                                   "direction": "ascending", "anchor_era_id": shown["id"],
+                                                   "anchor_era_year": 100, "anchor_this_year": 1}, headers=h_gm).json()
+        share_with_campaign(client, h_gm, "era", shown["id"], cid)
+        return h_gm, h_p, uid_p, cid, shown["id"], hidden["id"]
+
+    def test_not_in_the_calendar(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        resp = client.get(f"/api/gm/campaigns/{cid}/calendar", headers=h_p)
+        assert [e["id"] for e in resp.json()["eras"]] == [shown]
+        assert "Hidden Age" not in resp.text and resp.json()["eras"][0]["is_shared"] is None
+
+    def test_not_in_an_events_dates_or_era_id(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        e = client.post(f"/api/gm/campaigns/{cid}/timeline",
+                        json={"title": "E", "era_id": hidden, "year": 5, "share_with_campaign_id": cid},
+                        headers=h_gm).json()["id"]
+        for url in (f"/api/gm/campaigns/{cid}/timeline", f"/api/gm/campaigns/{cid}/timeline/{e}"):
+            resp = client.get(url, headers=h_p)
+            body = resp.json()[0] if isinstance(resp.json(), list) else resp.json()
+            assert body["era_id"] is None
+            assert [d["abbreviation"] for d in body["era_dates"]] == ["AL"]  # HA 5 = AL 104
+            assert "Hidden Age" not in resp.text and '"HA"' not in resp.text
+
+    def test_not_in_a_sessions_or_character_events_dates(self, client):
+        h_gm, h_p, _, cid, shown, hidden = self._setup(client)
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions",
+                        json={"title": "S", "era_id": hidden, "year": 5, "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        resp = client.get(f"/api/gm/campaigns/{cid}/sessions/{s}", headers=h_p)
+        assert [d["abbreviation"] for d in resp.json()["era_dates"]] == ["AL"] and "Hidden Age" not in resp.text
+        char = client.post("/api/characters", json={"name": "Hero", "race": "Human", "char_class": "Fighter",
+                                                     "campaign_id": cid}, headers=h_p).json()["id"]
+        r = client.post(f"/api/characters/{char}/timeline-events",
+                        json={"title": "Born", "era_id": hidden, "year": 5, "share_with_campaign": True}, headers=h_gm)
+        assert r.status_code == 201, r.text
+        resp = client.get(f"/api/characters/{char}/timeline-events", headers=h_p)
+        assert [d["abbreviation"] for d in resp.json()[0]["era_dates"]] == ["AL"] and "Hidden Age" not in resp.text
+
+    def test_grant_api_finds_an_eras_world(self, client):
+        h_gm, _, _, cid, shown, _ = self._setup(client)
+        other = make_world(client, h_gm, name="Elsewhere")
+        assert client.get(f"/api/gm/worlds/{other}/grants/era/{shown}", headers=h_gm).status_code == 404
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        body = client.get(f"/api/gm/worlds/{wid}/grants/era/{shown}", headers=h_gm).json()
+        assert body["sections"] == [] and [g["grantee_id"] for g in body["grants"]] == [cid]
+
+    def test_deleting_an_era_deletes_its_grants(self, client):
+        h_gm, _, _, cid, shown, hidden = self._setup(client)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        share_with_campaign(client, h_gm, "era", hidden, cid)
+        assert client.delete(f"/api/gm/campaigns/{cid}/calendar/eras/{hidden}", headers=h_gm).status_code == 204
+        assert client.get(f"/api/gm/worlds/{wid}/grants/era/{hidden}", headers=h_gm).status_code == 404
+
+
+class TestLeakTimelineEvent:
+    """A hidden event is never returned or named; what happened is a section; its junctions name only what the
+    player can see (T4)."""
+
+    def _ev(self, client, h, cid, title, **fields):
+        r = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": title, **fields}, headers=h)
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def test_hidden_event_not_listed_or_readable(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        hidden = self._ev(client, h_gm, cid, "The Betrayal", description="The king dies")
+        shown = self._ev(client, h_gm, cid, "The Coronation", share_with_campaign_id=cid)
+        resp = client.get(f"/api/gm/campaigns/{cid}/timeline", headers=h_p)
+        assert [e["id"] for e in resp.json()] == [shown] and "Betrayal" not in resp.text
+        for path in ("", "/npcs", "/locations"):
+            assert client.get(f"/api/gm/campaigns/{cid}/timeline/{hidden}{path}", headers=h_p).status_code == 403
+        assert len(client.get(f"/api/gm/campaigns/{cid}/timeline", headers=h_gm).json()) == 2
+
+    def test_description_is_a_section(self, client):
+        h_gm, h_p, uid_p, cid = _player_setup(client)
+        e = self._ev(client, h_gm, cid, "The Flood", description="The dam was sabotaged")
+        share_with_campaign(client, h_gm, "timeline_event", e, cid, sections=[])
+        got = client.get(f"/api/gm/campaigns/{cid}/timeline", headers=h_p).json()[0]
+        assert got["title"] == "The Flood" and got["description"] is None and got["revealed_sections"] == []
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        share(client, h_gm, wid, "timeline_event", e, user_id=uid_p, piece=False, sections=["description"])
+        got = client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=h_p).json()
+        assert got["description"] == "The dam was sabotaged" and got["revealed_sections"] == ["description"]
+        assert got["is_shared"] is None  # the GM's marker is not for players
+
+    def test_hidden_event_not_named_through_session_or_character_links(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        hidden = self._ev(client, h_gm, cid, "The Betrayal")
+        shown = self._ev(client, h_gm, cid, "The Coronation", share_with_campaign_id=cid)
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        for e in (hidden, shown):
+            client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/timeline-events", json={"event_id": e}, headers=h_gm)
+        url = f"/api/gm/campaigns/{cid}/sessions/{s}"
+        assert [l["event_title"] for l in client.get(f"{url}/timeline-events", headers=h_p).json()] == ["The Coronation"]
+        assert "Betrayal" not in client.get(url, headers=h_p).text
+
+    def test_session_event_filter_is_not_an_oracle(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        hidden = self._ev(client, h_gm, cid, "The Betrayal")
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/timeline-events", json={"event_id": hidden}, headers=h_gm)
+        assert client.get(f"/api/gm/campaigns/{cid}/sessions?event_id={hidden}", headers=h_p).json() == []
+        assert len(client.get(f"/api/gm/campaigns/{cid}/sessions?event_id={hidden}", headers=h_gm).json()) == 1
+
+    @pytest.mark.parametrize("kind", ["npc", "location"])
+    def test_npc_and_location_filters_are_not_an_oracle(self, client, kind):
+        """T2/T3 security reviews: ?npc_id= / ?location_id= on a hidden piece used to tell a player which visible
+        events link it."""
+        h_gm, h_p, _, cid = _player_setup(client)
+        if kind == "npc":
+            piece = client.post("/api/gm/campaigns/npcs", json={"campaign_id": cid, "name": "Hidden One", "race": "Elf"},
+                                headers=h_gm).json()["id"]
+        else:
+            piece = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        e = self._ev(client, h_gm, cid, "Shown", share_with_campaign_id=cid)
+        r = client.post(f"/api/gm/campaigns/{cid}/timeline/{e}/{kind}s", json={f"{kind}_id": piece}, headers=h_gm)
+        assert r.status_code == 201, r.text
+        url = f"/api/gm/campaigns/{cid}/timeline?{kind}_id={piece}"
+        assert client.get(url, headers=h_p).json() == []
+        assert [x["id"] for x in client.get(url, headers=h_gm).json()] == [e]
+        # Once the piece is shared, the filter works for the player too
+        share_with_campaign(client, h_gm, kind, piece, cid)
+        assert [x["id"] for x in client.get(url, headers=h_p).json()] == [e]
+
+    def test_create_shared_with_a_campaign_of_another_world_is_refused(self, client):
+        h_gm, _, _, cid = _player_setup(client)
+        other = make_campaign(client, h_gm, name="Elsewhere")
+        r = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "share_with_campaign_id": other},
+                        headers=h_gm)
+        assert r.status_code == 400
+
+    def test_deleting_an_event_deletes_its_grants(self, client):
+        h_gm, _, _, cid = _player_setup(client)
+        e = self._ev(client, h_gm, cid, "E", share_with_campaign_id=cid)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        assert client.delete(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=h_gm).status_code == 204
+        assert client.get(f"/api/gm/worlds/{wid}/grants/timeline_event/{e}", headers=h_gm).status_code == 404

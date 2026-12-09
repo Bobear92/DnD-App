@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Plus, Trash2, CalendarDays, ToggleLeft, ToggleRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isWorldScope } from '@/shared/contentScope';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -738,7 +739,21 @@ export default function CalendarTab({ scope, isGm }) {
       )}
 
       {/* ── Current Date ──────────────────────────────────────────────────── */}
-      {isGm && (
+      {/* Each campaign keeps its own "today" on the world's calendar: a world has none to set. */}
+      {isGm && isWorldScope(scope) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Current Date</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground" data-testid="world-has-no-date">
+              A world has no current date — each campaign keeps its own &quot;today&quot; on this calendar. Set it
+              from inside a campaign.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+      {isGm && !isWorldScope(scope) && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Current Date</CardTitle>

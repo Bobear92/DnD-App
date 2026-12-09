@@ -153,7 +153,7 @@ describe('NPCDetail — Timeline Events card', () => {
   it('GM view shows event titles and era dates', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 1, title: 'The Heist', is_visible_to_players: true, era_dates: [{ era_id: 1, year: 412, abbreviation: 'AE' }] },
+      { id: 1, title: 'The Heist', is_shared: true, era_dates: [{ era_id: 1, year: 412, abbreviation: 'AE' }] },
     ]);
     renderDetail();
     await waitFor(() => {
@@ -162,16 +162,16 @@ describe('NPCDetail — Timeline Events card', () => {
     expect(screen.getByText(/412.*AE/)).toBeTruthy();
   });
 
-  it('GM view shows Hidden badge for non-visible events', async () => {
+  it('GM view shows Not shared badge for unshared events', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 2, title: 'Secret Meeting', is_visible_to_players: false, era_dates: [] },
+      { id: 2, title: 'Secret Meeting', is_shared: false, era_dates: [] },
     ]);
     renderDetail();
     await waitFor(() => {
       expect(screen.getByText('Secret Meeting')).toBeTruthy();
     });
-    expect(screen.getByText('Hidden')).toBeTruthy();
+    expect(screen.getByText('Not shared')).toBeTruthy();
   });
 
   it('player view hides Timeline Events card when no events', async () => {
@@ -187,7 +187,7 @@ describe('NPCDetail — Timeline Events card', () => {
   it('player view shows Timeline Events card when events exist', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 1, title: 'The Coronation', is_visible_to_players: true, era_dates: [{ era_id: 1, year: 100, abbreviation: 'CR' }] },
+      { id: 1, title: 'The Coronation', is_shared: true, era_dates: [{ era_id: 1, year: 100, abbreviation: 'CR' }] },
     ]);
     renderDetail();
     await waitFor(() => {
@@ -299,7 +299,7 @@ describe('NPCDetail — Timeline Events link/create/remove', () => {
     settingsService.createEvent.mockResolvedValue({ id: 77, title: 'The Ambush' });
     settingsService.getEventsForNpc
       .mockResolvedValueOnce([])
-      .mockResolvedValue([{ id: 77, title: 'The Ambush', is_visible_to_players: false, era_dates: [] }]);
+      .mockResolvedValue([{ id: 77, title: 'The Ambush', is_shared: false, era_dates: [] }]);
     renderDetail();
     await waitFor(() => screen.getByTestId('timeline-events-toggle'));
     fireEvent.click(screen.getByTestId('timeline-events-toggle'));
@@ -311,8 +311,10 @@ describe('NPCDetail — Timeline Events link/create/remove', () => {
     await waitFor(() => {
       expect(settingsService.createEvent).toHaveBeenCalledWith(
         '1',
-        expect.objectContaining({ title: 'The Ambush', is_visible_to_players: false })
+        expect.objectContaining({ title: 'The Ambush' })
       );
+      // The share box was left unticked: the event is shared with no one
+      expect(settingsService.createEvent.mock.calls[0][1]).not.toHaveProperty('share_with_campaign_id');
       expect(settingsService.addEventNpc).toHaveBeenCalledWith('1', 77, { npc_id: 1 });
     });
     await waitFor(() => expect(screen.getByText('The Ambush')).toBeTruthy());

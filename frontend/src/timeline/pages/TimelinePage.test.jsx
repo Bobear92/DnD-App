@@ -13,11 +13,9 @@ vi.mock('../../settings/settingsService', () => ({
     createEvent: vi.fn(),
     updateEvent: vi.fn(),
     deleteEvent: vi.fn(),
-    patchEventVisibility: vi.fn(),
     createEra: vi.fn(),
     updateEra: vi.fn(),
     deleteEra: vi.fn(),
-    patchEraVisibility: vi.fn(),
     getEventNpcs: vi.fn(),
     getEventLocations: vi.fn(),
     addEventNpc: vi.fn(),
@@ -43,16 +41,21 @@ vi.mock('../../campaigns/CampaignContext', () => ({
   useCampaign: vi.fn(),
 }));
 
+vi.mock('@/shared/revealService', () => ({
+  default: { getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn() },
+}));
+
 import settingsService from '../../settings/settingsService';
 import npcService from '../../npcs/npcService';
 import locationService from '../../locations/locationService';
 import sessionService from '../../sessions/sessionService';
 import { useCampaign } from '../../campaigns/CampaignContext';
+import revealService from '@/shared/revealService';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
-const ERA = { id: 1, name: 'Age of Kings', abbreviation: 'AK', direction: 'ascending', is_primary: true, is_current: true, is_visible_to_players: true, epoch_offset: 0, era_start_absolute: null, era_end_absolute: null };
-const CALENDAR = { id: 1, campaign_id: 1, eras: [ERA], seasons: [], months: [], weekdays: [] };
+const ERA = { id: 1, name: 'Age of Kings', abbreviation: 'AK', direction: 'ascending', is_primary: true, is_current: true, is_shared: true, epoch_offset: 0, era_start_absolute: null, era_end_absolute: null };
+const CALENDAR = { id: 1, world_id: 7, eras: [ERA], seasons: [], months: [], weekdays: [] };
 const CALENDAR_WITH_MONTHS = {
   ...CALENDAR,
   months: [
@@ -65,16 +68,16 @@ const POINT_EVENT = {
   id: 10, campaign_id: 1, title: 'The Founding', description: 'Year one.',
   era_id: 1, year: 1, month_order: null, day: null, absolute_year: 1,
   end_era_id: null, end_year: null, end_month_order: null, end_day: null, end_absolute_year: null,
-  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 1, month_name: null, day: null, is_visible_to_players: true }],
-  gm_notes: null, is_visible_to_players: true, created_at: '2026-01-01T00:00:00',
+  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 1, month_name: null, day: null, is_shared: true }],
+  gm_notes: null, is_shared: true, created_at: '2026-01-01T00:00:00',
 };
 
 const SPAN_EVENT = {
   id: 11, campaign_id: 1, title: 'The Long War', description: 'Years of conflict.',
   era_id: 1, year: 100, month_order: null, day: null, absolute_year: 100,
   end_era_id: 1, end_year: 150, end_month_order: null, end_day: null, end_absolute_year: 150,
-  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 100, month_name: null, day: null, is_visible_to_players: true }],
-  gm_notes: 'Secret war notes.', is_visible_to_players: true, created_at: '2026-01-01T00:00:00',
+  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 100, month_name: null, day: null, is_shared: true }],
+  gm_notes: 'Secret war notes.', is_shared: true, created_at: '2026-01-01T00:00:00',
 };
 
 const HIDDEN_EVENT = {
@@ -82,7 +85,7 @@ const HIDDEN_EVENT = {
   era_id: null, year: null, month_order: null, day: null, absolute_year: null,
   end_era_id: null, end_year: null, end_month_order: null, end_day: null, end_absolute_year: null,
   era_dates: [],
-  gm_notes: null, is_visible_to_players: false, created_at: '2026-01-01T00:00:00',
+  gm_notes: null, is_shared: false, created_at: '2026-01-01T00:00:00',
 };
 
 function renderPage(campaign = { id: 1, name: 'Test', userRole: 'gm' }) {
@@ -187,12 +190,12 @@ describe('TimelinePage — point-in-time events', () => {
     await waitFor(() => expect(screen.queryByText('New Event')).not.toBeInTheDocument());
   });
 
-  it('shows Hidden badge for non-visible events (GM view)', async () => {
+  it('shows Not shared badge for unshared events (GM view)', async () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([HIDDEN_EVENT]);
     renderPage();
     await waitFor(() => expect(screen.getByText('Hidden Plot')).toBeInTheDocument());
-    expect(screen.getByText('Hidden')).toBeInTheDocument();
+    expect(screen.getByText('Not shared')).toBeInTheDocument();
   });
 });
 
@@ -362,14 +365,14 @@ describe('TimelinePage — day ordinal format and year banner', () => {
   const EVENT_WITH_DAY = {
     ...POINT_EVENT, id: 20, title: 'Birth of the King',
     month_order: 1, day: 1,
-    era_dates: [{ era_id: 1, abbreviation: 'AK', year: 500, month_name: 'Frostfall', day: 1, is_visible_to_players: true }],
+    era_dates: [{ era_id: 1, abbreviation: 'AK', year: 500, month_name: 'Frostfall', day: 1, is_shared: true }],
     absolute_year: 500,
   };
 
   const EVENT_WITH_DAY_18 = {
     ...POINT_EVENT, id: 21, title: 'Battle of Feansfall',
     month_order: 2, day: 18,
-    era_dates: [{ era_id: 1, abbreviation: 'AK', year: 501, month_name: 'Feansfall', day: 18, is_visible_to_players: true }],
+    era_dates: [{ era_id: 1, abbreviation: 'AK', year: 501, month_name: 'Feansfall', day: 18, is_shared: true }],
     absolute_year: 501,
   };
 
@@ -505,5 +508,82 @@ describe('TimelinePage — Edit dialog pre-fills end date fields (regression: st
     expect(screen.queryByDisplayValue('150')).not.toBeInTheDocument();
     // Only the start year input should show "1"
     expect(screen.getAllByDisplayValue('1').length).toBe(1);
+  });
+});
+
+
+// ── Sharing: eras and events are shared through grants (World vs campaign T4) ─────────────────────────────────────
+
+describe('TimelinePage — sharing (grants)', () => {
+  beforeEach(() => {
+    revealService.getGrants.mockResolvedValue({ sections: [{ key: 'description', label: 'What happened' }], grants: [] });
+    revealService.getGrantees.mockResolvedValue({ campaigns: [{ id: 1, name: 'Test', status: 'active' }], players: [] });
+  });
+
+  it("an event's share button opens the Shared with picker for that event, on the calendar's world", async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
+    renderPage();
+    fireEvent.click(await screen.findByLabelText('Sharing: The Founding'));
+    expect(await screen.findByTestId('reveal-control')).toBeInTheDocument();
+    expect(revealService.getGrants).toHaveBeenCalledWith(7, 'timeline_event', 10);
+  });
+
+  it("an era's share button opens the picker for that era", async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([]);
+    renderPage();
+    fireEvent.click(await screen.findByLabelText('Sharing: Age of Kings'));
+    expect(await screen.findByTestId('reveal-control')).toBeInTheDocument();
+    expect(revealService.getGrants).toHaveBeenCalledWith(7, 'era', 1);
+  });
+
+  it('sharing an event from the picker clears its Not shared badge', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, is_shared: false }]);
+    revealService.setGrant.mockResolvedValue({
+      sections: [], grants: [{ grantee_type: 'campaign', grantee_id: 1, name: 'Test', piece: true, sections: [] }],
+    });
+    renderPage();
+    expect(await screen.findByText('Not shared')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Sharing: The Founding'));
+    await screen.findByTestId('reveal-control');
+    // Pick "Campaign: Test" in the add-grantee select (Radix select: open, then choose)
+    fireEvent.click(screen.getByTestId('reveal-add'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Campaign: Test' }));
+    await waitFor(() => expect(revealService.setGrant).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Not shared')).not.toBeInTheDocument());
+  });
+
+  it('player view shows only what is shared with someone', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([POINT_EVENT, HIDDEN_EVENT]);
+    renderPage();
+    expect(await screen.findByText('Hidden Plot')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Player View'));
+    await waitFor(() => expect(screen.queryByText('Hidden Plot')).not.toBeInTheDocument());
+    expect(screen.getByText('The Founding')).toBeInTheDocument();
+  });
+
+  it("a real player's era dates carry no shared marker and still show", async () => {
+    const playerEvent = {
+      ...POINT_EVENT, is_shared: null,
+      era_dates: POINT_EVENT.era_dates.map(d => ({ ...d, is_shared: null })),
+    };
+    settingsService.getCalendar.mockResolvedValue({ ...CALENDAR, eras: [{ ...ERA, is_shared: null }] });
+    settingsService.getEvents.mockResolvedValue([playerEvent]);
+    renderPage({ id: 1, name: 'Test', userRole: 'player' });
+    expect(await screen.findByText('The Founding')).toBeInTheDocument();
+    expect(screen.getAllByText(/1\s*AK/).length).toBeGreaterThan(0);
+  });
+
+  it('the new event form has no visibility box and sends no flag', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([]);
+    settingsService.createEvent.mockResolvedValue({ id: 50 });
+    renderPage();
+    fireEvent.click(await screen.findByText('New Event'));
+    expect(await screen.findByText(/shared with no one/)).toBeInTheDocument();
+    expect(screen.queryByText('Visible to players')).not.toBeInTheDocument();
   });
 });

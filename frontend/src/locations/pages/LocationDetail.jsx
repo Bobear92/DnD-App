@@ -1214,8 +1214,8 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                           <div key={ev.id} className="text-sm space-y-0.5">
                             <div className="flex items-center justify-between gap-2">
                               <p className="font-medium">{ev.title}</p>
-                              {!ev.is_visible_to_players && (
-                                <Badge variant="outline" className="text-xs gap-1 shrink-0"><EyeOff className="w-3 h-3" /> Hidden</Badge>
+                              {ev.is_shared === false && (
+                                <Badge variant="outline" className="text-xs gap-1 shrink-0"><EyeOff className="w-3 h-3" /> Not shared</Badge>
                               )}
                             </div>
                             {ev.era_dates.length > 0 ? (

@@ -1,15 +1,15 @@
-# Calendar — eras, absolute years, and the circular FK
+# Calendar — eras, absolute years, and each campaign's date
 
 Read before touching `gm/campaigns/campaign_tools/calendar`, its migrations, or test teardown.
 
-## Circular FK
-- `campaign_calendars.current_era_id → calendar_eras` and `calendar_eras.calendar_id → campaign_calendars` form a cycle.
-- Resolved with `use_alter=True, name="fk_calendar_current_era"` on the `current_era_id` FK — SQLAlchemy emits it as
-  `ALTER TABLE` after creation and excludes it from the topological sort.
-- Test teardown uses raw `DROP TABLE IF EXISTS ... CASCADE` instead of `Base.metadata.drop_all()` (which can't sort
-  circular FKs).
-- `conftest.py` nullifies `current_era_id` before each test's delete:
-  `_CIRCULAR_FK_NULLIFIERS = ["UPDATE campaign_calendars SET current_era_id = NULL"]`.
+## No circular FK any more (T4)
+- The calendar used to hold the current date (`campaign_calendars.current_era_id → calendar_eras`, which closed a cycle
+  with `calendar_eras.calendar_id`). World vs campaign T4 moved the date to each campaign (`campaigns.current_*`,
+  migration `e5a2b8c1d9f3`), so the cycle is gone: `conftest.py`'s `_CIRCULAR_FK_NULLIFIERS` is empty.
+- Test teardown still uses raw `DROP SCHEMA public CASCADE`.
+- How the per-campaign date is read and written: [worlds-and-visibility](worlds-and-visibility.md#each-campaigns-own-date-t4).
+- Eras are shared with players by grants (content type `era`); `EraDating` in `timeline/service.py` formats every
+  `era_dates` list in only the eras the reader may see.
 
 ## Era math
 - **Absolute year**: a hidden internal integer used for sorting/conversion; never shown to the GM or players.

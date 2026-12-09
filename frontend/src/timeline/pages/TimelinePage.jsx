@@ -13,11 +13,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import {
-  Loader2, Plus, Trash2, Clock, Eye, EyeOff, ArrowUp, ArrowDown, ArrowUpDown,
+  Loader2, Plus, Trash2, Clock, EyeOff, Share2, ArrowUp, ArrowDown, ArrowUpDown,
   ChevronDown, ChevronRight, Scroll, MoveRight, Users, CalendarDays,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared/contentScope';
+import RevealControl from '@/shared/components/RevealControl';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -152,7 +153,7 @@ function eraYearSpan(era) {
 
 function TimelineEventCard({
   event, eraDates, side, eras, calendarMonths, isGm, scope, npcs, locations,
-  expanded, onToggle, onEdit, onDelete, onToggleVisibility,
+  expanded, onToggle, onEdit, onDelete, onShare,
 }) {
   const isSpan = event.end_absolute_year != null || event.end_year != null
     || event.end_day != null || event.end_month_order != null;
@@ -187,11 +188,11 @@ function TimelineEventCard({
         )}
 
         {/* Badges */}
-        {(isGm && !event.is_visible_to_players || isSpan) && (
+        {((isGm && event.is_shared === false) || isSpan) && (
           <div className={cn('flex gap-1 mt-2 flex-wrap', side === 'left' ? 'justify-end' : 'justify-start')}>
-            {isGm && !event.is_visible_to_players && (
+            {isGm && event.is_shared === false && (
               <Badge variant="outline" className="text-xs gap-1 py-0">
-                <EyeOff className="w-3 h-3" />Hidden
+                <EyeOff className="w-3 h-3" />Not shared
               </Badge>
             )}
             {isSpan && (
@@ -209,9 +210,8 @@ function TimelineEventCard({
             <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
               onClick={() => onEdit(event)}>Edit</Button>
             <Button size="sm" variant="ghost" className="h-6 w-6 p-0"
-              onClick={() => onToggleVisibility(event.id, !event.is_visible_to_players)}
-              title={event.is_visible_to_players ? 'Hide from players' : 'Show to players'}>
-              {event.is_visible_to_players ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              onClick={() => onShare(event)} title="Sharing" aria-label={`Sharing: ${event.title}`}>
+              <Share2 className="w-3 h-3" />
             </Button>
             <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
               onClick={() => onDelete(event.id)}>
@@ -516,7 +516,6 @@ function EventFormDialog({ open, onClose, eras, event, onSave }) {
     end_year: event?.end_year ?? '',
     end_month_order: event?.end_month_order ?? '',
     end_day: event?.end_day ?? '',
-    is_visible_to_players: event?.is_visible_to_players ?? false,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -540,7 +539,6 @@ function EventFormDialog({ open, onClose, eras, event, onSave }) {
         end_year: num(form.end_year),
         end_month_order: num(form.end_month_order),
         end_day: num(form.end_day),
-        is_visible_to_players: form.is_visible_to_players,
       };
       await onSave(payload);
       onClose();
@@ -632,12 +630,11 @@ function EventFormDialog({ open, onClose, eras, event, onSave }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="event-visible"
-              checked={form.is_visible_to_players}
-              onChange={e => f('is_visible_to_players', e.target.checked)} />
-            <label htmlFor="event-visible" className="text-sm">Visible to players</label>
-          </div>
+          {!isEdit && (
+            <p className="text-xs text-muted-foreground">
+              New events are shared with no one. Use the event&apos;s share button to choose who knows of it.
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
@@ -660,11 +657,11 @@ function deriveOldestYear(era) {
   return era.era_start_absolute != null ? String(era.epoch_offset - era.era_start_absolute) : '';
 }
 
-function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMoveDown, onUpdate, onDelete, onToggleVisibility }) {
+function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMoveDown, onUpdate, onDelete, onShare }) {
   const [showEdit, setShowEdit] = useState(false);
   const [form, setForm] = useState({
     name: era.name, abbreviation: era.abbreviation,
-    is_current: era.is_current, is_visible_to_players: era.is_visible_to_players,
+    is_current: era.is_current,
     era_oldest_year: deriveOldestYear(era),
   });
   const [saving, setSaving] = useState(false);
@@ -674,7 +671,7 @@ function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMov
     if (showEdit) {
       setForm({
         name: era.name, abbreviation: era.abbreviation,
-        is_current: era.is_current, is_visible_to_players: era.is_visible_to_players,
+        is_current: era.is_current,
         era_oldest_year: deriveOldestYear(era),
       });
       setError('');
@@ -704,9 +701,8 @@ function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMov
       {era.is_primary && <Badge variant="default" className="text-xs">Primary</Badge>}
       {era.is_current && <Badge variant="secondary" className="text-xs">Current</Badge>}
       <Badge variant="outline" className="text-xs">{era.direction}</Badge>
-      {era.is_visible_to_players
-        ? <Badge variant="outline" className="text-xs">Player visible</Badge>
-        : <span className="text-xs text-muted-foreground italic">GM only</span>}
+      {isGm && era.is_shared === true && <Badge variant="outline" className="text-xs">Shared</Badge>}
+      {isGm && era.is_shared === false && <span className="text-xs text-muted-foreground italic">Not shared</span>}
       <span className="text-xs text-muted-foreground hidden sm:inline">{eraYearSpan(era)}</span>
 
       {isGm && (
@@ -724,8 +720,8 @@ function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMov
             </>
           )}
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
-            onClick={() => onToggleVisibility(era.id, !era.is_visible_to_players)}>
-            {era.is_visible_to_players ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+            onClick={() => onShare(era)} title="Sharing" aria-label={`Sharing: ${era.name}`}>
+            <Share2 className="w-3.5 h-3.5" />
           </Button>
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setShowEdit(true)}>Edit</Button>
           <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive hover:text-destructive"
@@ -755,12 +751,6 @@ function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMov
                 <input type="checkbox" id={`era-cur-${era.id}`}
                   checked={form.is_current} onChange={e => setForm(f => ({ ...f, is_current: e.target.checked }))} />
                 <label htmlFor={`era-cur-${era.id}`} className="text-sm">Current era</label>
-              </div>
-              <div className="flex items-center gap-2">
-                <input type="checkbox" id={`era-vis-${era.id}`}
-                  checked={form.is_visible_to_players}
-                  onChange={e => setForm(f => ({ ...f, is_visible_to_players: e.target.checked }))} />
-                <label htmlFor={`era-vis-${era.id}`} className="text-sm">Visible to players</label>
               </div>
             </div>
             <div className="space-y-1">
@@ -794,7 +784,7 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
   const [form, setForm] = useState({
     name: '', abbreviation: '', direction: 'ascending',
     anchor_era_id: '__none__', anchor_era_year: '', anchor_this_year: '',
-    is_current: false, is_visible_to_players: false,
+    is_current: false,
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -809,7 +799,6 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
         abbreviation: form.abbreviation.trim(),
         direction: form.direction,
         is_current: form.is_current,
-        is_visible_to_players: form.is_visible_to_players,
       };
       if (hasPrimary) {
         if (form.anchor_era_id === '__none__' || !form.anchor_era_year) {
@@ -896,12 +885,6 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
                 checked={form.is_current} onChange={e => setForm(f => ({ ...f, is_current: e.target.checked }))} />
               <label htmlFor="add-era-cur" className="text-sm">Current era</label>
             </div>
-            <div className="flex items-center gap-2">
-              <input type="checkbox" id="add-era-vis"
-                checked={form.is_visible_to_players}
-                onChange={e => setForm(f => ({ ...f, is_visible_to_players: e.target.checked }))} />
-              <label htmlFor="add-era-vis" className="text-sm">Visible to players</label>
-            </div>
           </div>
         </div>
         <DialogFooter>
@@ -917,7 +900,7 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
 
 // ── Visual timeline ───────────────────────────────────────────────────────────
 
-function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locations, onEdit, onDelete, onToggleVisibility }) {
+function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locations, onEdit, onDelete, onShare }) {
   const [expandedId, setExpandedId] = useState(null);
 
   const datedEvents = events.filter(e => e.absolute_year !== null);
@@ -938,7 +921,7 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
   // Build render items: year banners interleaved with events for detailed-date events
   const renderItems = [];
   const filterEraDates = (eraDates) =>
-    isGm ? (eraDates ?? []) : (eraDates ?? []).filter(d => d.is_visible_to_players);
+    isGm ? (eraDates ?? []) : (eraDates ?? []).filter(d => d.is_shared !== false);
 
   let lastYearKey = null;
   datedEvents.forEach((event, eventIdx) => {
@@ -994,7 +977,7 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                       event={event} eraDates={eventEraDates} side="left" eras={eras} calendarMonths={calendarMonths}
                       isGm={isGm} scope={scope} npcs={npcs} locations={locations}
                       expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
-                      onEdit={onEdit} onDelete={onDelete} onToggleVisibility={onToggleVisibility}
+                      onEdit={onEdit} onDelete={onDelete} onShare={onShare}
                     />
                   )}
                 </div>
@@ -1022,7 +1005,7 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                       event={event} eraDates={eventEraDates} side="right" eras={eras} calendarMonths={calendarMonths}
                       isGm={isGm} scope={scope} npcs={npcs} locations={locations}
                       expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
-                      onEdit={onEdit} onDelete={onDelete} onToggleVisibility={onToggleVisibility}
+                      onEdit={onEdit} onDelete={onDelete} onShare={onShare}
                     />
                   )}
                 </div>
@@ -1054,9 +1037,9 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                 {event.description && (
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{event.description}</p>
                 )}
-                {isGm && !event.is_visible_to_players && (
+                {isGm && event.is_shared === false && (
                   <Badge variant="outline" className="text-xs gap-1 mt-2 py-0">
-                    <EyeOff className="w-3 h-3" />Hidden
+                    <EyeOff className="w-3 h-3" />Not shared
                   </Badge>
                 )}
                 {isGm && (
@@ -1064,8 +1047,8 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
                       onClick={() => onEdit(event)}>Edit</Button>
                     <Button size="sm" variant="ghost" className="h-6 w-6 p-0"
-                      onClick={() => onToggleVisibility(event.id, !event.is_visible_to_players)}>
-                      {event.is_visible_to_players ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      onClick={() => onShare(event)} title="Sharing" aria-label={`Sharing: ${event.title}`}>
+                      <Share2 className="w-3 h-3" />
                     </Button>
                     <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
                       onClick={() => onDelete(event.id)}>
@@ -1094,7 +1077,7 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
 
 function TimelineLanding({ onSetUp, isGm }) {
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ name: '', abbreviation: '', is_current: true, is_visible_to_players: false });
+  const [form, setForm] = useState({ name: '', abbreviation: '', is_current: true });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -1210,6 +1193,8 @@ export default function TimelinePage() {
   const [showAddEra, setShowAddEra] = useState(false);
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
+  // The piece whose "Shared with" dialog is open: {contentType, contentId, label, title}
+  const [sharing, setSharing] = useState(null);
 
   const [dateDraft, setDateDraft] = useState(initDateDraft(null));
   const [dateSaving, setDateSaving] = useState(false);
@@ -1266,10 +1251,11 @@ export default function TimelinePage() {
     return (ai === -1 ? 9999 : ai) - (bi === -1 ? 9999 : bi);
   });
 
-  // In player view, GM sees only what players see
+  // In player view the GM sees only what is shared with someone (a real player's list is already filtered by the
+  // server, and carries no is_shared marker)
   const effectiveIsGm = isGm && !playerView;
-  const displayEvents = effectiveIsGm ? events : events.filter(e => e.is_visible_to_players);
-  const visibleEras = effectiveIsGm ? sortedEras : sortedEras.filter(e => e.is_visible_to_players);
+  const displayEvents = effectiveIsGm ? events : events.filter(e => e.is_shared !== false);
+  const visibleEras = effectiveIsGm ? sortedEras : sortedEras.filter(e => e.is_shared !== false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1313,9 +1299,23 @@ export default function TimelinePage() {
     await load();
   };
 
-  const handleToggleEraVisibility = async (eraId, isVisible) => {
-    await settingsService.patchEraVisibility(scope, eraId, isVisible);
-    await load();
+  const shareEra = (era) => setSharing({ contentType: 'era', contentId: era.id, label: 'this era', title: era.name });
+  const shareEvent = (event) => setSharing({
+    contentType: 'timeline_event', contentId: event.id, label: 'this event', title: event.title,
+  });
+  // Keep the GM's Shared / Not shared markers in step with the dialog
+  const handleSharedChange = (isShared) => {
+    const { contentType, contentId } = sharing;
+    if (contentType === 'era') {
+      setCalendar(cal => ({
+        ...cal, eras: cal.eras.map(e => (e.id === contentId ? { ...e, is_shared: isShared } : e)),
+      }));
+      setEvents(prev => prev.map(ev => ({
+        ...ev, era_dates: (ev.era_dates || []).map(d => (d.era_id === contentId ? { ...d, is_shared: isShared } : d)),
+      })));
+    } else {
+      setEvents(prev => prev.map(e => (e.id === contentId ? { ...e, is_shared: isShared } : e)));
+    }
   };
 
   const handleCreateEvent = async (data) => {
@@ -1333,10 +1333,6 @@ export default function TimelinePage() {
     setEvents(prev => prev.filter(e => e.id !== eventId));
   };
 
-  const handleToggleEventVisibility = async (eventId, isVisible) => {
-    await settingsService.patchEventVisibility(scope, eventId, isVisible);
-    setEvents(prev => prev.map(e => e.id === eventId ? { ...e, is_visible_to_players: isVisible } : e));
-  };
 
   const handleSaveDate = async () => {
     setDateSaving(true);
@@ -1469,7 +1465,7 @@ export default function TimelinePage() {
                 onMoveDown={() => handleMoveEra(era.id, 'down')}
                 onUpdate={handleUpdateEra}
                 onDelete={handleDeleteEra}
-                onToggleVisibility={handleToggleEraVisibility}
+                onShare={shareEra}
               />
             ))}
           </CardContent>
@@ -1487,7 +1483,7 @@ export default function TimelinePage() {
         locations={locations}
         onEdit={setEditingEvent}
         onDelete={handleDeleteEvent}
-        onToggleVisibility={handleToggleEventVisibility}
+        onShare={shareEvent}
       />
 
       {/* Current Date */}
@@ -1505,7 +1501,12 @@ export default function TimelinePage() {
               const sortedMonths = [...(calendar.months || [])].sort((a, b) => a.order_index - b.order_index);
               return (
                 <div className="space-y-4">
-                  {dateDisplay ? (
+                  {isWorld ? (
+                    <p className="text-sm text-muted-foreground">
+                      A world has no current date — each campaign keeps its own &quot;today&quot; on this calendar.
+                      Set it from inside a campaign.
+                    </p>
+                  ) : dateDisplay ? (
                     <p className="text-xl font-semibold tracking-tight">{dateDisplay}</p>
                   ) : (
                     <p className="text-sm text-muted-foreground">
@@ -1514,7 +1515,7 @@ export default function TimelinePage() {
                     </p>
                   )}
 
-                  {effectiveIsGm && (
+                  {effectiveIsGm && !isWorld && (
                     <div className={cn(dateDisplay && 'border-t pt-4', 'space-y-3')}>
                       <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
                         {dateDisplay ? 'Advance Date' : 'Set Date'}
@@ -1601,6 +1602,21 @@ export default function TimelinePage() {
           eras={sortedEras}
           onSave={handleCreateEvent}
         />
+      )}
+
+      {sharing && (
+        <Dialog open onOpenChange={open => { if (!open) setSharing(null); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader><DialogTitle>Sharing — {sharing.title}</DialogTitle></DialogHeader>
+            <RevealControl
+              worldId={calendar.world_id}
+              contentType={sharing.contentType}
+              contentId={sharing.contentId}
+              label={sharing.label}
+              onSharedChange={handleSharedChange}
+            />
+          </DialogContent>
+        </Dialog>
       )}
 
       {editingEvent && (

@@ -13,7 +13,9 @@ class EraDate(BaseModel):
     year: int
     month_name: Optional[str] = None
     day: Optional[int] = None
-    is_visible_to_players: bool
+    # GM only: is this era shared with anyone (gm/worlds/visibility.py). None for a player, who only ever gets the
+    # eras shared with them.
+    is_shared: Optional[bool] = None
 
 
 # ── TimelineEvent ─────────────────────────────────────────────────────────────
@@ -30,7 +32,8 @@ class EventCreate(BaseModel):
     end_year: Optional[int] = None
     end_month_order: Optional[int] = Field(None, ge=1)
     end_day: Optional[int] = Field(None, ge=1)
-    is_visible_to_players: bool = False
+    # Share the new event (all of it) with this campaign of the world. Left out = shared with no one.
+    share_with_campaign_id: Optional[int] = None
 
 
 class EventUpdate(BaseModel):
@@ -45,11 +48,6 @@ class EventUpdate(BaseModel):
     end_year: Optional[int] = None
     end_month_order: Optional[int] = Field(None, ge=1)
     end_day: Optional[int] = Field(None, ge=1)
-    is_visible_to_players: Optional[bool] = None
-
-
-class EventVisibilityUpdate(BaseModel):
-    is_visible_to_players: bool
 
 
 class EventResponse(BaseModel):
@@ -70,7 +68,9 @@ class EventResponse(BaseModel):
     end_absolute_year: Optional[int] = None
     # Computed: this event's date expressed in every applicable era
     era_dates: List[EraDate] = []
-    is_visible_to_players: bool
+    # Sections this reader may see (gm/worlds/visibility.py); GM: all. is_shared: GM only, shared with anyone.
+    revealed_sections: List[str] = []
+    is_shared: Optional[bool] = None
     npc_links: List["EventNPCResponse"] = []
     location_links: List["EventLocationResponse"] = []
     created_at: datetime
@@ -97,7 +97,8 @@ class EventListItem(BaseModel):
     end_day: Optional[int] = None
     end_absolute_year: Optional[int] = None
     era_dates: List[EraDate] = []
-    is_visible_to_players: bool
+    revealed_sections: List[str] = []
+    is_shared: Optional[bool] = None
     created_at: datetime
 
     class Config:

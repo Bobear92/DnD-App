@@ -352,8 +352,11 @@ describe('SessionDetail — Timeline Events create new', () => {
     await waitFor(() => {
       expect(settingsService.createEvent).toHaveBeenCalledWith(
         '5',
-        expect.objectContaining({ title: 'The Battle Begins', is_visible_to_players: false })
+        expect.objectContaining({ title: 'The Battle Begins' })
       );
+      // Events are shared by grants: the box was unticked, so no campaign is named
+      expect(settingsService.createEvent.mock.calls[0][1]).not.toHaveProperty('share_with_campaign_id');
+      expect(settingsService.createEvent.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
       expect(sessionService.addEventLink).toHaveBeenCalledWith(
         '5', '10', { event_id: 99, description: undefined }
       );

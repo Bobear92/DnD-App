@@ -13,7 +13,7 @@ from players.characters.schemas import (
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, CHARACTER_IMAGE, MUSIC
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
-from gm.campaigns.campaign_tools.timeline.service import _compute_era_dates, _resolve_absolute_year
+from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
 from gm.campaigns.service import require_campaign_active
@@ -307,7 +307,10 @@ def get_character_timeline_events(db: Session, character_id: int, user_id: int, 
     if not (is_gm or is_owner or character.is_visible_to_players):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
 
-    is_player = not is_gm
+    world_id = world_of_campaign(db, character.campaign_id)
+    role = "gm" if is_gm else "player"
+    event_view = content_view(db, user_id, world_id, "timeline_event", role)
+    dating = EraDating(db, world_id, user_id, role)
     links = db.query(CharacterTimelineEvent).filter(
         CharacterTimelineEvent.character_id == character_id
     ).all()
@@ -315,13 +318,9 @@ def get_character_timeline_events(db: Session, character_id: int, user_id: int, 
     result = []
     for link in links:
         event = db.query(TimelineEvent).filter(TimelineEvent.id == link.event_id).first()
-        if not event:
+        if not event or not event_view.can_see(event.id):
             continue
-        if is_player and not event.is_visible_to_players:
-            continue
-        era_dates = _compute_era_dates(
-            db, world_of_campaign(db, character.campaign_id), event.absolute_year, event.month_order, event.day, is_player
-        )
+        era_dates = dating.dates(event.absolute_year, event.month_order, event.day)
         result.append(CharacterTimelineEventResponse(
             id=link.id,
             character_id=link.character_id,
@@ -342,10 +341,11 @@ def create_character_timeline_event(
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can add timeline events")
 
-    absolute_year = _resolve_absolute_year(db, world_of_campaign(db, character.campaign_id), data.era_id, data.year)
+    world_id = world_of_campaign(db, character.campaign_id)
+    absolute_year = _resolve_absolute_year(db, world_id, data.era_id, data.year)
 
     event = TimelineEvent(
-        world_id=world_of_campaign(db, character.campaign_id),
+        world_id=world_id,
         title=data.title,
         description=data.description,
         era_id=data.era_id,
@@ -353,10 +353,16 @@ def create_character_timeline_event(
         month_order=data.month_order,
         day=data.day,
         absolute_year=absolute_year,
-        is_visible_to_players=data.is_visible_to_players,
     )
     db.add(event)
     db.flush()
+    # A player who writes an event into their character's story sees all of it; optionally so does their campaign.
+    # (The GM sees everything anyway.) The same rule as a character's NPCs.
+    grantees = [] if is_gm else [("user", user_id)]
+    if data.share_with_campaign:
+        grantees.append(("campaign", character.campaign_id))
+    for grantee_type, grantee_id in grantees:
+        grant_everything(db, world_id, "timeline_event", event.id, grantee_type, grantee_id)
 
     link = CharacterTimelineEvent(
         character_id=character_id,
@@ -367,9 +373,8 @@ def create_character_timeline_event(
     db.commit()
     db.refresh(link)
 
-    era_dates = _compute_era_dates(
-        db, world_of_campaign(db, character.campaign_id), absolute_year, data.month_order, data.day, is_player=False
-    )
+    era_dates = EraDating(db, world_id, user_id, "gm" if is_gm else "player").dates(
+        absolute_year, data.month_order, data.day)
     return CharacterTimelineEventResponse(
         id=link.id,
         character_id=link.character_id,

@@ -25,6 +25,12 @@ class Campaign(Base):
     # "active" | "ended". An ended campaign is read-only (no invites, no character changes) but keeps its members, so
     # what was shared with it stays visible to them (docs/systems/worlds-and-visibility.md). The GM can reopen it.
     status = Column(String(20), default="active", server_default="active", nullable=False)
+    # This campaign's "today" on its world's one shared calendar — two campaigns in a world can be at different points
+    # in its history (docs/systems/calendar.md). Era ids are the world calendar's.
+    current_era_id = Column(Integer, ForeignKey("calendar_eras.id", ondelete="SET NULL", name="fk_campaign_current_era"), nullable=True)
+    current_year = Column(Integer, nullable=True)
+    current_month_order = Column(Integer, nullable=True)
+    current_day = Column(Integer, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

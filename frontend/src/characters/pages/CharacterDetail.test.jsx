@@ -2153,9 +2153,26 @@ describe('CharacterDetail', () => {
       await waitFor(() =>
         expect(characterService.createTimelineEvent).toHaveBeenCalledWith(
           '1',
-          expect.objectContaining({ title: 'Joined the guild' })
+          expect.objectContaining({ title: 'Joined the guild', share_with_campaign: false })
         )
       );
+    });
+
+    it('"Share with the whole campaign" on an event sends share_with_campaign (grants, World vs campaign T4)', async () => {
+      characterService.createTimelineEvent.mockResolvedValue({
+        success: true,
+        data: { id: 22, event_id: 5, event_title: 'Met the queen', era_dates: [], link_description: null },
+      });
+      renderDetail();
+      await openNarrativeSubTab('backstory');
+      fireEvent.click(await screen.findByTestId('timeline-events-toggle'));
+      fireEvent.change(screen.getByPlaceholderText(/Born in the village/), { target: { value: 'Met the queen' } });
+      fireEvent.click(screen.getByLabelText('Share with the whole campaign'));
+      fireEvent.click(screen.getByText('Create Event'));
+      await waitFor(() => expect(characterService.createTimelineEvent).toHaveBeenCalledWith(
+        '1', expect.objectContaining({ title: 'Met the queen', share_with_campaign: true }),
+      ));
+      expect(characterService.createTimelineEvent.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
     });
 
     it('calls removeTimelineEvent and removes event from list', async () => {

@@ -186,7 +186,8 @@ class CharacterTimelineEventCreate(BaseModel):
     year: Optional[int] = None
     month_order: Optional[int] = Field(None, ge=1)
     day: Optional[int] = Field(None, ge=1)
-    is_visible_to_players: bool = False
+    # Share the new event (all of it) with the character's whole campaign. Whoever creates it always sees it.
+    share_with_campaign: bool = False
     link_description: Optional[str] = None
 
 

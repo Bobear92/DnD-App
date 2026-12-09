@@ -209,8 +209,7 @@ class TestHiddenErasNotSentToPlayers:
                                                    "anchor_era_year": 100, "anchor_this_year": 1}, headers=h_gm)
         assert secret.status_code == 201, secret.text
         secret = secret.json()
-        client.patch(f"{base}/eras/{primary['id']}/visibility", json={"is_visible_to_players": True}, headers=h_gm)
-        client.patch(f"{base}/eras/{secret['id']}/visibility", json={"is_visible_to_players": False}, headers=h_gm)
+        share_with_campaign(client, h_gm, "era", primary["id"], cid)  # the secret era stays unshared
         return h_gm, h_p, base, primary, secret
 
     def test_player_does_not_receive_hidden_era(self, client):
