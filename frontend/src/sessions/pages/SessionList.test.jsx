@@ -15,7 +15,6 @@ vi.mock('../sessionService', () => ({
   default: {
     listSessions: vi.fn(),
     createSession: vi.fn(),
-    updateVisibility: vi.fn(),
     deleteSession: vi.fn(),
   },
 }));
@@ -35,7 +34,8 @@ const makeSession = (overrides = {}) => ({
   title: 'The Meeting',
   real_world_date: '2024-01-21',
   summary: 'Adventurers gather.',
-  is_visible_to_players: true,
+  is_shared: true,
+  revealed_sections: [],
   era_dates: [],
   day: null, month_order: null, year: null,
   end_day: null, end_month_order: null, end_year: null,
@@ -97,10 +97,17 @@ describe('SessionList — render', () => {
     await waitFor(() => expect(screen.getByText(/Days 1–2/)).toBeTruthy());
   });
 
-  it('shows Hidden badge for invisible session (GM view)', async () => {
-    sessionService.listSessions.mockResolvedValue([makeSession({ is_visible_to_players: false })]);
+  it('shows a Not shared badge for a session shared with no one (GM view)', async () => {
+    sessionService.listSessions.mockResolvedValue([makeSession({ is_shared: false })]);
     renderList();
-    await waitFor(() => expect(screen.getByText('Hidden')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Not shared')).toBeTruthy());
+  });
+
+  it('shows no badge for a shared session (GM view)', async () => {
+    sessionService.listSessions.mockResolvedValue([makeSession({ is_shared: true })]);
+    renderList();
+    await screen.findByText('The Meeting');
+    expect(screen.queryByText('Not shared')).toBeNull();
   });
 });
 
@@ -140,13 +147,25 @@ describe('SessionList — GM controls', () => {
     });
   });
 
-  it('calls updateVisibility on eye toggle', async () => {
-    sessionService.listSessions.mockResolvedValue([makeSession({ id: 7, is_visible_to_players: true })]);
-    sessionService.updateVisibility.mockResolvedValue({ id: 7, is_visible_to_players: false });
+  it('creates a session shared with the campaign when the box is ticked (starts hidden otherwise)', async () => {
+    sessionService.createSession.mockResolvedValue({ id: 99 });
     renderList();
-    await waitFor(() => screen.getByTitle('Hide from players'));
-    fireEvent.click(screen.getByTitle('Hide from players'));
-    await waitFor(() => expect(sessionService.updateVisibility).toHaveBeenCalledWith('5', 7, false));
+    fireEvent.click(await screen.findByText('New Session'));
+    const titleInput = screen.getAllByRole('textbox').find(el => el.id === 'title');
+    fireEvent.change(titleInput, { target: { value: 'Shared One' } });
+    expect(screen.getByLabelText('Share with this campaign').checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Share with this campaign'));
+    fireEvent.click(screen.getByText('Create & Edit'));
+    await waitFor(() => expect(sessionService.createSession).toHaveBeenCalledWith(
+      '5', expect.objectContaining({ title: 'Shared One', share_with_campaign: true })));
+  });
+
+  it('has no per-card visibility toggle (sharing is on the session page)', async () => {
+    sessionService.listSessions.mockResolvedValue([makeSession()]);
+    renderList();
+    await screen.findByText('The Meeting');
+    expect(screen.queryByTitle('Hide from players')).toBeNull();
+    expect(screen.queryByTitle('Show to players')).toBeNull();
   });
 
   it('shows delete confirmation dialog', async () => {
@@ -163,11 +182,11 @@ describe('SessionList — player view', () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
   });
 
-  it('hides Hidden badge for player (hidden sessions not returned by backend)', async () => {
-    sessionService.listSessions.mockResolvedValue([makeSession({ is_visible_to_players: true })]);
+  it("shows no sharing badge to a player (is_shared is the GM's marker; players get null)", async () => {
+    sessionService.listSessions.mockResolvedValue([makeSession({ is_shared: null })]);
     renderList();
     await waitFor(() => screen.getByText('The Meeting'));
-    expect(screen.queryByText('Hidden')).toBeNull();
+    expect(screen.queryByText('Not shared')).toBeNull();
   });
 
   it('does not show eye/delete controls for player', async () => {

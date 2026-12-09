@@ -21,9 +21,14 @@ const revealService = {
     return res.data;
   },
 
-  /** { campaigns: [{id, name, status}], players: [{id, username}] } — who the GM can share with. */
-  getGrantees: async (worldId) => {
-    const res = await api.get(`/${worldId}/grantees`);
+  /**
+   * { campaigns: [{id, name, status}], players: [{id, username}] } — who the GM can share with. Given the piece, the
+   * server narrows it for campaign-scoped content: a session is shared only with its campaign and that campaign's players.
+   */
+  getGrantees: async (worldId, contentType, contentId) => {
+    const res = contentType && contentId != null
+      ? await api.get(`/${worldId}/grantees`, { params: { content_type: contentType, content_id: contentId } })
+      : await api.get(`/${worldId}/grantees`);
     return res.data;
   },
 };

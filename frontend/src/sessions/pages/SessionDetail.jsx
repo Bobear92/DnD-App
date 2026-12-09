@@ -17,8 +17,11 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import RevealControl from '@/shared/components/RevealControl';
+import VisibilityButton from '@/shared/components/VisibilityButton';
 import {
-  ArrowLeft, Eye, EyeOff, Save, RotateCcw, Loader2,
+  ArrowLeft, Save, RotateCcw, Loader2,
   Users, Drama, MapPin, Clock, Music, X, Plus,
   Calendar, FileText, Upload,
 } from 'lucide-react';
@@ -900,6 +903,8 @@ export default function SessionDetail() {
   const showCharacters = campaignFeatures(campaign).sessionCharacters;
 
   const [playerView, setPlayerView] = useState(false);
+  // The "Shared with" dialog (GM): a session is shared with its own campaign or that campaign's players.
+  const [sharingOpen, setSharingOpen] = useState(false);
 
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -994,7 +999,6 @@ export default function SessionDetail() {
       summary: s.summary || '',
       music_url: s.music_url || '',
       music_description: s.music_description || '',
-      is_visible_to_players: s.is_visible_to_players,
     };
   }
 
@@ -1008,7 +1012,6 @@ export default function SessionDetail() {
     try {
       const payload = {
         title: editMeta.title,
-        is_visible_to_players: editMeta.is_visible_to_players,
         session_number: editMeta.session_number !== '' ? Number(editMeta.session_number) : null,
         real_world_date: editMeta.real_world_date || null,
         summary: editMeta.summary || null,
@@ -1082,11 +1085,6 @@ export default function SessionDetail() {
     }
   }
 
-  async function handleVisibilityToggle() {
-    const updated = await sessionService.updateVisibility(campaignId, sessionId, !session.is_visible_to_players);
-    setSession(updated);
-    setEditMeta(m => ({ ...m, is_visible_to_players: updated.is_visible_to_players }));
-  }
 
   // Link management
   async function addNpc(npcId, description) {
@@ -1191,14 +1189,10 @@ export default function SessionDetail() {
                 )}
                 <h1 className="text-xl font-bold">{session.title}</h1>
                 {isGm && !playerView && (
-                  <button onClick={handleVisibilityToggle} className="p-1 rounded hover:bg-muted" title="Toggle player visibility">
-                    {session.is_visible_to_players
-                      ? <Eye className="w-4 h-4 text-green-600" />
-                      : <EyeOff className="w-4 h-4 text-muted-foreground" />}
-                  </button>
+                  <VisibilityButton onClick={() => setSharingOpen(true)} shared={session.is_shared} />
                 )}
-                {isGm && !playerView && !session.is_visible_to_players && (
-                  <Badge variant="secondary">Hidden</Badge>
+                {isGm && !playerView && !session.is_shared && (
+                  <Badge variant="secondary">Not shared</Badge>
                 )}
               </div>
               {/* Date info */}
@@ -1473,14 +1467,6 @@ export default function SessionDetail() {
                   onChange={e => handleMetaChange('summary', e.target.value)}
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editMeta.is_visible_to_players}
-                  onChange={e => handleMetaChange('is_visible_to_players', e.target.checked)}
-                />
-                Visible to players
-              </label>
               {metaDirty && (
                 <div className="flex gap-2">
                   <Button size="sm" onClick={saveMeta} disabled={savingMeta}>
@@ -1615,6 +1601,21 @@ export default function SessionDetail() {
           />
         </div>
       </div>
+
+      {sharingOpen && (
+        <Dialog open onOpenChange={open => { if (!open) setSharingOpen(false); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader><DialogTitle>Sharing — {session.title}</DialogTitle></DialogHeader>
+            <RevealControl
+              worldId={session.world_id}
+              contentType="session"
+              contentId={session.id}
+              label="this session"
+              onSharedChange={shared => setSession(prev => ({ ...prev, is_shared: shared }))}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </MainLayout>
   );
 }

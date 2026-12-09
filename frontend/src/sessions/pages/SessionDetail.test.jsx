@@ -15,7 +15,6 @@ vi.mock('../sessionService', () => ({
   default: {
     getSession: vi.fn(),
     updateSession: vi.fn(),
-    updateVisibility: vi.fn(),
     uploadImage: vi.fn(),
     addNpcLink: vi.fn(),
     removeNpcLink: vi.fn(),
@@ -31,6 +30,14 @@ vi.mock('../sessionService', () => ({
 vi.mock('../../npcs/npcService', () => ({ default: { getNpcs: vi.fn(), createNpc: vi.fn() } }));
 vi.mock('../../locations/locationService', () => ({ default: { getLocations: vi.fn(), createLocation: vi.fn() } }));
 vi.mock('../../settings/settingsService', () => ({ default: { getEvents: vi.fn(), getCalendar: vi.fn(), createEvent: vi.fn() } }));
+vi.mock('@/shared/components/RevealControl', () => ({
+  default: ({ worldId, contentType, contentId, onSharedChange }) => (
+    <div data-testid="reveal-control">
+      {`${worldId}:${contentType}:${contentId}`}
+      <button onClick={() => onSharedChange?.(true)}>mock-share</button>
+    </div>
+  ),
+}));
 vi.mock('../../characters/characterService', () => ({
   default: { getCharactersByCampaign: vi.fn() },
 }));
@@ -73,7 +80,9 @@ const makeSession = (overrides = {}) => ({
   summary: 'Adventurers find the prince.',
   content: 'The evening air hung thick...',
   gm_notes: 'Secret: prince is a doppelganger.',
-  is_visible_to_players: true,
+  world_id: 3,
+  is_shared: true,
+  revealed_sections: [],
   era_dates: [{ era_id: 1, era_name: 'Old Free Calendar', year: 3739, abbreviation: 'OFC', month_name: null, day: null, is_visible_to_players: true }],
   music_url: null,
   era_id: null, year: null, month_order: null, day: null,
@@ -139,10 +148,25 @@ describe('SessionDetail — header display', () => {
     await waitFor(() => expect(screen.getByText(/3739.*OFC/)).toBeTruthy());
   });
 
-  it('shows Hidden badge when session not visible to players', async () => {
-    sessionService.getSession.mockResolvedValue(makeSession({ is_visible_to_players: false }));
+  it('shows a Not shared badge when the session is shared with no one', async () => {
+    sessionService.getSession.mockResolvedValue(makeSession({ is_shared: false }));
     renderDetail();
-    await waitFor(() => expect(screen.getByText('Hidden')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Not shared')).toBeTruthy());
+  });
+
+  it("opens the Sharing dialog on the session's world, and sharing clears the badge", async () => {
+    sessionService.getSession.mockResolvedValue(makeSession({ is_shared: false }));
+    renderDetail();
+    fireEvent.click(await screen.findByRole('button', { name: 'Visibility' }));
+    expect(screen.getByTestId('reveal-control').textContent).toContain('3:session:10');
+    fireEvent.click(screen.getByText('mock-share'));
+    await waitFor(() => expect(screen.queryByText('Not shared')).toBeNull());
+  });
+
+  it('has no "Visible to players" box in Session Details (sharing replaced it)', async () => {
+    renderDetail();
+    await screen.findByText('Session Details');
+    expect(screen.queryByText('Visible to players')).toBeNull();
   });
 });
 
@@ -248,6 +272,14 @@ describe('SessionDetail — player view', () => {
   it('shows content in read-only view for player', async () => {
     renderDetail();
     await waitFor(() => expect(screen.getByTestId('rich-content')).toBeTruthy());
+  });
+
+  it('shows no Visibility button or badge to a player', async () => {
+    sessionService.getSession.mockResolvedValue(makeSession({ is_shared: null }));
+    renderDetail();
+    await screen.findByText('Orc Princeling');
+    expect(screen.queryByRole('button', { name: 'Visibility' })).toBeNull();
+    expect(screen.queryByText('Not shared')).toBeNull();
   });
 
   it('shows era dates prominently in player view', async () => {

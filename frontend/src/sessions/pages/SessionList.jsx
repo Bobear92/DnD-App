@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { BookOpen, Plus, Eye, EyeOff, Trash2, Clock, Loader2, Calendar } from 'lucide-react';
+import { BookOpen, Plus, Trash2, Clock, Loader2, Calendar } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 function formatDateRange(session) {
@@ -50,25 +50,16 @@ function EraDateList({ eraDates, prominent }) {
   );
 }
 
-function SessionCard({ session, isGm, onVisibilityToggle, onDelete, onClick }) {
+function SessionCard({ session, isGm, onDelete, onClick }) {
   return (
     <Card
       className="cursor-pointer hover:shadow-md transition-shadow relative group"
       onClick={() => onClick(session.id)}
     >
       <CardContent className="p-4">
-        {/* GM controls */}
+        {/* GM controls (sharing is on the session's own page) */}
         {isGm && (
           <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-            <button
-              className="p-1 rounded hover:bg-muted"
-              onClick={(e) => { e.stopPropagation(); onVisibilityToggle(session); }}
-              title={session.is_visible_to_players ? 'Hide from players' : 'Show to players'}
-            >
-              {session.is_visible_to_players
-                ? <Eye className="w-4 h-4 text-green-600" />
-                : <EyeOff className="w-4 h-4 text-muted-foreground" />}
-            </button>
             <button
               className="p-1 rounded hover:bg-destructive/10"
               onClick={(e) => { e.stopPropagation(); onDelete(session); }}
@@ -126,8 +117,8 @@ function SessionCard({ session, isGm, onVisibilityToggle, onDelete, onClick }) {
                 <EraDateList eraDates={session.era_dates} />
               </span>
             )}
-            {!session.is_visible_to_players && (
-              <Badge variant="secondary" className="text-xs h-4 px-1.5">Hidden</Badge>
+            {!session.is_shared && (
+              <Badge variant="secondary" className="text-xs h-4 px-1.5">Not shared</Badge>
             )}
           </div>
         )}
@@ -146,7 +137,7 @@ const EMPTY_FORM = {
   title: '',
   real_world_date: '',
   summary: '',
-  is_visible_to_players: false,
+  share_with_campaign: false,
 };
 
 export default function SessionList() {
@@ -172,12 +163,6 @@ export default function SessionList() {
       .finally(() => setLoading(false));
   }, [campaignId]);
 
-  function handleVisibilityToggle(session) {
-    sessionService.updateVisibility(campaignId, session.id, !session.is_visible_to_players)
-      .then(updated => setSessions(prev => prev.map(s => s.id === updated.id ? { ...s, is_visible_to_players: updated.is_visible_to_players } : s)))
-      .catch(() => {});
-  }
-
   function handleDelete(session) {
     setDeleteTarget(session);
   }
@@ -198,7 +183,7 @@ export default function SessionList() {
     try {
       const payload = {
         title: form.title,
-        is_visible_to_players: form.is_visible_to_players,
+        share_with_campaign: form.share_with_campaign,
       };
       if (form.session_number !== '') payload.session_number = Number(form.session_number);
       if (form.real_world_date) payload.real_world_date = form.real_world_date;
@@ -252,7 +237,6 @@ export default function SessionList() {
                 key={s.id}
                 session={s}
                 isGm={isGm}
-                onVisibilityToggle={handleVisibilityToggle}
                 onDelete={handleDelete}
                 onClick={(id) => navigate(`/campaigns/${campaignId}/sessions/${id}`)}
               />
@@ -312,10 +296,10 @@ export default function SessionList() {
             <label className="flex items-center gap-2 text-sm cursor-pointer">
               <input
                 type="checkbox"
-                checked={form.is_visible_to_players}
-                onChange={e => setForm(f => ({ ...f, is_visible_to_players: e.target.checked }))}
+                checked={form.share_with_campaign}
+                onChange={e => setForm(f => ({ ...f, share_with_campaign: e.target.checked }))}
               />
-              Visible to players
+              Share with this campaign
             </label>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -199,19 +199,19 @@ describe('LocationDetail — Sessions card (GM view)', () => {
 
   it('shows session title when a session is linked', async () => {
     sessionService.listSessions.mockResolvedValue([
-      { id: 10, session_number: 18, title: 'Orc Princeling', is_visible_to_players: true, real_world_date: '2024-01-21' },
+      { id: 10, session_number: 18, title: 'Orc Princeling', is_shared: true, real_world_date: '2024-01-21' },
     ]);
     renderDetail();
     await waitFor(() => expect(screen.getByText(/Orc Princeling/)).toBeTruthy());
   });
 
-  it('shows Hidden badge for sessions not visible to players', async () => {
+  it('shows a Not shared badge on a session shared with no one', async () => {
     sessionService.listSessions.mockResolvedValue([
-      { id: 11, session_number: null, title: 'Hidden Session', is_visible_to_players: false, real_world_date: null },
+      { id: 11, session_number: null, title: 'Hidden Session', is_shared: false, real_world_date: null },
     ]);
     renderDetail();
     await waitFor(() => expect(screen.getByText('Hidden Session')).toBeTruthy());
-    expect(screen.getByText('Hidden')).toBeTruthy();
+    expect(within(screen.getByText('Hidden Session').closest('div')).getByText('Not shared')).toBeTruthy();
   });
 
   it('fetches sessions using correct campaignId and location_id param', async () => {
@@ -239,7 +239,7 @@ describe('LocationDetail — Sessions card (player preview)', () => {
 
   it('shows Sessions card in player preview when sessions exist', async () => {
     sessionService.listSessions.mockResolvedValue([
-      { id: 10, session_number: null, title: 'The Arrival', is_visible_to_players: true, real_world_date: null },
+      { id: 10, session_number: null, title: 'The Arrival', is_shared: true, real_world_date: null },
     ]);
     renderDetail();
     await enterPlayerView();

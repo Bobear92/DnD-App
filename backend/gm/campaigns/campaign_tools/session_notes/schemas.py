@@ -23,7 +23,8 @@ class SessionNoteCreate(BaseModel):
     gm_notes: Optional[str] = None
     music_url: Optional[str] = None
     music_description: Optional[str] = None
-    is_visible_to_players: bool = False
+    # Share the new session (all of it) with its campaign at once; otherwise it starts hidden (docs/systems/worlds-and-visibility.md).
+    share_with_campaign: bool = False
 
 
 class SessionNoteUpdate(BaseModel):
@@ -42,16 +43,12 @@ class SessionNoteUpdate(BaseModel):
     gm_notes: Optional[str] = None
     music_url: Optional[str] = None
     music_description: Optional[str] = None
-    is_visible_to_players: Optional[bool] = None
-
-
-class SessionNoteVisibilityUpdate(BaseModel):
-    is_visible_to_players: bool
 
 
 class SessionNoteResponse(BaseModel):
     id: int
     campaign_id: int
+    world_id: int  # where its grants live (the "Shared with" picker calls the world's grant routes)
     session_number: Optional[int] = None
     title: str
     real_world_date: Optional[date] = None
@@ -69,7 +66,8 @@ class SessionNoteResponse(BaseModel):
     gm_notes: Optional[str] = None
     music_url: Optional[str] = None
     music_description: Optional[str] = None
-    is_visible_to_players: bool
+    is_shared: Optional[bool] = None  # GM only: shared with anyone
+    revealed_sections: List[str] = []
     npc_links: List["SessionNoteNPCResponse"] = []
     location_links: List["SessionNoteLocationResponse"] = []
     event_links: List["SessionNoteEventResponse"] = []
@@ -97,7 +95,8 @@ class SessionNoteListItem(BaseModel):
     absolute_year: Optional[int] = None
     era_dates: List[EraDate] = []
     summary: Optional[str] = None
-    is_visible_to_players: bool
+    is_shared: Optional[bool] = None  # GM only: shared with anyone
+    revealed_sections: List[str] = []
     created_at: datetime
 
     class Config:

@@ -14,10 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
-  ArrowLeft, EyeOff, Pencil, Trash2, Upload, Plus, Share2,
-  MapPin, X, Check, Map, Loader2, ZoomIn, ZoomOut,
-  Link, Users, ExternalLink, Move, UserCircle, Shield,
-  Leaf, Wind, Sword, BookOpen, LandPlot, GitBranch, Clock, Scroll,
+  ArrowLeft, EyeOff, Pencil, Trash2, Upload, Plus, MapPin, X, Check, Map, Loader2, ZoomIn, ZoomOut, Link, Users, ExternalLink, Move, UserCircle, Shield, Leaf, Wind, Sword, BookOpen, LandPlot, GitBranch, Clock, Scroll, Eye,
 } from 'lucide-react';
 import { useContentScope, scopeBasePath, isWorldScope } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
@@ -531,7 +528,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
               {location.location_type && <Badge variant="secondary">{location.location_type}</Badge>}
               {location.status && <Badge variant="outline">{location.status}</Badge>}
               {!asPlayer && (location.is_shared
-                ? <Badge variant="secondary" className="text-xs gap-1" data-testid="location-shared"><Share2 className="w-3 h-3" /> Shared</Badge>
+                ? <Badge variant="secondary" className="text-xs gap-1" data-testid="location-shared"><Eye className="w-3 h-3" /> Shared</Badge>
                 : <Badge variant="outline" className="text-xs gap-1" data-testid="location-not-shared"><EyeOff className="w-3 h-3" /> Not shared</Badge>)}
             </div>
           </div>
@@ -1254,8 +1251,8 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                               {s.real_world_date && (
                                 <span className="text-xs text-muted-foreground">{s.real_world_date}</span>
                               )}
-                              {!s.is_visible_to_players && (
-                                <Badge variant="outline" className="text-xs gap-1"><EyeOff className="w-3 h-3" /> Hidden</Badge>
+                              {s.is_shared === false && (
+                                <Badge variant="outline" className="text-xs gap-1"><EyeOff className="w-3 h-3" /> Not shared</Badge>
                               )}
                             </div>
                           </div>

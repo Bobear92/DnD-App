@@ -1,6 +1,6 @@
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from auth.models import User
@@ -49,9 +49,11 @@ def delete_world(world_id: int, current_user: User = Depends(get_current_user), 
 # Grants live on the world whichever address the content was opened from: the content row carries its world_id.
 
 @router.get("/{world_id}/grantees", response_model=GranteesResponse)
-def get_grantees(world_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """The campaigns and players the GM can share world content with (GM only)."""
-    return service.get_grantees(db, world_id, current_user.id)
+def get_grantees(world_id: int, content_type: Optional[str] = Query(None), content_id: Optional[int] = Query(None),
+                 current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The campaigns and players the GM can share world content with (GM only). Given a piece of campaign-scoped
+    content (`?content_type=session&content_id=N`), only that piece's campaign and its players."""
+    return service.get_grantees(db, world_id, current_user.id, content_type, content_id)
 
 
 @router.get("/{world_id}/grants/{content_type}/{content_id}", response_model=ContentGrantsResponse)

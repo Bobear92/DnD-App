@@ -13,12 +13,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import {
-  Loader2, Plus, Trash2, Clock, EyeOff, Share2, ArrowUp, ArrowDown, ArrowUpDown,
+  Loader2, Plus, Trash2, Clock, EyeOff, ArrowUp, ArrowDown, ArrowUpDown,
   ChevronDown, ChevronRight, Scroll, MoveRight, Users, CalendarDays,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
+import VisibilityButton from '@/shared/components/VisibilityButton';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -209,10 +210,7 @@ function TimelineEventCard({
           >
             <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
               onClick={() => onEdit(event)}>Edit</Button>
-            <Button size="sm" variant="ghost" className="h-6 w-6 p-0"
-              onClick={() => onShare(event)} title="Sharing" aria-label={`Sharing: ${event.title}`}>
-              <Share2 className="w-3 h-3" />
-            </Button>
+            <VisibilityButton size="xs" onClick={() => onShare(event)} shared={event.is_shared} name={event.title} />
             <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
               onClick={() => onDelete(event.id)}>
               <Trash2 className="w-3 h-3" />
@@ -463,9 +461,9 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
                   </button>
                   <div className="flex items-center gap-2 shrink-0">
                     {s.real_world_date && <span className="text-xs text-muted-foreground">{s.real_world_date}</span>}
-                    {isGm && !s.is_visible_to_players && (
+                    {isGm && s.is_shared === false && (
                       <Badge variant="outline" className="text-xs gap-1 py-0">
-                        <EyeOff className="w-3 h-3" />Hidden
+                        <EyeOff className="w-3 h-3" />Not shared
                       </Badge>
                     )}
                   </div>
@@ -719,10 +717,7 @@ function EraManagementRow({ era, isGm, eraSort, isFirst, isLast, onMoveUp, onMov
               </Button>
             </>
           )}
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-xs"
-            onClick={() => onShare(era)} title="Sharing" aria-label={`Sharing: ${era.name}`}>
-            <Share2 className="w-3.5 h-3.5" />
-          </Button>
+          <VisibilityButton onClick={() => onShare(era)} shared={era.is_shared} name={era.name} />
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setShowEdit(true)}>Edit</Button>
           <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive hover:text-destructive"
             onClick={() => onDelete(era.id)}>
@@ -1046,10 +1041,7 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                   <div className="flex items-center gap-1 mt-2" onClick={e => e.stopPropagation()}>
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
                       onClick={() => onEdit(event)}>Edit</Button>
-                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0"
-                      onClick={() => onShare(event)} title="Sharing" aria-label={`Sharing: ${event.title}`}>
-                      <Share2 className="w-3 h-3" />
-                    </Button>
+                    <VisibilityButton size="xs" onClick={() => onShare(event)} shared={event.is_shared} name={event.title} />
                     <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
                       onClick={() => onDelete(event.id)}>
                       <Trash2 className="w-3 h-3" />

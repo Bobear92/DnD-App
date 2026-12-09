@@ -37,4 +37,10 @@ describe('revealService', () => {
     await revealService.getGrantees(5);
     expect(mockApi.get).toHaveBeenCalledWith('/5/grantees');
   });
+
+  it('getGrantees given a piece asks for its grantees (a session: only its own campaign and players)', async () => {
+    mockApi.get.mockResolvedValue({ data: { campaigns: [], players: [] } });
+    await revealService.getGrantees(5, 'session', 12);
+    expect(mockApi.get).toHaveBeenCalledWith('/5/grantees', { params: { content_type: 'session', content_id: 12 } });
+  });
 });
