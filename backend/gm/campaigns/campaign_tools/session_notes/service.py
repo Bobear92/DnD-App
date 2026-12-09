@@ -52,11 +52,11 @@ def _require_member(db: Session, campaign_id: int, user_id: int) -> CampaignMemb
 
 # ── Response builder ──────────────────────────────────────────────────────────
 
-def _npc_view(db: Session, campaign_id: int, user_id: Optional[int], is_player: bool):
-    """Which NPCs a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
+def _link_view(db: Session, campaign_id: int, user_id: Optional[int], is_player: bool, content_type: str = "npc"):
+    """Which NPCs / locations a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
     if not is_player:
         return None
-    return content_view(db, user_id, world_of_campaign(db, campaign_id), "npc", role="player")
+    return content_view(db, user_id, world_of_campaign(db, campaign_id), content_type, role="player")
 
 
 def _session_to_response(db: Session, session: SessionNote, is_player: bool,
@@ -65,7 +65,8 @@ def _session_to_response(db: Session, session: SessionNote, is_player: bool,
     era_dates = _compute_era_dates(
         db, world_of_campaign(db, session.campaign_id), session.absolute_year, session.month_order, session.day, is_player
     )
-    npc_view = _npc_view(db, session.campaign_id, user_id, is_player)
+    npc_view = _link_view(db, session.campaign_id, user_id, is_player)
+    location_view = _link_view(db, session.campaign_id, user_id, is_player, "location")
     session.era_dates = era_dates
 
     npc_links_raw = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session.id).all()
@@ -83,7 +84,7 @@ def _session_to_response(db: Session, session: SessionNote, is_player: bool,
     location_links = []
     for link in loc_links_raw:
         loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (not is_player or loc.is_visible_to_players):
+        if loc and (location_view is None or location_view.can_see(loc.id)):
             location_links.append(SessionNoteLocationResponse(
                 id=link.id, session_id=link.session_id, location_id=link.location_id,
                 location_name=loc.name, description=link.description, created_at=link.created_at,
@@ -295,7 +296,7 @@ def list_npc_links(db: Session, campaign_id: int, session_id: int, user_id: int)
     if is_player and not session.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
 
-    npc_view = _npc_view(db, campaign_id, user_id, is_player)
+    npc_view = _link_view(db, campaign_id, user_id, is_player)
     links = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session_id).all()
     result = []
     for link in links:
@@ -350,11 +351,12 @@ def list_location_links(db: Session, campaign_id: int, session_id: int, user_id:
     if is_player and not session.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
 
+    location_view = _link_view(db, campaign_id, user_id, is_player, "location")
     links = db.query(SessionNoteLocation).filter(SessionNoteLocation.session_id == session_id).all()
     result = []
     for link in links:
         loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (not is_player or loc.is_visible_to_players):
+        if loc and (location_view is None or location_view.can_see(loc.id)):
             result.append(SessionNoteLocationResponse(
                 id=link.id, session_id=link.session_id, location_id=link.location_id,
                 location_name=loc.name, description=link.description, created_at=link.created_at,

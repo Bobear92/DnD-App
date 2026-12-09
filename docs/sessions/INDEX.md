@@ -9,7 +9,8 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 
 | Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
 |---|---|---|---|---|---|---|---|---|
-| 2026-12-08 | 15:42 | [T2](2026-12/08/1542_t2.md) | — |  |  | okay lets start T2 | 13 |  |
+| 2026-12-08 | 18:07 | [Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) | campaign-tools | build, qa, worlds, visibility, campaign-tools, migration, security, user-rule, worldbuilding-demo | wrong-surface, rework | World vs campaign T3 — location/map/pin flags become grants; top location IS the Locations page; player-rooted tree | 16 | ⚠ |
+| 2026-12-08 | 15:42 | [World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) | campaign-tools | build, qa, worlds, visibility, campaign-tools, campaign-settings, migration, security, worldbuilding-demo | wrong-surface, mechanism-extended | Grants replace the NPC visibility flag (pieces + sections, campaign/player); campaign status active\|ended | 14 | ⚠ |
 | 2026-12-08 | 13:08 | [Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) | campaign-tools | build, docs, worlds, visibility, campaign-tools, campaign-mode, worldbuilding-demo, migration, security, claude-md, tooling, guard-test | rework | Designed + ticketed World vs campaign; built T1 (worlds own NPCs/locations/calendar/timeline) and T1b (world-level pages) | 13 | ⚠ |
 | 2026-12-08 | 12:02 | [January demo roadmap and AI-workflow trim](2026-12/08/1202_january-demo-roadmap-planning.md) | tooling | docs, tooling, consolidation, claude-md, ai-workflow, worldbuilding-demo |  | Planned the Jan world-building demo; folded 3 duplicate agents into skills, CLAUDE.md 54→44 KB, budget 48 KB | 5 |  |
 
@@ -46,10 +47,10 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 - **battle-master** — [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
 - **bonus-proficiencies** — [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **bugfix** — [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md)
-- **build** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
+- **build** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **campaign-mode** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
-- **campaign-settings** — [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
-- **campaign-tools** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
+- **campaign-settings** — [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
+- **campaign-tools** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
 - **cavalier** — [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
 - **champion** — [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
 - **character-context** — [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md)
@@ -83,10 +84,10 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 - **items-tab** — [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **level-up-wizard** — [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md)
 - **max-hp** — [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md)
-- **migration** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
+- **migration** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-15 World-building-only campaign mode](2026-11/15/1257_world-building-only-toggle.md)
 - **prose-signoff** — [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **psi-warrior** — [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
-- **qa** — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
+- **qa** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **race-traits** — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md)
 - **rapid-strike** — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md)
 - **rest-endpoint** — [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md)
@@ -98,7 +99,7 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 - **samurai** — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md)
 - **save-features** — [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md)
 - **save-proficiencies** — [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md)
-- **security** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md)
+- **security** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md)
 - **seed-data** — [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md)
 - **session-logs** — [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
 - **skill-bonuses** — [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md)
@@ -112,32 +113,33 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 - **tireless-spirit** — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md)
 - **tool-checks** — [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **tooling** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-12-08 January demo roadmap and AI-workflow trim](2026-12/08/1202_january-demo-roadmap-planning.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-23 CLAUDE.md trim to 53 KB](2026-11/23/1853_claude-md-file-cleanup.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
-- **user-rule** — [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
-- **visibility** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md)
+- **user-rule** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-11-23 Post-deploy tickets T2-T6, releases v0.2-v0.4](2026-11/23/2326_ship-issue.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
+- **visibility** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md)
 - **weapon-reach** — [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
-- **worldbuilding-demo** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-12-08 January demo roadmap and AI-workflow trim](2026-12/08/1202_january-demo-roadmap-planning.md)
-- **worlds** — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md)
+- **worldbuilding-demo** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-12-08 January demo roadmap and AI-workflow trim](2026-12/08/1202_january-demo-roadmap-planning.md)
+- **worlds** — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md)
 
 ## Issues
 
 - **raw-correction** (2) — [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
+- **wrong-surface** (2) — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md)
 - **computed-not-shown** (2) — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
-- **mechanism-extended** (3) — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
+- **mechanism-extended** (4) — [2026-12-08 World vs campaign T2 — NPC grants](2026-12/08/1542_t2.md) · [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md) · [2026-10-28 Samurai subclass built to level 20](2026-10/28/1534_samurai-fighter-subclass-build.md) · [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
 - **prose-to-mechanic** (1) — [2026-10-26 Rune Knight finished to level 20](2026-10/26/1428_rune-knight-subclass-qa.md)
-- **rework** (5) — [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 CLAUDE.md trim to 53 KB](2026-11/23/1853_claude-md-file-cleanup.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
+- **rework** (6) — [2026-12-08 Locations, maps and pins move to grants (T3)](2026-12/08/1807_t3-work-after-t2.md) · [2026-12-08 Worlds own shared content (T1, T1b)](2026-12/08/1308_campaign-settings-and-permissions-rework.md) · [2026-11-23 CLAUDE.md trim to 53 KB](2026-11/23/1853_claude-md-file-cleanup.md) · [2026-11-15 First production deploy, T1–T10 complete](2026-11/15/1750_first-production-deployment-plan.md) · [2026-11-14 Fighter and shared-systems consolidation pass](2026-11/14/1135_fighter-subclass-code-simplification-review.md) · [2026-10-26 Session logs, Fighter retro, Rune Knight plan](2026-10/26/1353_session-logs-and-fighter-retro.md)
 - **presentation** (1) — [2026-11-04 Samurai QA and Fighter retro update](2026-11/04/0826_frontend-and-backend-startup-for-samurai-qa.md)
 
 ### Issues by class / subclass
 
-| Subject | raw-correction | computed-not-shown | mechanism-extended | prose-to-mechanic | rework | presentation |
-|---|---|---|---|---|---|---|
-| fighter | 2 | 2 | 3 | 1 | 2 | 1 |
-| champion |  |  |  |  | 1 |  |
-| battle-master |  |  |  |  | 1 |  |
-| eldritch-knight |  |  |  |  | 1 |  |
-| arcane-archer |  |  |  |  | 1 |  |
-| cavalier |  |  |  |  | 1 |  |
-| echo-knight |  |  |  |  | 1 |  |
-| psi-warrior |  |  |  |  | 1 |  |
-| rune-knight | 1 | 1 | 1 | 1 | 1 |  |
-| samurai | 1 | 1 | 2 |  |  | 1 |
+| Subject | raw-correction | wrong-surface | computed-not-shown | mechanism-extended | prose-to-mechanic | rework | presentation |
+|---|---|---|---|---|---|---|---|
+| fighter | 2 |  | 2 | 3 | 1 | 2 | 1 |
+| champion |  |  |  |  |  | 1 |  |
+| battle-master |  |  |  |  |  | 1 |  |
+| eldritch-knight |  |  |  |  |  | 1 |  |
+| arcane-archer |  |  |  |  |  | 1 |  |
+| cavalier |  |  |  |  |  | 1 |  |
+| echo-knight |  |  |  |  |  | 1 |  |
+| psi-warrior |  |  |  |  |  | 1 |  |
+| rune-knight | 1 |  | 1 | 1 | 1 | 1 |  |
+| samurai | 1 |  | 1 | 2 |  |  | 1 |

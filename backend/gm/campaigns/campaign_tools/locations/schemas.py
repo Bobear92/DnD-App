@@ -18,7 +18,6 @@ class LocationCreate(BaseModel):
     gm_notes: Optional[str] = None
     location_type: Optional[str] = Field(None, max_length=100)
     status: Optional[str] = Field(None, max_length=100)
-    is_visible_to_players: bool = Field(default=False)
     # Hierarchy
     parent_location_id: Optional[int] = None
     is_top_level: bool = Field(default=False)
@@ -39,6 +38,9 @@ class LocationCreate(BaseModel):
     threats: Optional[str] = None
     available_services: Optional[str] = None
     points_of_interest: Optional[str] = None
+    # Share the new location (all of it) with this campaign of the world — the session link card's "visible to
+    # players" box. Otherwise it starts unshared; the GM shares it on its Sharing tab.
+    share_with_campaign_id: Optional[int] = None
 
 
 class LocationUpdate(BaseModel):
@@ -47,7 +49,6 @@ class LocationUpdate(BaseModel):
     gm_notes: Optional[str] = None
     location_type: Optional[str] = Field(None, max_length=100)
     status: Optional[str] = Field(None, max_length=100)
-    is_visible_to_players: Optional[bool] = None
     # Hierarchy
     parent_location_id: Optional[int] = None
     is_top_level: Optional[bool] = None
@@ -78,7 +79,6 @@ class LocationResponse(BaseModel):
     gm_notes: Optional[str] = None
     location_type: Optional[str] = None
     status: Optional[str] = None
-    is_visible_to_players: bool
     # Hierarchy
     parent_location_id: Optional[int] = None
     is_top_level: bool = False
@@ -99,6 +99,9 @@ class LocationResponse(BaseModel):
     threats: Optional[str] = None
     available_services: Optional[str] = None
     points_of_interest: Optional[str] = None
+    # Visibility (gm/worlds/visibility.py): a player gets only the shared sections' fields; GM gets is_shared.
+    revealed_sections: List[str] = []
+    is_shared: Optional[bool] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -113,12 +116,13 @@ class LocationListItem(BaseModel):
     description: Optional[str] = None
     location_type: Optional[str] = None
     status: Optional[str] = None
-    is_visible_to_players: bool
     # Hierarchy
     parent_location_id: Optional[int] = None
     is_top_level: bool = False
     is_unknown: bool = False
     pin_child_ids: List[int] = []
+    revealed_sections: List[str] = []
+    is_shared: Optional[bool] = None  # GM only: shared with someone
     created_at: datetime
 
     class Config:
@@ -178,7 +182,7 @@ class LocationMapResponse(BaseModel):
     location_id: int
     name: str
     image_path: str
-    is_visible_to_players: bool
+    is_shared: Optional[bool] = None  # GM only: shared with someone
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -194,7 +198,6 @@ class MapPinCreate(BaseModel):
     label: Optional[str] = Field(None, max_length=200)
     description: Optional[str] = None
     linked_location_id: Optional[int] = None
-    is_visible_to_players: bool = Field(default=False)
 
 
 class MapPinUpdate(BaseModel):
@@ -203,7 +206,6 @@ class MapPinUpdate(BaseModel):
     label: Optional[str] = Field(None, max_length=200)
     description: Optional[str] = None
     linked_location_id: Optional[int] = None
-    is_visible_to_players: Optional[bool] = None
 
 
 class MapPinResponse(BaseModel):
@@ -213,8 +215,9 @@ class MapPinResponse(BaseModel):
     y_percent: float
     label: Optional[str] = None
     description: Optional[str] = None
-    linked_location_id: Optional[int] = None
-    is_visible_to_players: bool
+    linked_location_id: Optional[int] = None  # None for a player who cannot see the linked location
+    revealed_sections: List[str] = []
+    is_shared: Optional[bool] = None  # GM only: shared with someone
     created_at: datetime
     updated_at: Optional[datetime] = None
 

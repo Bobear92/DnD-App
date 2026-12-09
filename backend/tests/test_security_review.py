@@ -15,7 +15,7 @@ Anyone can register and create a campaign — so "the GM of campaign B" below is
 import io
 
 from shared.file_storage import get_storage
-from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
+from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign, share_with_campaign
 
 LOC = lambda cid: f"/api/gm/campaigns/{cid}/locations"
 NPCS = "/api/gm/campaigns/npcs"
@@ -32,8 +32,10 @@ def _stored(key):
 
 
 def _location(client, h, cid, name="Loc", visible=True):
-    r = client.post(LOC(cid), json={"name": name, "is_visible_to_players": visible}, headers=h)
+    r = client.post(LOC(cid), json={"name": name}, headers=h)
     assert r.status_code == 201, r.text
+    if visible:
+        share_with_campaign(client, h, "location", r.json()["id"], cid)
     return r.json()["id"]
 
 
@@ -61,7 +63,7 @@ def _two_campaigns(client):
     lid_a = _location(client, h_a, cid_a, "Victim World")
     m = _map(client, h_a, cid_a, lid_a)
     pin = client.post(f"{LOC(cid_a)}/{lid_a}/maps/{m['id']}/pins",
-                      json={"x_percent": 5, "y_percent": 5, "label": "Secret", "is_visible_to_players": False},
+                      json={"x_percent": 5, "y_percent": 5, "label": "Secret"},
                       headers=h_a)
     assert pin.status_code == 201, pin.text
     return h_a, h_b, cid_a, cid_b, lid_a, m, pin.json()["id"]
@@ -76,12 +78,15 @@ class TestCrossCampaignLocationChildren:
         maps = client.get(f"{LOC(cid_a)}/{lid_a}/maps", headers=h_a).json()
         assert [x["id"] for x in maps] == [m["id"]]
 
-    def test_cannot_toggle_another_campaigns_map_visibility(self, client):
-        h_a, h_b, cid_a, cid_b, lid_a, m, _ = _two_campaigns(client)
-        r = client.patch(f"{LOC(cid_b)}/{lid_a}/maps/{m['id']}/visibility", headers=h_b)
-        assert r.status_code == 404
+    def test_cannot_share_another_worlds_map_or_pin(self, client):
+        h_a, h_b, cid_a, cid_b, lid_a, m, pin_id = _two_campaigns(client)
+        wid_b = client.get(f"/api/gm/campaigns/{cid_b}", headers=h_b).json()["world_id"]
+        body = {"grantee_type": "campaign", "grantee_id": cid_b, "piece": True, "sections": []}
+        for ctype, cid in (("location", lid_a), ("map", m["id"]), ("pin", pin_id)):
+            assert client.put(f"/api/gm/worlds/{wid_b}/grants/{ctype}/{cid}", json=body,
+                              headers=h_b).status_code == 404, ctype
         maps = client.get(f"{LOC(cid_a)}/{lid_a}/maps", headers=h_a).json()
-        assert maps[0]["is_visible_to_players"] == m["is_visible_to_players"]
+        assert maps[0]["is_shared"] is False
 
     def test_cannot_read_or_change_another_campaigns_pins(self, client):
         h_a, h_b, cid_a, cid_b, lid_a, m, pin_id = _two_campaigns(client)

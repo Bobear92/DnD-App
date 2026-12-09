@@ -115,8 +115,7 @@ def get_grantees(db: Session, world_id: int, user_id: int) -> dict:
 
 def _require_content_in_world(db: Session, world_id: int, content_type: str, content_id: int):
     spec = get_type(content_type)
-    row = db.query(spec.model).filter(spec.model.id == content_id, spec.model.world_id == world_id).first()
-    if row is None:
+    if spec.world_of(db, content_id) != world_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{spec.label} not found in this world")
     return spec
 

@@ -37,11 +37,6 @@ const locationService = {
     await api.delete(`/${scopeApiPath(scope)}/locations/${locationId}`);
   },
 
-  toggleLocationVisibility: async (scope, locationId) => {
-    const res = await api.patch(`/${scopeApiPath(scope)}/locations/${locationId}/visibility`);
-    return res.data;
-  },
-
   // Maps
   getMaps: async (scope, locationId) => {
     const res = await api.get(`/${scopeApiPath(scope)}/locations/${locationId}/maps`);
@@ -60,11 +55,6 @@ const locationService = {
 
   deleteMap: async (scope, locationId, mapId) => {
     await api.delete(`/${scopeApiPath(scope)}/locations/${locationId}/maps/${mapId}`);
-  },
-
-  toggleMapVisibility: async (scope, locationId, mapId) => {
-    const res = await api.patch(`/${scopeApiPath(scope)}/locations/${locationId}/maps/${mapId}/visibility`);
-    return res.data;
   },
 
   // Pins

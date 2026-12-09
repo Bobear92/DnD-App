@@ -22,7 +22,10 @@ from sqlalchemy import Boolean, Enum as SQLEnum, Float, Integer, JSON, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
 
 from shared.enums import OwnerType
-from tests.conftest import _SessionLocal, make_user, make_campaign, invite_player, share_npc_with_campaign
+from tests.conftest import (
+    _SessionLocal, make_user, make_campaign, make_campaign_in_world, make_world, invite_player, share,
+    share_npc_with_campaign, share_with_campaign,
+)
 
 from players.races.models import Race
 from players.backgrounds.models import Background
@@ -154,8 +157,17 @@ TINY_PNG = (
 )
 
 
-def _location(client, h, cid, name, visible):
-    r = client.post(LOC(cid), json={"name": name, "is_visible_to_players": visible}, headers=h)
+def _location(client, h, cid, name, visible, **fields):
+    r = client.post(LOC(cid), json={"name": name, **fields}, headers=h)
+    assert r.status_code == 201, r.text
+    if visible:
+        share_with_campaign(client, h, "location", r.json()["id"], cid)
+    return r.json()["id"]
+
+
+def _pin(client, h, cid, lid, mid, label, **fields):
+    r = client.post(f"{LOC(cid)}/{lid}/maps/{mid}/pins", json={"x_percent": 5, "y_percent": 5, "label": label,
+                                                               **fields}, headers=h)
     assert r.status_code == 201, r.text
     return r.json()["id"]
 
@@ -190,7 +202,7 @@ class TestHiddenLocationChildren:
         h_gm, h_p, cid, _, shown = self._setup(client)
         map_id = _map(client, h_gm, cid, shown)  # maps start hidden from players
         assert client.get(f"{LOC(cid)}/{shown}/maps/{map_id}/pins", headers=h_p).status_code == 403
-        client.patch(f"{LOC(cid)}/{shown}/maps/{map_id}/visibility", headers=h_gm)
+        share_with_campaign(client, h_gm, "map", map_id, cid)
         assert client.get(f"{LOC(cid)}/{shown}/maps/{map_id}/pins", headers=h_p).status_code == 200
 
     def test_hidden_location_is_not_the_other_side_of_a_visible_relationship(self, client):
@@ -352,3 +364,184 @@ class TestLeakNpc:
         links = client.get(f"/api/characters/{char}/npcs", headers=h_p).json()
         assert [l["npc_name"] for l in links] == ["Shown"]
         assert links[0]["npc_race"] is None  # identity not shared
+
+
+def _player_setup(client):
+    """GM + one player in one campaign. Returns (h_gm, h_p, uid_p, cid)."""
+    h_gm, _ = make_user(client, 1)
+    h_p, uid_p = make_user(client, 2)
+    cid = make_campaign(client, h_gm)
+    invite_player(client, h_gm, cid, uid_p)
+    return h_gm, h_p, uid_p, cid
+
+
+class TestLeakLocation:
+    """A hidden location is never named — not by id, not by name — through any other surface (T3)."""
+
+    def test_not_listed_and_not_readable(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        hidden = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        _location(client, h_gm, cid, "Town", visible=True)
+        assert [l["name"] for l in client.get(LOC(cid), headers=h_p).json()] == ["Town"]
+        assert client.get(f"{LOC(cid)}/{hidden}", headers=h_p).status_code == 403
+
+    def test_not_named_as_a_visible_locations_parent(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        parent = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        child = _location(client, h_gm, cid, "Cellar", visible=True, parent_location_id=parent)
+        assert client.get(f"{LOC(cid)}/{child}", headers=h_p).json()["parent_location_id"] is None
+        assert client.get(LOC(cid), headers=h_p).json()[0]["parent_location_id"] is None
+        assert client.get(f"{LOC(cid)}/{child}", headers=h_gm).json()["parent_location_id"] == parent
+
+    def test_not_named_through_a_visible_pins_link_or_the_tree(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        town = _location(client, h_gm, cid, "Town", visible=True)
+        hidden = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        mid = _map(client, h_gm, cid, town)
+        share_with_campaign(client, h_gm, "map", mid, cid)
+        pin = _pin(client, h_gm, cid, town, mid, "A cave", linked_location_id=hidden)
+        share_with_campaign(client, h_gm, "pin", pin, cid)
+        pins = client.get(f"{LOC(cid)}/{town}/maps/{mid}/pins", headers=h_p).json()
+        assert [p["label"] for p in pins] == ["A cave"] and pins[0]["linked_location_id"] is None
+        listed = {l["id"]: l for l in client.get(LOC(cid), headers=h_p).json()}
+        assert listed[town]["pin_child_ids"] == []
+        gm_listed = {l["id"]: l for l in client.get(LOC(cid), headers=h_gm).json()}
+        assert gm_listed[town]["pin_child_ids"] == [hidden]
+
+    def test_not_named_through_session_or_timeline_links(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        shown = _location(client, h_gm, cid, "Town", visible=True)
+        hidden = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "is_visible_to_players": True},
+                        headers=h_gm).json()["id"]
+        for loc in (shown, hidden):
+            client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/locations", json={"location_id": loc}, headers=h_gm)
+            client.post(f"/api/gm/campaigns/{cid}/timeline/{e}/locations", json={"location_id": loc}, headers=h_gm)
+        for url in (f"/api/gm/campaigns/{cid}/sessions/{s}", f"/api/gm/campaigns/{cid}/timeline/{e}"):
+            assert {l["location_name"] for l in client.get(f"{url}/locations", headers=h_p).json()} == {"Town"}
+            detail = client.get(url, headers=h_p).json()
+            assert {l["location_name"] for l in detail["location_links"]} == {"Town"}
+            assert "Secret Lair" not in client.get(url, headers=h_p).text
+
+    def test_not_named_as_an_npcs_last_known_location(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        hidden = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        r = client.post("/api/gm/campaigns/npcs", json={"campaign_id": cid, "name": "Mira", "race": "Elf"}, headers=h_gm)
+        assert r.status_code == 201, r.text
+        npc = r.json()["id"]
+        client.put(f"/api/gm/campaigns/npcs/{npc}", json={"last_known_location_id": hidden}, headers=h_gm)
+        share_npc_with_campaign(client, h_gm, npc, cid)  # whereabouts included
+        assert client.get(f"/api/gm/campaigns/npcs/{npc}", headers=h_p).json()["last_known_location_id"] is None
+        listed = client.get(f"/api/gm/campaigns/npcs/campaign/{cid}", headers=h_p).json()
+        assert listed[0]["last_known_location_id"] is None
+        share_with_campaign(client, h_gm, "location", hidden, cid)
+        assert client.get(f"/api/gm/campaigns/npcs/{npc}", headers=h_p).json()["last_known_location_id"] == hidden
+
+    def test_unshared_sections_blanked_everywhere(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        loc = _location(client, h_gm, cid, "Town", visible=False, description="Quiet", rumors="Cult below",
+                        gm_notes="It IS the cult")
+        share_with_campaign(client, h_gm, "location", loc, cid, sections=["details"])
+        for body in (client.get(f"{LOC(cid)}/{loc}", headers=h_p).json(), client.get(LOC(cid), headers=h_p).json()[0]):
+            assert body["description"] == "Quiet"
+            assert body.get("rumors") is None and body.get("gm_notes") is None
+
+
+class TestLeakMap:
+    """A hidden map is never returned, and nothing on it is reachable (T3)."""
+
+    def test_two_players_see_different_maps_of_the_same_location(self, client):
+        h_gm, _ = make_user(client, 1)
+        h_a, uid_a = make_user(client, 2)
+        h_b, uid_b = make_user(client, 3)
+        wid = make_world(client, h_gm)
+        ca = make_campaign_in_world(client, h_gm, wid, name="A")
+        cb = make_campaign_in_world(client, h_gm, wid, name="B")
+        invite_player(client, h_gm, ca, uid_a)
+        invite_player(client, h_gm, cb, uid_b)
+        loc = _location(client, h_gm, ca, "Yaara", visible=False)
+        share(client, h_gm, wid, "location", loc, campaign_id=ca)
+        share(client, h_gm, wid, "location", loc, campaign_id=cb)
+        m_a, m_b = _map(client, h_gm, ca, loc), _map(client, h_gm, ca, loc)
+        share(client, h_gm, wid, "map", m_a, campaign_id=ca)
+        share(client, h_gm, wid, "map", m_b, user_id=uid_b)
+        assert [m["id"] for m in client.get(f"{LOC(ca)}/{loc}/maps", headers=h_a).json()] == [m_a]
+        assert [m["id"] for m in client.get(f"{LOC(cb)}/{loc}/maps", headers=h_b).json()] == [m_b]
+        assert client.get(f"{LOC(ca)}/{loc}/maps/{m_b}/pins", headers=h_a).status_code == 403
+        assert client.get(f"{LOC(cb)}/{loc}/maps/{m_a}/pins", headers=h_b).status_code == 403
+
+    def test_a_hidden_maps_pins_never_returned_even_when_the_pins_are_shared(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        loc = _location(client, h_gm, cid, "Town", visible=True)
+        mid = _map(client, h_gm, cid, loc)
+        pin = _pin(client, h_gm, cid, loc, mid, "Treasure")
+        share_with_campaign(client, h_gm, "pin", pin, cid)
+        assert client.get(f"{LOC(cid)}/{loc}/maps", headers=h_p).json() == []
+        resp = client.get(f"{LOC(cid)}/{loc}/maps/{mid}/pins", headers=h_p)
+        assert resp.status_code == 403 and "Treasure" not in resp.text
+
+    def test_a_shared_map_of_a_hidden_location_stays_hidden(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        loc = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        mid = _map(client, h_gm, cid, loc)
+        share_with_campaign(client, h_gm, "map", mid, cid)
+        assert client.get(f"{LOC(cid)}/{loc}/maps", headers=h_p).status_code == 403
+        assert client.get(f"{LOC(cid)}/{loc}/maps/{mid}/pins", headers=h_p).status_code == 403
+
+    def test_gm_marker(self, client):
+        h_gm, _, _, cid = _player_setup(client)
+        loc = _location(client, h_gm, cid, "Town", visible=True)
+        shown, hidden = _map(client, h_gm, cid, loc), _map(client, h_gm, cid, loc)
+        share_with_campaign(client, h_gm, "map", shown, cid)
+        maps = client.get(f"{LOC(cid)}/{loc}/maps", headers=h_gm).json()
+        assert {m["id"]: m["is_shared"] for m in maps} == {shown: True, hidden: False}
+
+    def test_grants_api_finds_the_maps_world(self, client):
+        h_gm, _, _, cid = _player_setup(client)
+        loc = _location(client, h_gm, cid, "Town", visible=True)
+        mid = _map(client, h_gm, cid, loc)
+        other = make_world(client, h_gm, name="Elsewhere")
+        assert client.get(f"/api/gm/worlds/{other}/grants/map/{mid}", headers=h_gm).status_code == 404
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        body = client.get(f"/api/gm/worlds/{wid}/grants/map/{mid}", headers=h_gm).json()
+        assert body["sections"] == [] and body["grants"] == []
+
+
+class TestLeakPin:
+    """A hidden pin is never returned; its description is a section of its own (T3)."""
+
+    def _setup(self, client):
+        h_gm, h_p, uid_p, cid = _player_setup(client)
+        loc = _location(client, h_gm, cid, "Town", visible=True)
+        mid = _map(client, h_gm, cid, loc)
+        share_with_campaign(client, h_gm, "map", mid, cid)
+        return h_gm, h_p, uid_p, cid, loc, mid
+
+    def test_hidden_pin_not_returned(self, client):
+        h_gm, h_p, _, cid, loc, mid = self._setup(client)
+        _pin(client, h_gm, cid, loc, mid, "Hidden Door", description="Behind the bookcase")
+        shown = _pin(client, h_gm, cid, loc, mid, "Well")
+        share_with_campaign(client, h_gm, "pin", shown, cid)
+        resp = client.get(f"{LOC(cid)}/{loc}/maps/{mid}/pins", headers=h_p)
+        assert [p["label"] for p in resp.json()] == ["Well"]
+        assert "Hidden Door" not in resp.text and "bookcase" not in resp.text
+
+    def test_description_is_a_section(self, client):
+        h_gm, h_p, uid_p, cid, loc, mid = self._setup(client)
+        pin = _pin(client, h_gm, cid, loc, mid, "Cave", description="A dragon sleeps here")
+        share_with_campaign(client, h_gm, "pin", pin, cid, sections=[])
+        got = client.get(f"{LOC(cid)}/{loc}/maps/{mid}/pins", headers=h_p).json()[0]
+        assert got["label"] == "Cave" and got["description"] is None and got["revealed_sections"] == []
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        share(client, h_gm, wid, "pin", pin, user_id=uid_p, piece=False, sections=["description"])
+        got = client.get(f"{LOC(cid)}/{loc}/maps/{mid}/pins", headers=h_p).json()[0]
+        assert got["description"] == "A dragon sleeps here" and got["revealed_sections"] == ["description"]
+
+    def test_a_hidden_pin_does_not_place_a_visible_child_in_the_tree(self, client):
+        h_gm, h_p, _, cid, loc, mid = self._setup(client)
+        child = _location(client, h_gm, cid, "Cellar", visible=True)
+        _pin(client, h_gm, cid, loc, mid, "Trapdoor", linked_location_id=child)
+        listed = {l["id"]: l for l in client.get(LOC(cid), headers=h_p).json()}
+        assert listed[loc]["pin_child_ids"] == []

@@ -789,7 +789,7 @@ function LocationLinkCard({ items, isGm, allOptions, onAdd, onRemove, onCreate, 
                 />
                 <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
                   <input type="checkbox" checked={newVisible} onChange={e => setNewVisible(e.target.checked)} />
-                  Visible to players
+                  Share with this campaign
                 </label>
                 <div className="flex gap-2">
                   <Button size="sm" className="h-7 text-xs" onClick={handleCreate} disabled={!newName.trim() || saving}>
@@ -1130,7 +1130,11 @@ export default function SessionDetail() {
     setAllNpcs(prev => [...prev, newNpc]);
   }
   async function createAndLinkLocation(locationData, linkDescription) {
-    const newLocation = await locationService.createLocation(campaignId, locationData);
+    // Locations are shared by grants: the link card's "visible to players" box shares it with this campaign.
+    const { is_visible_to_players: shareWithCampaign, ...fields } = locationData;
+    const newLocation = await locationService.createLocation(campaignId, {
+      ...fields, ...(shareWithCampaign ? { share_with_campaign_id: Number(campaignId) } : {}),
+    });
     const link = await sessionService.addLocationLink(campaignId, sessionId, { location_id: newLocation.id, description: linkDescription });
     setLocationLinks(prev => [...prev, link]);
     setAllLocations(prev => [...prev, newLocation]);

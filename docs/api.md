@@ -34,7 +34,7 @@ role in it, so every campaign in a world sees the same content.
 
 **Grants** (what players see of world content; `gm/worlds/visibility.py`, [worlds-and-visibility](systems/worlds-and-visibility.md)).
 They live on the world whichever address the content was opened from: the frontend passes the row's own `world_id`.
-`{content_type}` is a `REVEALABLE_TYPES` key (`npc`); unknown → 404; content not in that world → 404.
+`{content_type}` is a `REVEALABLE_TYPES` key (`npc` | `location` | `map` | `pin`); unknown → 404; content not in that world → 404 (a map or pin is placed in its world through its location).
 
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
@@ -147,24 +147,31 @@ always granted it themselves.
 `last_known_location_id` NPCs surface in location NPC lists as `source="last_seen"` (deduped against manually linked `source="linked"` NPCs).
 
 ## Locations
+**Players get only locations, maps and pins shared with them (grants, World vs campaign T3).** A map shows only while its
+location is visible, and a pin only while its map is; a pin on a hidden map is never returned (403 on its list). Location
+responses carry `revealed_sections` and `is_shared` (GM only), with unshared sections' fields null; map responses carry
+`is_shared`; pin responses carry `revealed_sections` (`description`) and `is_shared`. A parent, a pin's
+`linked_location_id`, a relationship's other side, an NPC's `last_known_location_id` and session/timeline location links
+never name a location the player cannot see. The two `PATCH …/visibility` toggles are gone; share on the world's grant
+API (`content_type` `location` | `map` | `pin`). `POST …/locations` takes `share_with_campaign_id` (a campaign of this
+world: the new location is shared, all of it, with it — the session link card's box).
+
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/gm/campaigns/{id}/locations | Yes (GM) |
 | GET | /api/gm/campaigns/{id}/locations | Yes (member) |
-| GET | /api/gm/campaigns/{id}/locations/{lid} | Yes (member; player blocked if hidden) |
+| GET | /api/gm/campaigns/{id}/locations/{lid} | Yes (member; 403 for a player it is not shared with) |
 | PUT | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM) |
-| PATCH | /api/gm/campaigns/{id}/locations/{lid}/visibility | Yes (GM) |
 | GET | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (member; a player gets only NPCs shared with them, unshared sections null; `is_shared` for the GM) |
 | POST | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/npcs/{ln_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/locations/{lid}/relationships | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/relationships/{rel_id} | Yes (GM) |
-| GET | /api/gm/campaigns/{id}/locations/{lid}/maps | Yes (member; filters hidden for players) |
+| GET | /api/gm/campaigns/{id}/locations/{lid}/maps | Yes (member; a player gets only shared maps) |
 | POST | /api/gm/campaigns/{id}/locations/{lid}/maps | Yes (GM, multipart) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id} | Yes (GM) |
-| PATCH | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/visibility | Yes (GM) |
-| GET/POST | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/pins | Yes (member / GM) |
+| GET/POST | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/pins | Yes (member — 403 unless the map is visible; only shared pins / GM) |
 | PUT/DELETE | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/pins/{pin_id} | Yes (GM) |
 | GET/POST/DELETE | /api/gm/campaigns/{id}/locations/{lid}/links | Yes (GM only — links have no player visibility) |
 

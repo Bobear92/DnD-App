@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, UploadFile, status
-from typing import List
+from typing import Callable, List, Optional
 
 from .models import Location, LocationNPC, LocationRelationship, LocationMap, MapPin, LocationLink
 from .schemas import (
@@ -14,7 +14,8 @@ from .schemas import (
 from shared.file_storage import save_upload, delete_upload, MAP_IMAGE
 from gm.worlds.access import require_world_access, require_world_gm
 from gm.campaigns.campaign_tools.npcs.models import NPC
-from gm.worlds.visibility import content_view, shared_ids
+from gm.campaigns.models import Campaign
+from gm.worlds import visibility as vis  # a module import: visibility imports this package's models
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -66,16 +67,69 @@ def _get_world_map(db: Session, world_id: int, location_id: int, map_id: int) ->
     return m
 
 
-def _get_readable_location(db: Session, role: str, world_id: int, location_id: int) -> Location:
-    """The location, if this member may read it and its children (maps, pins, NPCs, relationships, links).
+def _view(db: Session, world_id: int, user_id: int, content_type: str, role: str) -> "vis.ContentView":
+    """What this member may see of locations / maps / pins (gm/worlds/visibility.py — the ONE place it is decided)."""
+    return vis.content_view(db, user_id, world_id, content_type, role)
+
+
+def _get_readable_location(db: Session, role: str, world_id: int, location_id: int, user_id: int) -> Location:
+    """The location, if this member may read it and its children (maps, pins, NPCs, relationships).
 
     A player is refused a hidden location's children exactly as they are refused the location itself — listing them
     by id used to work (security follow-up, post-deploy T2).
     """
     loc = _get_world_location(db, world_id, location_id)
-    if role == "player" and not loc.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This location is not visible to players")
+    _view(db, world_id, user_id, "location", role).require(location_id)
     return loc
+
+
+def _get_readable_map(db: Session, role: str, world_id: int, location_id: int, map_id: int,
+                      user_id: int) -> LocationMap:
+    """The map, if this member may see it: a map shows only while its location is visible too."""
+    _get_readable_location(db, role, world_id, location_id, user_id)
+    m = _get_world_map(db, world_id, location_id, map_id)
+    _view(db, world_id, user_id, "map", role).require(map_id)
+    return m
+
+
+def _columns(row) -> dict:
+    return {c.name: getattr(row, c.name) for c in row.__table__.columns}
+
+
+def _location_out(loc: Location, view, can_see_location: Callable[[int], bool], shared: set) -> dict:
+    """A location through its visibility: unshared sections blanked for a player, a hidden parent never named, and
+    the GM's shared / not-shared marker."""
+    data = view.redact(_columns(loc), loc.id)
+    if data.get("parent_location_id") is not None and not can_see_location(data["parent_location_id"]):
+        data["parent_location_id"] = None
+    data["is_shared"] = (loc.id in shared) if view.is_gm else None
+    return data
+
+
+def _map_out(m: LocationMap, view, shared: set) -> dict:
+    data = view.redact(_columns(m), m.id)
+    data["is_shared"] = (m.id in shared) if view.is_gm else None
+    return data
+
+
+def _pin_out(pin: MapPin, view, can_see_location: Callable[[int], bool], shared: set) -> dict:
+    """A pin through its visibility: the description is a section, and a linked location the player cannot see is
+    never named."""
+    data = view.redact(_columns(pin), pin.id)
+    if data.get("linked_location_id") is not None and not can_see_location(data["linked_location_id"]):
+        data["linked_location_id"] = None
+    data["is_shared"] = (pin.id in shared) if view.is_gm else None
+    return data
+
+
+def _gm_location_out(db: Session, world_id: int, user_id: int, loc: Location) -> dict:
+    view = _view(db, world_id, user_id, "location", "gm")
+    return _location_out(loc, view, lambda _id: True, vis.shared_ids(db, world_id, "location", [loc.id]))
+
+
+def _gm_pin_out(db: Session, world_id: int, user_id: int, pin: MapPin) -> dict:
+    view = _view(db, world_id, user_id, "pin", "gm")
+    return _pin_out(pin, view, lambda _id: True, vis.shared_ids(db, world_id, "pin", [pin.id]))
 
 
 def _check_linked_location(db: Session, world_id: int, linked_location_id: int | None) -> None:
@@ -111,27 +165,40 @@ def _location_npc_response(npc: NPC, view, shared: set, *, link_id, description,
 
 # ── Locations ─────────────────────────────────────────────────────────────────
 
-def create_location(db: Session, world_id: int, data: LocationCreate, user_id: int) -> Location:
+def create_location(db: Session, world_id: int, data: LocationCreate, user_id: int) -> dict:
     _require_gm(db, world_id, user_id)
-    loc = Location(world_id=world_id, **data.model_dump())
+    share_with = data.share_with_campaign_id
+    if share_with is not None and not db.query(Campaign.id).filter(
+            Campaign.id == share_with, Campaign.world_id == world_id).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That campaign is not in this world")
+    loc = Location(world_id=world_id, **data.model_dump(exclude={"share_with_campaign_id"}))
     db.add(loc)
+    if share_with is not None:
+        # Created from a session's link card with "visible to players" ticked: shared, all of it, with that campaign.
+        db.flush()
+        vis.grant_everything(db, world_id, "location", loc.id, "campaign", share_with)
     db.commit()
     db.refresh(loc)
-    return loc
+    return _gm_location_out(db, world_id, user_id, loc)
 
 
 def get_locations(db: Session, world_id: int, user_id: int) -> List[LocationListItem]:
     role = _require_member(db, world_id, user_id)
+    view = _view(db, world_id, user_id, "location", role)
     query = db.query(Location).filter(Location.world_id == world_id)
-    if role == "player":
-        query = query.filter(Location.is_visible_to_players == True)
+    visible = view.visible_ids()
+    if visible is not None:
+        query = query.filter(Location.id.in_(visible))
     locations = query.order_by(Location.name).all()
+    can_see = view.can_see
 
+    # Children placed by a pin on a parent's map. A player counts only pins they can see, on maps they can see,
+    # pointing at locations they can see — otherwise the tree would say where a hidden pin points.
     location_ids = [l.id for l in locations]
     pin_children: dict[int, list[int]] = {}
     if location_ids:
         rows = (
-            db.query(LocationMap.location_id, MapPin.linked_location_id)
+            db.query(LocationMap.location_id, LocationMap.id, MapPin.id, MapPin.linked_location_id)
             .join(MapPin, MapPin.map_id == LocationMap.id)
             .filter(
                 LocationMap.location_id.in_(location_ids),
@@ -139,39 +206,34 @@ def get_locations(db: Session, world_id: int, user_id: int) -> List[LocationList
             )
             .all()
         )
-        for parent_id, child_id in rows:
+        map_view = pin_view = None
+        if not view.is_gm:
+            map_view = _view(db, world_id, user_id, "map", role)
+            pin_view = _view(db, world_id, user_id, "pin", role)
+        for parent_id, map_id, pin_id, child_id in rows:
+            if map_view is not None and not (map_view.can_see(map_id) and pin_view.can_see(pin_id)
+                                             and can_see(child_id)):
+                continue
             pin_children.setdefault(parent_id, [])
             if child_id not in pin_children[parent_id]:
                 pin_children[parent_id].append(child_id)
 
+    shared = vis.shared_ids(db, world_id, "location") if view.is_gm else set()
     return [
-        LocationListItem(
-            id=loc.id,
-            world_id=loc.world_id,
-            name=loc.name,
-            description=loc.description,
-            location_type=loc.location_type,
-            status=loc.status,
-            is_visible_to_players=loc.is_visible_to_players,
-            parent_location_id=loc.parent_location_id,
-            is_top_level=loc.is_top_level,
-            is_unknown=loc.is_unknown,
-            pin_child_ids=pin_children.get(loc.id, []),
-            created_at=loc.created_at,
-        )
+        LocationListItem(**_location_out(loc, view, can_see, shared), pin_child_ids=pin_children.get(loc.id, []))
         for loc in locations
     ]
 
 
-def get_location_by_id(db: Session, world_id: int, location_id: int, user_id: int) -> Location:
+def get_location_by_id(db: Session, world_id: int, location_id: int, user_id: int) -> dict:
     role = _require_member(db, world_id, user_id)
-    loc = _get_readable_location(db, role, world_id, location_id)
-    if role == "player":
-        loc.gm_notes = None
-    return loc
+    loc = _get_readable_location(db, role, world_id, location_id, user_id)
+    view = _view(db, world_id, user_id, "location", role)
+    shared = vis.shared_ids(db, world_id, "location", [loc.id]) if view.is_gm else set()
+    return _location_out(loc, view, view.can_see, shared)
 
 
-def update_location(db: Session, world_id: int, location_id: int, data: LocationUpdate, user_id: int) -> Location:
+def update_location(db: Session, world_id: int, location_id: int, data: LocationUpdate, user_id: int) -> dict:
     _require_gm(db, world_id, user_id)
     loc = _get_location_or_404(db, location_id)
     if loc.world_id != world_id:
@@ -218,7 +280,7 @@ def update_location(db: Session, world_id: int, location_id: int, data: Location
         setattr(loc, field, value)
     db.commit()
     db.refresh(loc)
-    return loc
+    return _gm_location_out(db, world_id, user_id, loc)
 
 
 def delete_location(db: Session, world_id: int, location_id: int, user_id: int) -> dict:
@@ -226,32 +288,33 @@ def delete_location(db: Session, world_id: int, location_id: int, user_id: int) 
     loc = _get_location_or_404(db, location_id)
     if loc.world_id != world_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Location {location_id} not found")
-    for m in db.query(LocationMap).filter(LocationMap.location_id == location_id).all():
+    maps = db.query(LocationMap).filter(LocationMap.location_id == location_id).all()
+    for m in maps:
         delete_upload(m.image_path)
+    _delete_map_grants(db, [m.id for m in maps])
+    vis.delete_grants(db, "location", location_id)
     db.delete(loc)
     db.commit()
     return {"message": f"Location '{loc.name}' deleted successfully"}
 
 
-def toggle_location_visibility(db: Session, world_id: int, location_id: int, user_id: int) -> Location:
-    _require_gm(db, world_id, user_id)
-    loc = _get_location_or_404(db, location_id)
-    if loc.world_id != world_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Location {location_id} not found")
-    loc.is_visible_to_players = not loc.is_visible_to_players
-    db.commit()
-    db.refresh(loc)
-    return loc
+def _delete_map_grants(db: Session, map_ids: List[int]) -> None:
+    """Grants have no FK to their content, so the maps' and their pins' grants go with them."""
+    if not map_ids:
+        return
+    pin_ids = [pid for (pid,) in db.query(MapPin.id).filter(MapPin.map_id.in_(map_ids))]
+    vis.delete_grants(db, "pin", pin_ids)
+    vis.delete_grants(db, "map", map_ids)
 
 
 # ── Location NPCs ─────────────────────────────────────────────────────────────
 
 def get_location_npcs(db: Session, world_id: int, location_id: int, user_id: int) -> List[LocationNPCResponse]:
     role = _require_member(db, world_id, user_id)
-    _get_readable_location(db, role, world_id, location_id)
+    _get_readable_location(db, role, world_id, location_id, user_id)
 
-    npc_view = content_view(db, user_id, world_id, "npc", role)
-    shared = shared_ids(db, world_id, "npc") if npc_view.is_gm else set()
+    npc_view = vis.content_view(db, user_id, world_id, "npc", role)
+    shared = vis.shared_ids(db, world_id, "npc") if npc_view.is_gm else set()
 
     # Manually linked NPCs (location_npcs junction)
     linked_rows = (
@@ -298,8 +361,8 @@ def add_location_npc(db: Session, world_id: int, location_id: int, data: Locatio
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This NPC is already linked to this location")
-    view = content_view(db, user_id, world_id, "npc", role="gm")
-    return _location_npc_response(npc, view, shared_ids(db, world_id, "npc", [npc.id]),
+    view = vis.content_view(db, user_id, world_id, "npc", role="gm")
+    return _location_npc_response(npc, view, vis.shared_ids(db, world_id, "npc", [npc.id]),
                                   link_id=ln.id, description=ln.description, source="linked")
 
 
@@ -352,21 +415,14 @@ def add_relationship(
 
 def get_relationships(db: Session, world_id: int, location_id: int, user_id: int) -> List[LocationRelationship]:
     role = _require_member(db, world_id, user_id)
-    _get_readable_location(db, role, world_id, location_id)
+    _get_readable_location(db, role, world_id, location_id, user_id)
     rels = db.query(LocationRelationship).filter(
         (LocationRelationship.location_a_id == location_id) |
         (LocationRelationship.location_b_id == location_id)
     ).all()
-    if role == "player":
-        # Drop relationships whose other side is hidden — the id alone tells a player a hidden place exists.
-        other_ids = {r.location_b_id if r.location_a_id == location_id else r.location_a_id for r in rels}
-        visible = {
-            lid for (lid,) in db.query(Location.id).filter(
-                Location.id.in_(other_ids), Location.is_visible_to_players == True
-            )
-        }
-        rels = [r for r in rels if (r.location_b_id if r.location_a_id == location_id else r.location_a_id) in visible]
-    return rels
+    # Drop relationships whose other side is hidden — the id alone tells a player a hidden place exists.
+    view = _view(db, world_id, user_id, "location", role)
+    return [r for r in rels if view.can_see(r.location_b_id if r.location_a_id == location_id else r.location_a_id)]
 
 
 def delete_relationship(db: Session, world_id: int, location_id: int, rel_id: int, user_id: int) -> dict:
@@ -395,34 +451,30 @@ async def upload_map(
     db.add(m)
     db.commit()
     db.refresh(m)
-    return m
+    return _map_out(m, _view(db, world_id, user_id, "map", "gm"), set())
 
 
-def get_maps(db: Session, world_id: int, location_id: int, user_id: int) -> List[LocationMap]:
+def get_maps(db: Session, world_id: int, location_id: int, user_id: int) -> List[dict]:
     role = _require_member(db, world_id, user_id)
-    _get_readable_location(db, role, world_id, location_id)
+    _get_readable_location(db, role, world_id, location_id, user_id)
+    view = _view(db, world_id, user_id, "map", role)
     query = db.query(LocationMap).filter(LocationMap.location_id == location_id)
-    if role == "player":
-        query = query.filter(LocationMap.is_visible_to_players == True)
-    return query.order_by(LocationMap.name).all()
+    visible = view.visible_ids()
+    if visible is not None:
+        query = query.filter(LocationMap.id.in_(visible))
+    maps = query.order_by(LocationMap.name).all()
+    shared = vis.shared_ids(db, world_id, "map", [m.id for m in maps]) if view.is_gm else set()
+    return [_map_out(m, view, shared) for m in maps]
 
 
 def delete_map(db: Session, world_id: int, location_id: int, map_id: int, user_id: int) -> dict:
     _require_gm(db, world_id, user_id)
     m = _get_world_map(db, world_id, location_id, map_id)
     delete_upload(m.image_path)
+    _delete_map_grants(db, [m.id])
     db.delete(m)
     db.commit()
     return {"message": f"Map '{m.name}' deleted successfully"}
-
-
-def toggle_map_visibility(db: Session, world_id: int, location_id: int, map_id: int, user_id: int) -> LocationMap:
-    _require_gm(db, world_id, user_id)
-    m = _get_world_map(db, world_id, location_id, map_id)
-    m.is_visible_to_players = not m.is_visible_to_players
-    db.commit()
-    db.refresh(m)
-    return m
 
 
 # ── Pins ──────────────────────────────────────────────────────────────────────
@@ -438,7 +490,7 @@ def _maybe_set_pin_parent(db: Session, linked_location_id: int | None, parent_lo
 
 
 
-def create_pin(db: Session, world_id: int, location_id: int, map_id: int, data: MapPinCreate, user_id: int) -> MapPin:
+def create_pin(db: Session, world_id: int, location_id: int, map_id: int, data: MapPinCreate, user_id: int) -> dict:
     _require_gm(db, world_id, user_id)
     m = _get_world_map(db, world_id, location_id, map_id)
     _check_linked_location(db, world_id, data.linked_location_id)
@@ -447,24 +499,26 @@ def create_pin(db: Session, world_id: int, location_id: int, map_id: int, data: 
     db.commit()
     db.refresh(pin)
     _maybe_set_pin_parent(db, pin.linked_location_id, location_id)
-    return pin
+    return _gm_pin_out(db, world_id, user_id, pin)
 
 
-def get_pins(db: Session, world_id: int, location_id: int, map_id: int, user_id: int) -> List[MapPin]:
+def get_pins(db: Session, world_id: int, location_id: int, map_id: int, user_id: int) -> List[dict]:
     role = _require_member(db, world_id, user_id)
-    _get_readable_location(db, role, world_id, location_id)
-    m = _get_world_map(db, world_id, location_id, map_id)
-    if role == "player" and not m.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This map is not visible to players")
+    _get_readable_map(db, role, world_id, location_id, map_id, user_id)
+    view = _view(db, world_id, user_id, "pin", role)
     query = db.query(MapPin).filter(MapPin.map_id == map_id)
-    if role == "player":
-        query = query.filter(MapPin.is_visible_to_players == True)
-    return query.all()
+    visible = view.visible_ids()
+    if visible is not None:
+        query = query.filter(MapPin.id.in_(visible))
+    pins = query.order_by(MapPin.id).all()
+    location_view = _view(db, world_id, user_id, "location", role)
+    shared = vis.shared_ids(db, world_id, "pin", [p.id for p in pins]) if view.is_gm else set()
+    return [_pin_out(p, view, location_view.can_see, shared) for p in pins]
 
 
 def update_pin(
     db: Session, world_id: int, location_id: int, map_id: int, pin_id: int, data: MapPinUpdate, user_id: int
-) -> MapPin:
+) -> dict:
     _require_gm(db, world_id, user_id)
     m = _get_world_map(db, world_id, location_id, map_id)
     pin = db.query(MapPin).filter(MapPin.id == pin_id, MapPin.map_id == map_id).first()
@@ -479,7 +533,7 @@ def update_pin(
     db.refresh(pin)
     if new_linked_id:
         _maybe_set_pin_parent(db, new_linked_id, location_id)
-    return pin
+    return _gm_pin_out(db, world_id, user_id, pin)
 
 
 def delete_pin(db: Session, world_id: int, location_id: int, map_id: int, pin_id: int, user_id: int) -> dict:
@@ -488,6 +542,7 @@ def delete_pin(db: Session, world_id: int, location_id: int, map_id: int, pin_id
     pin = db.query(MapPin).filter(MapPin.id == pin_id, MapPin.map_id == map_id).first()
     if not pin:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Pin {pin_id} not found")
+    vis.delete_grants(db, "pin", pin_id)
     db.delete(pin)
     db.commit()
     return {"message": "Pin deleted successfully"}
