@@ -10,12 +10,13 @@ tests/test_security_leaks.py (`test_content_grants.py` fails without one). If it
 abstraction is not finished.
 """
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
+from gm.campaigns.campaign_tools.locations.models import Location, LocationMap, MapPin
 from gm.campaigns.campaign_tools.npcs.models import NPC
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.worlds.access import world_role
@@ -34,6 +35,17 @@ class RevealableType:
     # section key -> (label shown in the "Shared with" picker, the fields it reveals). Every field NOT listed here
     # (and not in NEVER_REVEALED) belongs to the piece itself: id, name, timestamps.
     sections: Dict[str, Tuple[str, Tuple[str, ...]]]
+    # How to find the world a row belongs to, for a type with no `world_id` column of its own (a map, a pin): a query
+    # of the world id given the content id. None = the model's own `world_id`.
+    world_query: Optional[Callable[[Session, int], object]] = None
+
+    def world_of(self, db: Session, content_id: int) -> Optional[int]:
+        """The world this piece belongs to, or None when it does not exist."""
+        if self.world_query is None:
+            row = db.query(self.model.world_id).filter(self.model.id == content_id).first()
+        else:
+            row = self.world_query(db, content_id).first()
+        return row[0] if row else None
 
     @property
     def section_keys(self) -> List[str]:
@@ -53,6 +65,43 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
             "whereabouts": ("Whereabouts", ("last_known_location_id", "last_seen_notes")),
             "stats": ("Combat stats", ("stats",)),
         },
+    ),
+    # A location's sections are its Info cards. Its place in the tree (parent, top level) belongs to the piece, but a
+    # parent the player cannot see is never named (locations service).
+    "location": RevealableType(
+        model=Location,
+        label="location",
+        sections={
+            "details": ("Details", ("location_type", "status", "description")),
+            "lore": ("Lore & Culture", ("history", "rumors", "government", "religion", "economy")),
+            "environment": ("Environment", ("weather", "climate", "terrain", "plant_life", "animal_life")),
+            "adventure": ("Adventure", ("threats", "available_services", "points_of_interest")),
+        },
+    ),
+    # A map is all-or-nothing (its name and image), and shows only while its location is visible.
+    "map": RevealableType(
+        model=LocationMap,
+        label="map",
+        sections={},
+        world_query=lambda db, map_id: (
+            db.query(Location.world_id).join(LocationMap, LocationMap.location_id == Location.id)
+            .filter(LocationMap.id == map_id)
+        ),
+    ),
+    # A pin is its label and place on the map; its notes are a section. It shows only while its map is visible, and a
+    # linked location the player cannot see is never named.
+    "pin": RevealableType(
+        model=MapPin,
+        label="pin",
+        sections={
+            "description": ("Description", ("description",)),
+        },
+        world_query=lambda db, pin_id: (
+            db.query(Location.world_id)
+            .join(LocationMap, LocationMap.location_id == Location.id)
+            .join(MapPin, MapPin.map_id == LocationMap.id)
+            .filter(MapPin.id == pin_id)
+        ),
     ),
 }
 
@@ -176,8 +225,12 @@ def grant_everything(db: Session, world_id: int, content_type: str, content_id: 
                             grantee_type=grantee_type, grantee_id=grantee_id))
 
 
-def delete_grants(db: Session, content_type: str, content_id: int) -> None:
-    """Called by a content type's delete: grants carry no FK to the content (it is polymorphic)."""
+def delete_grants(db: Session, content_type: str, content_id) -> None:
+    """Called by a content type's delete: grants carry no FK to the content (it is polymorphic). `content_id` may be
+    one id or a list of ids (a location's delete takes its maps' and pins' grants with it)."""
+    ids = list(content_id) if isinstance(content_id, (list, tuple, set)) else [content_id]
+    if not ids:
+        return
     db.query(ContentGrant).filter(
-        ContentGrant.content_type == content_type, ContentGrant.content_id == content_id
+        ContentGrant.content_type == content_type, ContentGrant.content_id.in_(ids)
     ).delete(synchronize_session=False)

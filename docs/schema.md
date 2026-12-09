@@ -21,7 +21,7 @@ worlds                          ← a GM's world; owns the shared content and ho
   Access is decided ONLY in gm/worlds/access.py: 'gm' = creator, 'player' = member of any campaign in the world.
 
 content_grants                  ← what the GM has shared of world content (migration c8e2f4a6b1d3); read ONLY via gm/worlds/visibility.py
-  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc'),
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin'),
   content_id (no FK — polymorphic; the content's delete calls visibility.delete_grants),
   section (String(40), NULL = the piece itself; else a section key of that type),
   grantee_type ('campaign' | 'user'), grantee_id, created_at
@@ -194,7 +194,7 @@ locations
   history, rumors, government, religion, economy,
   -- Adventure
   threats, available_services, points_of_interest,
-  is_visible_to_players (boolean), created_at, updated_at
+  created_at, updated_at                 ← who sees it: content_grants ('location'; migration d4f1a7c9e2b6 dropped the flag)
 
 location_relationships
   id, world_id (FK→worlds CASCADE),
@@ -205,12 +205,12 @@ location_relationships
 
 location_maps
   id, location_id (FK→locations), name, image_path,
-  is_visible_to_players (boolean), created_at, updated_at
+  created_at, updated_at                 ← who sees it: content_grants ('map'), and only while its location is visible
 
 map_pins
   id, map_id (FK→location_maps), x_percent, y_percent,
   label, description, linked_location_id (FK→locations, nullable),
-  is_visible_to_players (boolean), created_at, updated_at
+  created_at, updated_at                 ← who sees it: content_grants ('pin'), and only while its map is visible
 
 location_links                       ← polymorphic: links a location to any other content type
   id, location_id (FK→locations), content_type (string), content_id, notes, created_at

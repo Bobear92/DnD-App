@@ -185,15 +185,23 @@ def invite_player(client, gm_headers, campaign_id, player_user_id):
 
 
 ALL_NPC_SECTIONS = ["identity", "appearance", "personality", "backstory", "whereabouts", "stats"]
+# Every section of each revealable type (gm/worlds/visibility.py REVEALABLE_TYPES), spelled out so a test notices a
+# change to the registry.
+ALL_SECTIONS = {
+    "npc": ALL_NPC_SECTIONS,
+    "location": ["details", "lore", "environment", "adventure"],
+    "map": [],
+    "pin": ["description"],
+}
 
 
 def share(client, gm_headers, world_id, content_type, content_id, *, campaign_id=None, user_id=None,
           piece=True, sections=None):
-    """Grant a piece of world content (and sections; all NPC sections by default for an NPC) to a campaign or a
+    """Grant a piece of world content (and sections; every section of its type by default) to a campaign or a
     player. Replaces what that grantee had of the piece. Returns the piece's grants."""
     assert (campaign_id is None) != (user_id is None), "give exactly one grantee"
     if sections is None:
-        sections = ALL_NPC_SECTIONS if content_type == "npc" else []
+        sections = ALL_SECTIONS[content_type]
     body = {
         "grantee_type": "campaign" if campaign_id is not None else "user",
         "grantee_id": campaign_id if campaign_id is not None else user_id,
@@ -207,5 +215,11 @@ def share(client, gm_headers, world_id, content_type, content_id, *, campaign_id
 
 def share_npc_with_campaign(client, gm_headers, npc_id, campaign_id, **kwargs):
     """Share an NPC (everything, by default) with a campaign — the grants-era 'visible to players'."""
+    return share_with_campaign(client, gm_headers, "npc", npc_id, campaign_id, **kwargs)
+
+
+def share_with_campaign(client, gm_headers, content_type, content_id, campaign_id, **kwargs):
+    """Share a piece of world content (everything, by default) with a campaign — the grants-era 'visible to players'.
+    A map / pin shows only while its location / map is visible too."""
     world_id = world_of(client, gm_headers, campaign_id)
-    return share(client, gm_headers, world_id, "npc", npc_id, campaign_id=campaign_id, **kwargs)
+    return share(client, gm_headers, world_id, content_type, content_id, campaign_id=campaign_id, **kwargs)

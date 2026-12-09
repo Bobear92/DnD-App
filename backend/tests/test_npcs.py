@@ -1,4 +1,4 @@
-from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
+from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign, share_with_campaign
 
 NPC_PAYLOAD = {
     "name": "Gareth the Blacksmith",
@@ -288,10 +288,12 @@ class TestNPCSharing:
 def make_location(client, gm_headers, campaign_id, name="The Forge"):
     resp = client.post(
         f"/api/gm/campaigns/{campaign_id}/locations",
-        json={"name": name, "is_visible_to_players": True},
+        json={"name": name},
         headers=gm_headers,
     )
     assert resp.status_code == 201, resp.text
+    # Shared with the campaign so players can open it (grants; nothing is shared by default).
+    share_with_campaign(client, gm_headers, "location", resp.json()["id"], campaign_id)
     return resp.json()["id"]
 
 

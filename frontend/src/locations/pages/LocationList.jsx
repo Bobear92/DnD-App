@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
-import locationService, { mapImageUrl } from '../locationService';
+import locationService from '../locationService';
+import { LocationPanel } from './LocationDetail';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -12,15 +13,14 @@ import { Badge } from '@/components/ui/badge';
 import {
   MapPin, Plus, Eye, EyeOff, ChevronRight, ChevronDown,
   Map, Users, Search, GitBranch, List, Layers, HelpCircle,
-  Loader2, Pencil,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath } from '@/shared/contentScope';
 
 // ── Tree builder ─────────────────────────────────────────────────────────────
 
-function buildHierarchyTree(topLevel, locMap, locs) {
-  if (!topLevel) return { tree: null, rendered: new Set() };
+// One tree per root; a location already placed under an earlier root is not repeated.
+function buildHierarchyForest(roots, locMap, locs) {
   const rendered = new Set();
 
   function buildNode(loc) {
@@ -43,20 +43,39 @@ function buildHierarchyTree(topLevel, locMap, locs) {
     return { loc, children };
   }
 
-  return { tree: buildNode(topLevel), rendered };
+  const trees = [];
+  for (const root of roots) if (!rendered.has(root.id)) trees.push(buildNode(root));
+  return trees;
+}
+
+// ── SharedMarker ─────────────────────────────────────────────────────────────
+
+// Read-only (GM): whether this location is shared with anyone. Sharing itself is on the location's Sharing tab.
+function SharedMarker({ loc, className = 'w-3.5 h-3.5' }) {
+  return (
+    <span
+      className="text-muted-foreground ml-1"
+      title={loc.is_shared ? 'Shared with players' : 'Not shared with anyone'}
+      data-testid={`location-shared-${loc.id}`}
+    >
+      {loc.is_shared ? <Eye className={cn(className, 'text-primary')} /> : <EyeOff className={className} />}
+    </span>
+  );
 }
 
 // ── LocationTreeNode ─────────────────────────────────────────────────────────
 
-function LocationTreeNode({ node, depth, navigate, scope, isGm, asPlayer, onToggleVisibility }) {
+function LocationTreeNode({ node, depth, navigate, scope, isGm, asPlayer, pageId }) {
   const [expanded, setExpanded] = useState(true);
   const { loc, children } = node;
 
   return (
     <div className={cn(depth > 0 && 'border-l border-border ml-4 pl-3')}>
       <div
-        className="flex items-center gap-1.5 py-1.5 px-2 rounded-md hover:bg-muted cursor-pointer group"
-        onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
+        className={cn('flex items-center gap-1.5 py-1.5 px-2 rounded-md group',
+          loc.id === pageId ? 'cursor-default' : 'hover:bg-muted cursor-pointer')}
+        // The location whose page is shown above the tree has nowhere else to go
+        onClick={() => { if (loc.id !== pageId) navigate(`${scopeBasePath(scope)}/locations/${loc.id}`); }}
       >
         {children.length > 0 ? (
           <button
@@ -78,17 +97,7 @@ function LocationTreeNode({ node, depth, navigate, scope, isGm, asPlayer, onTogg
           {loc.status && (
             <Badge variant="outline" className="text-xs">{loc.status}</Badge>
           )}
-          {!asPlayer && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onToggleVisibility(loc.id, e); }}
-              className="text-muted-foreground hover:text-foreground ml-1"
-              title={loc.is_visible_to_players ? 'Visible to players' : 'Hidden from players'}
-            >
-              {loc.is_visible_to_players
-                ? <Eye className="w-3.5 h-3.5 text-primary" />
-                : <EyeOff className="w-3.5 h-3.5" />}
-            </button>
-          )}
+          {!asPlayer && <SharedMarker loc={loc} />}
         </div>
       </div>
       {expanded && children.length > 0 && (
@@ -102,7 +111,7 @@ function LocationTreeNode({ node, depth, navigate, scope, isGm, asPlayer, onTogg
               scope={scope}
               isGm={isGm}
               asPlayer={asPlayer}
-              onToggleVisibility={onToggleVisibility}
+              pageId={pageId}
             />
           ))}
         </div>
@@ -113,7 +122,7 @@ function LocationTreeNode({ node, depth, navigate, scope, isGm, asPlayer, onTogg
 
 // ── LocationCard (flat/grid view) ────────────────────────────────────────────
 
-function LocationCard({ loc, navigate, scope, isGm, asPlayer, onToggleVisibility }) {
+function LocationCard({ loc, navigate, scope, isGm, asPlayer }) {
   return (
     <Card
       className="cursor-pointer hover:shadow-md transition-shadow"
@@ -122,17 +131,7 @@ function LocationCard({ loc, navigate, scope, isGm, asPlayer, onToggleVisibility
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <CardTitle className="text-base leading-tight">{loc.name}</CardTitle>
-          {!asPlayer && (
-            <button
-              onClick={(e) => onToggleVisibility(loc.id, e)}
-              className="shrink-0 text-muted-foreground hover:text-foreground transition-colors"
-              title={loc.is_visible_to_players ? 'Visible to players — click to hide' : 'Hidden from players — click to show'}
-            >
-              {loc.is_visible_to_players
-                ? <Eye className="w-4 h-4 text-primary" />
-                : <EyeOff className="w-4 h-4" />}
-            </button>
-          )}
+          {!asPlayer && <SharedMarker loc={loc} className="w-4 h-4" />}
         </div>
         <div className="flex gap-2 flex-wrap">
           {loc.location_type && <Badge variant="secondary" className="text-xs">{loc.location_type}</Badge>}
@@ -187,16 +186,12 @@ export default function LocationList() {
   const [creating, setCreating] = useState(false);
   const [unsortedOpen, setUnsortedOpen] = useState(true);
   const [unknownOpen, setUnknownOpen] = useState(true);
-  const [topLevelMaps, setTopLevelMaps] = useState([]);
-  const [selectedTopMapId, setSelectedTopMapId] = useState(null);
-  const [loadingTopMap, setLoadingTopMap] = useState(false);
   const [form, setForm] = useState({
     name: '',
     description: '',
     gm_notes: '',
     location_type: '',
     status: '',
-    is_visible_to_players: false,
   });
 
   useEffect(() => {
@@ -222,24 +217,12 @@ export default function LocationList() {
     try {
       await locationService.createLocation(scope, form);
       setShowCreate(false);
-      setForm({ name: '', description: '', gm_notes: '', location_type: '', status: '', is_visible_to_players: false });
+      setForm({ name: '', description: '', gm_notes: '', location_type: '', status: '' });
       await loadLocations(scope);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to create location');
     } finally {
       setCreating(false);
-    }
-  };
-
-  const handleToggleVisibility = async (locationId, e) => {
-    e.stopPropagation();
-    try {
-      const updated = await locationService.toggleLocationVisibility(scope, locationId);
-      setLocations(prev => prev.map(l =>
-        l.id === locationId ? { ...l, is_visible_to_players: updated.is_visible_to_players } : l
-      ));
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to update visibility');
     }
   };
 
@@ -250,7 +233,8 @@ export default function LocationList() {
   // ── Derived data ────────────────────────────────────────────────────────────
 
   const displayLocs = useMemo(() => {
-    const base = asPlayer ? locations.filter(l => l.is_visible_to_players) : locations;
+    // A real player only receives what is shared with them; the GM's preview hides what is shared with no one.
+    const base = asPlayer && isGm ? locations.filter(l => l.is_shared) : locations;
     if (!searchQuery.trim()) return base;
     const q = searchQuery.toLowerCase();
     return base.filter(l =>
@@ -265,12 +249,23 @@ export default function LocationList() {
     [displayLocs]
   );
 
-  const topLevel = useMemo(() => displayLocs.find(l => l.is_top_level) || null, [displayLocs]);
+  // Where the hierarchy starts. The GM's is the world's top-level location. A player's is the uppermost place they
+  // can see (Robert, 2026-12-08: a party may know its town long before the world map) — every shown location whose
+  // parent they cannot see and that no shown location pins.
+  const roots = useMemo(() => {
+    const top = displayLocs.find(l => l.is_top_level);
+    if (top) return [top];
+    if (!asPlayer) return [];
+    const pinned = new Set(displayLocs.flatMap(l => l.pin_child_ids));
+    return displayLocs
+      .filter(l => !l.is_unknown && !locMap[l.parent_location_id] && !pinned.has(l.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [displayLocs, locMap, asPlayer]);
 
-  const { tree, rendered } = useMemo(
-    () => buildHierarchyTree(topLevel, locMap, displayLocs),
-    [topLevel, locMap, displayLocs]
-  );
+  const trees = useMemo(() => buildHierarchyForest(roots, locMap, displayLocs), [roots, locMap, displayLocs]);
+
+  // A single root's page is shown above the tree (it is the start of the hierarchy)
+  const pageLoc = roots.length === 1 ? roots[0] : null;
 
   const allPinChildIds = useMemo(
     () => new Set(displayLocs.flatMap(l => l.pin_child_ids)),
@@ -292,36 +287,7 @@ export default function LocationList() {
     [displayLocs]
   );
 
-  // ── Top-level map loading (must come after topLevel is declared) ─────────────
-
-  const handleSelectTopMap = (mapId) => {
-    setSelectedTopMapId(mapId);
-  };
-
-  useEffect(() => {
-    if (!topLevel || !scope) {
-      setTopLevelMaps([]);
-      setSelectedTopMapId(null);
-      return;
-    }
-    setLoadingTopMap(true);
-    locationService.getMaps(scope, topLevel.id)
-      .then((maps) => {
-        setTopLevelMaps(maps);
-        if (maps.length > 0) setSelectedTopMapId(maps[0].id);
-      })
-      .catch(() => {})
-      .finally(() => setLoadingTopMap(false));
-  }, [topLevel?.id, scope]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Top-level map derived data ───────────────────────────────────────────────
-
-  const visibleTopMaps = asPlayer ? topLevelMaps.filter(m => m.is_visible_to_players) : topLevelMaps;
-  const selectedTopMap = visibleTopMaps.find(m => m.id === selectedTopMapId) || visibleTopMaps[0] || null;
-
-  // ── Handlers for toggle visibility in tree ──────────────────────────────────
-
-  const toggleProps = { scope, isGm, asPlayer, onToggleVisibility: handleToggleVisibility };
+  const toggleProps = { scope, isGm, asPlayer };
 
   // ── Loading ─────────────────────────────────────────────────────────────────
 
@@ -380,7 +346,7 @@ export default function LocationList() {
         {isGm && playerView && (
           <div className="mb-4 p-3 bg-muted rounded-md text-sm flex items-center gap-2">
             <Users className="w-4 h-4 shrink-0" />
-            Previewing as player — only visible locations are shown.
+            Previewing as player — only locations shared with someone are shown.
           </div>
         )}
 
@@ -429,7 +395,7 @@ export default function LocationList() {
               {isSearching
                 ? 'Try a different search term.'
                 : asPlayer
-                ? 'No locations have been made visible to players yet.'
+                ? 'No locations have been shared with you yet.'
                 : 'Add your first location to start building your world.'}
             </p>
             {!asPlayer && !isSearching && (
@@ -472,97 +438,32 @@ export default function LocationList() {
                 onToggle={() => {}}
               />
 
-              {/* Top-level map viewer */}
-              {tree && (
-                loadingTopMap ? (
-                  <div className="flex items-center justify-center h-32 text-muted-foreground gap-2 mb-3 border rounded-lg bg-zinc-900/30">
-                    <Loader2 className="w-4 h-4 animate-spin" /> Loading map…
-                  </div>
-                ) : visibleTopMaps.length > 0 && selectedTopMap ? (
-                  <div className="mb-4">
-                    {/* Maps start hidden from players, separately from their location (T3) — say so where the GM looks */}
-                    {!asPlayer && topLevelMaps.every(m => !m.is_visible_to_players) && (
-                      <div
-                        data-testid="top-map-hidden-notice"
-                        className="mb-2 p-2.5 rounded-md border border-amber-500/40 bg-amber-500/10 text-xs text-amber-200 flex items-center gap-2"
-                      >
-                        <EyeOff className="w-3.5 h-3.5 shrink-0" />
-                        Players can't see this map yet — maps start hidden from players. Use the eye on the map in {topLevel.name}'s Maps tab to show it.
-                      </div>
-                    )}
-                    {/* GM toolbar above the map */}
-                    {!asPlayer && (
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-muted-foreground">
-                          Map preview — click pins to navigate. Edit info, maps, and pins in the location detail.
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs h-7"
-                          onClick={() => navigate(`${scopeBasePath(scope)}/locations/${topLevel.id}`)}
-                        >
-                          <Pencil className="w-3 h-3 mr-1.5" />
-                          Edit {topLevel.name}
-                        </Button>
-                      </div>
-                    )}
-                    {/* Map tab strip (shown only if multiple maps) */}
-                    {visibleTopMaps.length > 1 && (
-                      <div className="flex gap-1 mb-2 flex-wrap">
-                        {visibleTopMaps.map(m => (
-                          <button
-                            key={m.id}
-                            onClick={() => handleSelectTopMap(m.id)}
-                            className={cn(
-                              'text-xs px-3 py-1 rounded-md border transition-colors',
-                              selectedTopMap.id === m.id
-                                ? 'bg-primary text-primary-foreground'
-                                : 'hover:bg-muted'
-                            )}
-                          >
-                            {m.name}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {/* Map image — read-only preview, no pins */}
-                    <div className="relative rounded-lg overflow-hidden border bg-zinc-900">
-                      <div className="overflow-y-auto max-h-[500px]">
-                        <img
-                          src={mapImageUrl(selectedTopMap.image_path)}
-                          alt={selectedTopMap.name}
-                          className="w-full h-auto block select-none"
-                          draggable={false}
-                        />
-                      </div>
-                      {/* Bottom bar */}
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 flex items-end justify-between pointer-events-none">
-                        <div>
-                          <p className="text-white font-semibold text-sm">{topLevel.name}</p>
-                          {topLevel.location_type && <p className="text-white/70 text-xs">{topLevel.location_type}</p>}
-                        </div>
-                        <button
-                          className="pointer-events-auto text-xs text-white/80 hover:text-white flex items-center gap-1"
-                          onClick={(e) => { e.stopPropagation(); navigate(`${scopeBasePath(scope)}/locations/${topLevel.id}`); }}
-                        >
-                          Open Location <ChevronRight className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : null
+              {/* The start of the hierarchy's own page lives here (the top-level location has no other address) */}
+              {pageLoc && (
+                <div className="mb-6 rounded-lg border bg-card/40 p-4">
+                  <LocationPanel
+                    key={pageLoc.id}
+                    locationId={pageLoc.id}
+                    embedded
+                    playerView={playerView}
+                    onChanged={() => loadLocations(scope)}
+                  />
+                </div>
               )}
 
               {/* Tree */}
-              {tree ? (
-                <div className="border rounded-md p-3 bg-card">
-                  <LocationTreeNode
-                    node={tree}
-                    depth={0}
-                    navigate={navigate}
-                    {...toggleProps}
-                  />
+              {trees.length > 0 ? (
+                <div className="border rounded-md p-3 bg-card space-y-1">
+                  {trees.map(t => (
+                    <LocationTreeNode
+                      key={t.loc.id}
+                      node={t}
+                      depth={0}
+                      navigate={navigate}
+                      pageId={pageLoc?.id}
+                      {...toggleProps}
+                    />
+                  ))}
                 </div>
               ) : (
                 <div className="border rounded-md p-6 text-center text-muted-foreground text-sm">
@@ -599,16 +500,7 @@ export default function LocationList() {
                         <span className="text-sm flex-1 min-w-0 truncate">{loc.name}</span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {loc.location_type && <Badge variant="secondary" className="text-xs">{loc.location_type}</Badge>}
-                          {isGm && (
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleToggleVisibility(loc.id, e); }}
-                              className="text-muted-foreground hover:text-foreground ml-1"
-                            >
-                              {loc.is_visible_to_players
-                                ? <Eye className="w-3.5 h-3.5 text-primary" />
-                                : <EyeOff className="w-3.5 h-3.5" />}
-                            </button>
-                          )}
+                          {!asPlayer && <SharedMarker loc={loc} />}
                         </div>
                       </div>
                     ))}
@@ -644,16 +536,7 @@ export default function LocationList() {
                         <span className="text-sm flex-1 min-w-0 truncate">{loc.name}</span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {loc.location_type && <Badge variant="secondary" className="text-xs">{loc.location_type}</Badge>}
-                          {!asPlayer && (
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleToggleVisibility(loc.id, e); }}
-                              className="text-muted-foreground hover:text-foreground ml-1"
-                            >
-                              {loc.is_visible_to_players
-                                ? <Eye className="w-3.5 h-3.5 text-primary" />
-                                : <EyeOff className="w-3.5 h-3.5" />}
-                            </button>
-                          )}
+                          {!asPlayer && <SharedMarker loc={loc} />}
                         </div>
                       </div>
                     ))}
@@ -721,16 +604,9 @@ export default function LocationList() {
                   onChange={(e) => setForm(f => ({ ...f, gm_notes: e.target.value }))}
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="loc-visible"
-                  checked={form.is_visible_to_players}
-                  onChange={(e) => setForm(f => ({ ...f, is_visible_to_players: e.target.checked }))}
-                  className="w-4 h-4"
-                />
-                <Label htmlFor="loc-visible" className="cursor-pointer">Visible to players</Label>
-              </div>
+              <p className="text-xs text-muted-foreground" data-testid="create-starts-unshared">
+                New locations start unshared. Share one from its Sharing tab.
+              </p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowCreate(false)}>Cancel</Button>

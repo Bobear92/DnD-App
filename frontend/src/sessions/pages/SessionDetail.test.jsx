@@ -485,6 +485,21 @@ describe('SessionDetail — Locations Visited create new', () => {
     });
   });
 
+  it('"Share with this campaign" creates the location shared with the campaign (grants)', async () => {
+    locationService.createLocation.mockResolvedValue({ id: 78, name: 'Docks' });
+    sessionService.addLocationLink.mockResolvedValue({ id: 10, location_id: 78, location_name: 'Docks', description: null });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('locations-toggle'));
+    fireEvent.click(await screen.findByText('Create new'));
+    fireEvent.change(await screen.findByPlaceholderText('Location name'), { target: { value: 'Docks' } });
+    fireEvent.click(screen.getByLabelText('Share with this campaign'));
+    fireEvent.click(screen.getByText('Create & Link'));
+    await waitFor(() => expect(locationService.createLocation).toHaveBeenCalledWith(
+      '5', expect.objectContaining({ name: 'Docks', share_with_campaign_id: 5 }),
+    ));
+    expect(locationService.createLocation.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
+  });
+
   it('calls createLocation then addLocationLink and shows new location in list', async () => {
     locationService.createLocation.mockResolvedValue({ id: 77, name: 'The Rusty Flagon', campaign_id: 5 });
     sessionService.addLocationLink.mockResolvedValue({ id: 9, location_id: 77, location_name: 'The Rusty Flagon', description: null });
@@ -503,8 +518,11 @@ describe('SessionDetail — Locations Visited create new', () => {
     await waitFor(() => {
       expect(locationService.createLocation).toHaveBeenCalledWith(
         '5',
-        expect.objectContaining({ name: 'The Rusty Flagon', is_visible_to_players: false })
+        expect.objectContaining({ name: 'The Rusty Flagon' })
       );
+      // Unticked: created unshared (no grant field, and the retired flag is never sent).
+      expect(locationService.createLocation.mock.calls[0][1]).not.toHaveProperty('share_with_campaign_id');
+      expect(locationService.createLocation.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
       expect(sessionService.addLocationLink).toHaveBeenCalledWith(
         '5', '10', { location_id: 77, description: undefined }
       );

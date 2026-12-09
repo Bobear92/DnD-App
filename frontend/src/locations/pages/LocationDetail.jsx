@@ -14,12 +14,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
-  ArrowLeft, Eye, EyeOff, Pencil, Trash2, Upload, Plus,
+  ArrowLeft, EyeOff, Pencil, Trash2, Upload, Plus, Share2,
   MapPin, X, Check, Map, Loader2, ZoomIn, ZoomOut,
   Link, Users, ExternalLink, Move, UserCircle, Shield,
   Leaf, Wind, Sword, BookOpen, LandPlot, GitBranch, Clock, Scroll,
 } from 'lucide-react';
 import { useContentScope, scopeBasePath, isWorldScope } from '@/shared/contentScope';
+import RevealControl from '@/shared/components/RevealControl';
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
@@ -31,7 +32,6 @@ const EMPTY_EDIT_FORM = (loc) => ({
   gm_notes: loc.gm_notes || '',
   location_type: loc.location_type || '',
   status: loc.status || '',
-  is_visible_to_players: loc.is_visible_to_players,
   // Hierarchy
   parent_location_id: loc.parent_location_id ?? null,
   is_top_level: loc.is_top_level ?? false,
@@ -79,9 +79,28 @@ function PlayerField({ label, value }) {
   );
 }
 
+/** No MainLayout when the panel is embedded in another page (the Locations page shows the top-level location). */
+function Shell({ embedded, children }) {
+  return embedded ? children : <MainLayout>{children}</MainLayout>;
+}
+
+/**
+ * The location's own address. The top-level location has none: its page IS the Locations page (Robert, 2026-12-08:
+ * "the top level page should just be where we start"), so its address redirects there — and works again once the
+ * location stops being the top level.
+ */
 export default function LocationDetail() {
-  const navigate = useNavigate();
   const { locationId } = useParams();
+  return <LocationPanel locationId={locationId} />;
+}
+
+/**
+ * Everything about one location: header, Maps & Pins, Info, Sharing, and the dialogs that edit them.
+ * `embedded` (LocationList, for the top-level location): no layout, no back button, and the host's Player View
+ * (`playerView`) instead of its own; `onChanged(updated)` tells the host after an edit (name, top-level flag).
+ */
+export function LocationPanel({ locationId, embedded = false, playerView: hostPlayerView = false, onChanged }) {
+  const navigate = useNavigate();
   const { scope, isWorld, isGm, name: scopeName } = useContentScope();
   const [location, setLocation] = useState(null);
   const [allLocations, setAllLocations] = useState([]);
@@ -91,7 +110,8 @@ export default function LocationDetail() {
   const [pins, setPins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [playerView, setPlayerView] = useState(false);
+  const [ownPlayerView, setPlayerView] = useState(false);
+  const playerView = embedded ? hostPlayerView : ownPlayerView;
 
   // Edit location state
   const [editForm, setEditForm] = useState({});
@@ -117,7 +137,7 @@ export default function LocationDetail() {
   // Pin state
   const [addingPin, setAddingPin] = useState(false);
   const [pendingPin, setPendingPin] = useState(null);
-  const [pinForm, setPinForm] = useState({ label: '', description: '', is_visible_to_players: false, linked_location_id: '' });
+  const [pinForm, setPinForm] = useState({ label: '', description: '', linked_location_id: '' });
   const [showPinDialog, setShowPinDialog] = useState(false);
   const [savingPin, setSavingPin] = useState(false);
   const [editingPin, setEditingPin] = useState(null);
@@ -159,6 +179,10 @@ export default function LocationDetail() {
         settingsService.getEventsForLocation(scope, locId).catch(() => []),
         (isWorldScope(scope) ? Promise.resolve([]) : sessionService.listSessions(scope, { location_id: locId })).catch(() => []),
       ]);
+      if (!embedded && loc.is_top_level) {
+        navigate(`${scopeBasePath(scope)}/locations`, { replace: true });
+        return;
+      }
       setLocation(loc);
       setEditForm(EMPTY_EDIT_FORM(loc));
       setMaps(mapList);
@@ -201,6 +225,9 @@ export default function LocationDetail() {
     try {
       const updated = await locationService.updateLocation(scope, locationId, editForm);
       setLocation(updated);
+      onChanged?.(updated);
+      // Made the top level: its page is now the Locations page
+      if (!embedded && updated.is_top_level) navigate(`${scopeBasePath(scope)}/locations`, { replace: true });
       // Refresh hierarchy fields — backend may have auto-cleared conflicting flags
       setEditForm(f => ({
         ...f,
@@ -212,15 +239,6 @@ export default function LocationDetail() {
       setError(err.response?.data?.detail || 'Failed to save');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleToggleLocationVisibility = async () => {
-    try {
-      const updated = await locationService.toggleLocationVisibility(scope, locationId);
-      setLocation(prev => ({ ...prev, is_visible_to_players: updated.is_visible_to_players }));
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to update visibility');
     }
   };
 
@@ -278,15 +296,13 @@ export default function LocationDetail() {
     }
   };
 
-  const handleToggleMapVisibility = async (mapId, e) => {
-    e.stopPropagation();
-    try {
-      const updated = await locationService.toggleMapVisibility(scope, locationId, mapId);
-      setMaps(prev => prev.map(m => m.id === mapId ? { ...m, is_visible_to_players: updated.is_visible_to_players } : m));
-      if (selectedMap?.id === mapId) setSelectedMap(prev => ({ ...prev, is_visible_to_players: updated.is_visible_to_players }));
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to update visibility');
-    }
+  // The share dialogs report whether the piece is now shared with anyone, for the GM's markers.
+  const handleMapSharedChange = (mapId, shared) => {
+    setMaps(prev => prev.map(m => m.id === mapId ? { ...m, is_shared: shared } : m));
+    if (selectedMap?.id === mapId) setSelectedMap(prev => ({ ...prev, is_shared: shared }));
+  };
+  const handlePinSharedChange = (pinId, shared) => {
+    setPins(prev => prev.map(p => p.id === pinId ? { ...p, is_shared: shared } : p));
   };
 
   const handleCreateLocInPin = async () => {
@@ -299,7 +315,6 @@ export default function LocationDetail() {
         status: newLocForm.status,
         description: '',
         gm_notes: '',
-        is_visible_to_players: false,
       });
       setAllLocations(prev => [...prev, created]);
       setPinForm(f => ({ ...f, linked_location_id: String(created.id) }));
@@ -383,7 +398,7 @@ export default function LocationDetail() {
     }
     if (!addingPin) return;
     setPendingPin({ x_percent: x, y_percent: y });
-    setPinForm({ label: '', description: '', is_visible_to_players: false, linked_location_id: '' });
+    setPinForm({ label: '', description: '', linked_location_id: '' });
     setShowPinDialog(true);
   }, [addingPin, movingPin]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -395,7 +410,6 @@ export default function LocationDetail() {
         ...pendingPin,
         label: pinForm.label,
         description: pinForm.description,
-        is_visible_to_players: pinForm.is_visible_to_players,
         linked_location_id: pinForm.linked_location_id ? parseInt(pinForm.linked_location_id) : null,
       };
       await locationService.createPin(scope, locationId, selectedMap.id, payload);
@@ -417,7 +431,6 @@ export default function LocationDetail() {
       const payload = {
         label: pinForm.label,
         description: pinForm.description,
-        is_visible_to_players: pinForm.is_visible_to_players,
         linked_location_id: pinForm.linked_location_id ? parseInt(pinForm.linked_location_id) : null,
       };
       await locationService.updatePin(scope, locationId, selectedMap.id, editingPin.id, payload);
@@ -447,7 +460,6 @@ export default function LocationDetail() {
     setPinForm({
       label: pin.label,
       description: pin.description || '',
-      is_visible_to_players: pin.is_visible_to_players,
       linked_location_id: pin.linked_location_id ? String(pin.linked_location_id) : '',
     });
     setShowPinDialog(true);
@@ -457,10 +469,15 @@ export default function LocationDetail() {
   // the GM-shaped page because these checks read only the GM's local preview toggle).
   const asPlayer = !isGm || playerView;
 
-  const visibleMaps = asPlayer ? maps.filter(m => m.is_visible_to_players) : maps;
-  const visiblePins = asPlayer ? pins.filter(p => p.is_visible_to_players) : pins;
-  // A real player only ever receives NPCs shared with them; the GM's preview hides the ones shared with no one.
-  const visibleNpcs = asPlayer && isGm ? locationNpcs.filter(n => n.is_shared) : locationNpcs;
+  // A real player only ever receives what is shared with them (maps, pins, NPCs); the GM's preview hides what is
+  // shared with no one.
+  const gmPreview = asPlayer && isGm;
+  const visibleMaps = gmPreview ? maps.filter(m => m.is_shared) : maps;
+  const visiblePins = gmPreview ? pins.filter(p => p.is_shared) : pins;
+  const visibleNpcs = gmPreview ? locationNpcs.filter(n => n.is_shared) : locationNpcs;
+  // Sections of this location the reader may see (gm/worlds/visibility.py; the GM gets all of them).
+  const revealed = new Set(location?.revealed_sections ?? []);
+  const shows = (section) => revealed.has(section);
 
   useEffect(() => {
     if (!scope || !visibleMaps.length) return;
@@ -477,47 +494,49 @@ export default function LocationDetail() {
 
   if (loading) {
     return (
-      <MainLayout>
+      <Shell embedded={embedded}>
         <div className="flex items-center justify-center h-64 gap-2 text-muted-foreground">
           <Loader2 className="w-5 h-5 animate-spin" /> Loading location…
         </div>
-      </MainLayout>
+      </Shell>
     );
   }
 
   if (!location) {
     return (
-      <MainLayout>
+      <Shell embedded={embedded}>
         <div className="p-6">
           <Button variant="ghost" onClick={() => navigate(`${scopeBasePath(scope)}/locations`)}>
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Locations
           </Button>
           <p className="text-destructive mt-4">{error || 'Location not found.'}</p>
         </div>
-      </MainLayout>
+      </Shell>
     );
   }
 
   return (
-    <MainLayout>
-      <div className="p-6 max-w-6xl mx-auto">
+    <Shell embedded={embedded}>
+      <div className={embedded ? '' : 'p-6 max-w-6xl mx-auto'} data-testid={embedded ? 'top-level-location' : undefined}>
         {/* Back + header */}
         <div className="flex items-start gap-4 mb-6">
-          <Button variant="ghost" size="sm" onClick={() => navigate(`${scopeBasePath(scope)}/locations`)} className="mt-1 shrink-0">
-            <ArrowLeft className="w-4 h-4 mr-1" /> Locations
-          </Button>
+          {!embedded && (
+            <Button variant="ghost" size="sm" onClick={() => navigate(`${scopeBasePath(scope)}/locations`)} className="mt-1 shrink-0">
+              <ArrowLeft className="w-4 h-4 mr-1" /> Locations
+            </Button>
+          )}
           <div className="flex-1 min-w-0">
             <h1 className="text-2xl font-bold truncate">{location.name}</h1>
             <div className="flex gap-2 mt-1 flex-wrap">
               {location.location_type && <Badge variant="secondary">{location.location_type}</Badge>}
               {location.status && <Badge variant="outline">{location.status}</Badge>}
-              {!asPlayer && (location.is_visible_to_players
-                ? <Badge variant="secondary" className="text-xs gap-1"><Eye className="w-3 h-3" /> Visible</Badge>
-                : <Badge variant="outline" className="text-xs gap-1"><EyeOff className="w-3 h-3" /> Hidden</Badge>)}
+              {!asPlayer && (location.is_shared
+                ? <Badge variant="secondary" className="text-xs gap-1" data-testid="location-shared"><Share2 className="w-3 h-3" /> Shared</Badge>
+                : <Badge variant="outline" className="text-xs gap-1" data-testid="location-not-shared"><EyeOff className="w-3 h-3" /> Not shared</Badge>)}
             </div>
           </div>
           <div className="flex gap-2 shrink-0">
-            {isGm && (
+            {isGm && !embedded && (
               <Button
                 variant={playerView ? 'default' : 'outline'}
                 size="sm"
@@ -527,18 +546,13 @@ export default function LocationDetail() {
                 <Users className="w-4 h-4" />
               </Button>
             )}
-            {!asPlayer && (
-              <Button variant="outline" size="sm" onClick={handleToggleLocationVisibility} title={location.is_visible_to_players ? 'Hide from players' : 'Show to players'}>
-                {location.is_visible_to_players ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </Button>
-            )}
           </div>
         </div>
 
-        {isGm && playerView && (
+        {isGm && playerView && !embedded && (
           <div className="mb-4 p-3 bg-muted rounded-md text-sm flex items-center gap-2">
             <Users className="w-4 h-4 shrink-0" />
-            Previewing as player — only visible content is shown. GM notes are hidden.
+            Previewing as player — only what is shared with someone is shown. GM notes are hidden.
           </div>
         )}
 
@@ -553,6 +567,7 @@ export default function LocationDetail() {
           <TabsList className="mb-4">
             <TabsTrigger value="maps">Maps & Pins</TabsTrigger>
             <TabsTrigger value="info">Info</TabsTrigger>
+            {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
           </TabsList>
 
           {/* ───── MAPS TAB ───── */}
@@ -592,24 +607,17 @@ export default function LocationDetail() {
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-1.5">
                       <p className="text-white text-xs font-medium truncate">{m.name}</p>
                     </div>
-                    {/* Always shown (not just on hover): maps start hidden from players (T3) */}
-                    {!asPlayer && !m.is_visible_to_players && (
+                    {/* Always shown (not just on hover): maps start unshared */}
+                    {!asPlayer && !m.is_shared && (
                       <span
                         data-testid={`map-hidden-badge-${m.id}`}
                         className="absolute top-1 left-1 flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-amber-200"
                       >
-                        <EyeOff className="w-3 h-3" /> Hidden from players
+                        <EyeOff className="w-3 h-3" /> Not shared
                       </span>
                     )}
                     {!asPlayer && (
                       <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button
-                          onClick={(e) => handleToggleMapVisibility(m.id, e)}
-                          className="w-6 h-6 bg-black/50 rounded flex items-center justify-center hover:bg-black/70 text-white"
-                          title={m.is_visible_to_players ? 'Visible to players' : 'Hidden'}
-                        >
-                          {m.is_visible_to_players ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                        </button>
                         <button
                           onClick={(e) => handleDeleteMap(m.id, e)}
                           className="w-6 h-6 bg-black/50 rounded flex items-center justify-center hover:bg-red-600 text-white"
@@ -736,8 +744,8 @@ export default function LocationDetail() {
                     <Map className="w-12 h-12 text-muted-foreground mb-3" />
                     {asPlayer ? (
                       <>
-                        <p className="text-muted-foreground text-sm">No maps are visible to players yet.</p>
-                        <p className="text-muted-foreground text-xs mt-1">Toggle off player view and use the <EyeOff className="w-3 h-3 inline" /> icon on a map thumbnail to make it visible.</p>
+                        <p className="text-muted-foreground text-sm">No maps are shared with you yet.</p>
+                        {isGm && <p className="text-muted-foreground text-xs mt-1">Toggle off player view and share a map from this location's Sharing tab.</p>}
                       </>
                     ) : (
                       <>
@@ -760,20 +768,22 @@ export default function LocationDetail() {
             {asPlayer ? (
               /* ── Player view: read-only, fields hidden if empty ── */
               <div className="space-y-6">
-                {/* Details */}
-                <Card>
-                  <CardHeader><CardTitle className="text-base flex items-center gap-2"><LandPlot className="w-4 h-4" /> Details</CardTitle></CardHeader>
-                  <CardContent className="space-y-4 text-sm">
-                    <div className="grid grid-cols-2 gap-4">
-                      <PlayerField label="Type" value={location.location_type} />
-                      <PlayerField label="Status" value={location.status} />
-                    </div>
-                    <PlayerField label="Description" value={location.description} />
-                  </CardContent>
-                </Card>
+                {/* Details — each card shows only when its section is shared and it has data */}
+                {shows('details') && (location.location_type || location.status || location.description) && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><LandPlot className="w-4 h-4" /> Details</CardTitle></CardHeader>
+                    <CardContent className="space-y-4 text-sm">
+                      <div className="grid grid-cols-2 gap-4">
+                        <PlayerField label="Type" value={location.location_type} />
+                        <PlayerField label="Status" value={location.status} />
+                      </div>
+                      <PlayerField label="Description" value={location.description} />
+                    </CardContent>
+                  </Card>
+                )}
 
-                {/* Lore & Culture — only shown if any field has data */}
-                {(location.history || location.rumors || location.government || location.religion || location.economy) && (
+                {/* Lore & Culture */}
+                {shows('lore') && (location.history || location.rumors || location.government || location.religion || location.economy) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-4 h-4" /> Lore & Culture</CardTitle></CardHeader>
                     <CardContent className="space-y-4 text-sm">
@@ -787,7 +797,7 @@ export default function LocationDetail() {
                 )}
 
                 {/* Environment */}
-                {(location.weather || location.climate || location.terrain || location.plant_life || location.animal_life) && (
+                {shows('environment') && (location.weather || location.climate || location.terrain || location.plant_life || location.animal_life) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><Wind className="w-4 h-4" /> Environment</CardTitle></CardHeader>
                     <CardContent className="space-y-4 text-sm">
@@ -803,7 +813,7 @@ export default function LocationDetail() {
                 )}
 
                 {/* Adventure */}
-                {(location.threats || location.available_services || location.points_of_interest) && (
+                {shows('adventure') && (location.threats || location.available_services || location.points_of_interest) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><Sword className="w-4 h-4" /> Adventure</CardTitle></CardHeader>
                     <CardContent className="space-y-4 text-sm">
@@ -921,12 +931,8 @@ export default function LocationDetail() {
                         </div>
                       </div>
                       <div className="space-y-1">
-                        <Label>Description <span className="text-muted-foreground font-normal">(player-visible)</span></Label>
+                        <Label>Description <span className="text-muted-foreground font-normal">(shared with the Details section)</span></Label>
                         <Textarea placeholder="What players see about this location…" rows={4} value={field('description')} onChange={setField('description')} />
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <input type="checkbox" id="ev-visible" checked={editForm.is_visible_to_players || false} onChange={(e) => setEditForm(f => ({ ...f, is_visible_to_players: e.target.checked }))} className="w-4 h-4" />
-                        <Label htmlFor="ev-visible" className="cursor-pointer">Visible to players</Label>
                       </div>
                       <SaveResetButtons onSave={handleSaveEdit} saving={saving} onReset={() => setEditForm(EMPTY_EDIT_FORM(location))} />
                     </CardContent>
@@ -1261,6 +1267,25 @@ export default function LocationDetail() {
               </div>
             )}
           </TabsContent>
+
+          {/* ───── SHARING TAB (GM only): the "Shared with" picker ───── */}
+          {isGm && !playerView && (
+            <TabsContent value="sharing">
+              <RevealControl
+                worldId={location.world_id}
+                contentType="location"
+                contentId={location.id}
+                label="this location"
+                onSharedChange={shared => setLocation(l => ({ ...l, is_shared: shared }))}
+                childPieces={maps.map(m => ({ contentType: 'map', contentId: m.id, label: `Map: ${m.name}` }))}
+                onChildSharedChange={(child, shared) => handleMapSharedChange(child.contentId, shared)}
+              />
+              <p className="text-xs text-muted-foreground mt-3">
+                Each map is a chip on the row, and starts unshared. Pins are shared one by one from a pin&apos;s Edit
+                dialog; a player sees a pin only while they can see its map.
+              </p>
+            </TabsContent>
+          )}
         </Tabs>
       </div>
 
@@ -1270,7 +1295,7 @@ export default function LocationDetail() {
           <DialogHeader>
             <DialogTitle>Upload Map</DialogTitle>
             <p className="text-xs text-muted-foreground" data-testid="upload-starts-hidden">
-              New maps start hidden from players. Show one with the eye on its thumbnail.
+              New maps start unshared. Share one with the share icon on its thumbnail.
             </p>
           </DialogHeader>
           <div className="space-y-4">
@@ -1315,7 +1340,7 @@ export default function LocationDetail() {
         setShowPinDialog(open);
         if (!open) { setEditingPin(null); setPendingPin(null); setShowNewLocInPin(false); setNewLocForm({ name: '', location_type: '', status: '' }); }
       }}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className={editingPin ? "sm:max-w-md max-h-[90vh] overflow-y-auto" : "sm:max-w-sm"}>
           <DialogHeader>
             <DialogTitle>{editingPin ? 'Edit Pin' : 'New Pin'}</DialogTitle>
           </DialogHeader>
@@ -1357,10 +1382,19 @@ export default function LocationDetail() {
               )}
               <p className="text-xs text-muted-foreground">Players can click this pin to jump to that location.</p>
             </div>
-            <div className="flex items-center gap-2">
-              <input type="checkbox" id="pin-visible" checked={pinForm.is_visible_to_players} onChange={(e) => setPinForm(f => ({ ...f, is_visible_to_players: e.target.checked }))} className="w-4 h-4" />
-              <Label htmlFor="pin-visible" className="cursor-pointer">Visible to players</Label>
-            </div>
+            {editingPin && selectedMap ? (
+              <RevealControl
+                worldId={location.world_id}
+                contentType="pin"
+                contentId={editingPin.id}
+                label="this pin"
+                onSharedChange={shared => handlePinSharedChange(editingPin.id, shared)}
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground" data-testid="pin-starts-unshared">
+                New pins start unshared. Edit the pin after placing it to share it.
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setShowPinDialog(false); setEditingPin(null); setPendingPin(null); }}>Cancel</Button>
@@ -1371,6 +1405,7 @@ export default function LocationDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
 
       {/* ───── ADD NPC DIALOG ───── */}
       <Dialog open={showAddNpc} onOpenChange={(open) => { setShowAddNpc(open); if (!open) setNpcForm({ npc_id: '', description: '' }); }}>
@@ -1410,6 +1445,6 @@ export default function LocationDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </MainLayout>
+    </Shell>
   );
 }

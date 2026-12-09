@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 3/8 done (T1, T1b, T2).
+**Status:** 4/8 done (T1, T1b, T2, T3 — T3 awaiting Robert's in-app check).
 
 ## Decisions (settled — do not re-litigate)
 
@@ -34,6 +34,10 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - **Reveal UX: a "Shared with" picker on each item** (chips for campaigns and players, add/remove), with sections as
   a sub-choice. Bulk and session-driven reveal are not in scope.
 - **Data can be wiped.** No live data needs preserving, so T1 rebuilds the schema in place rather than expand → contract.
+- **Everything starts hidden (Robert, 2026-12-08, T3).** A migration that retires a visibility flag shares NOTHING in its
+  place — not even with the campaign that had it; the GM re-shares with the Sharing controls. (A first draft of T2/T3
+  shared every visible row with every campaign of the world, which reached a campaign that never had it.) Applies to
+  T4–T6 too.
 
 ## Built ONCE (the /grill consolidation — never per tool)
 
@@ -98,8 +102,8 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - verified: Robert in the app (identity to the campaign, backstory to one player, a second campaign's player sees
   nothing, ending the campaign keeps both views); `security-reviewer` pass — no HIGH/MEDIUM findings.
 - shipped (2026-12-08, branch feature/world-grants-npcs):
-  - `content_grants` + `campaigns.status` (migration `c8e2f4a6b1d3`: every visible NPC became shared, all sections, with
-    every campaign of its world, then `npcs.is_visible_to_players` was dropped).
+  - `content_grants` + `campaigns.status` (migration `c8e2f4a6b1d3` drops `npcs.is_visible_to_players` and shares
+    nothing — edited in T3, before release, to the "everything starts hidden" rule below).
   - `gm/worlds/visibility.py`: `REVEALABLE_TYPES` (npc: identity, appearance, personality, backstory, whereabouts,
     stats), `ContentView` (one query; `can_see` / `visible_ids` / `sections` / `require` / `redact`), `grant_everything`,
     `delete_grants`, `shared_ids`. Grant routes on the world: `GET grantees`, `GET|PUT grants/{type}/{id}`.
@@ -114,7 +118,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
   `test_security_leaks.py::TestLeakNpc`, `TestCampaignStatus`; frontend `RevealControl.test.jsx`, `revealService.test.js`,
   NPCDetail/NPCList/CampaignSettingsPage/CampaignSelection/SessionDetail/CharacterDetail additions.
 
-## T3 — Locations, maps and pins  ⬜
+## T3 — Locations, maps and pins  ✅ (Robert QA'd in the app 2026-12-08)
 - deps: T2
 - the piece-within-a-piece test: a hidden map inside a visible location, a hidden pin on a visible map.
 - scope: `REVEALABLE_TYPES` entries for location, map and pin (+ location sections); locations service; drop the three
@@ -122,11 +126,31 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - guard: leak tests for each (a hidden map's pins never returned; a hidden location never named through
   location_npcs or relationships); frontend LocationList/LocationDetail tests updated.
 - done: verified in the app with two players seeing different maps of the same location.
+- decided (Robert, 2026-12-08): pin sharing inside the pin Edit dialog; a pin's description is its own section. Maps
+  first shipped behind a share icon on each thumbnail; in QA Robert shared the location and expected its map to follow
+  ("shouldn't the map permissions just be one of the options I toggle"), so each map is now a `Map: <name>` chip on the
+  location's own grantee rows (still its own `map` grant; ON when a grantee is added — adding shares everything). Also
+  from that QA: the top-level location's page IS the Locations page, and a player's hierarchy starts at the uppermost
+  location they can see (their town, before the world).
+- shipped (branch feature/world-grants-locations):
+  - Registry: location (details, lore, environment, adventure — its Info cards), map (no sections), pin (description).
+    `RevealableType.world_query` places a map / pin in its world (no `world_id` column) — the one registry extension.
+  - Migration `d4f1a7c9e2b6` drops the three flags and shares nothing. The two `PATCH …/visibility` routes are gone.
+  - Locations service reads through `content_view`; nested: a map needs its location visible, a pin its map. A hidden
+    location is never named as a parent, a pin link, a `pin_child_id`, a relationship side, an NPC's
+    `last_known_location_id` or a session/timeline link. Deletes take the maps' and pins' grants.
+  - `POST …/locations` `share_with_campaign_id` (the session link card's "Share with this campaign" box).
+  - Frontend: LocationDetail Sharing tab, map share dialog, pin picker in the Edit dialog, Shared/Not shared badges,
+    player Info cards gated by `revealed_sections`; LocationList read-only shared marker; create dialog lost its box.
+- guard: `TestLeakLocation` / `TestLeakMap` / `TestLeakPin` (incl. two players seeing different maps of one location),
+  `TestLocationSharing` in test_locations.py, test_security_review's cross-world share; LocationList/LocationDetail/
+  SessionDetail tests.
 
 ## T4 — Calendar eras, timeline events, per-campaign date  ⬜
 - deps: T2
 - fix while here (T2 security review): the timeline list's `?npc_id=` filter tells a player which visible events link
-  a HIDDEN NPC id. Drop the filter for players unless they can see that NPC (same for sessions in T5).
+  a HIDDEN NPC id. Drop the filter for players unless they can see that NPC (same for sessions in T5). The same holds
+  for `?location_id=` and a hidden location (found in T3).
 - scope: registry entries for era and timeline event; timeline and calendar services; drop their booleans; the
   campaign's current date replaces the calendar's; TimelinePage, TimelineTab and the calendar views read the
   campaign's date.
@@ -136,7 +160,8 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 
 ## T5 — Session notes  ⬜
 - deps: T2
-- fix while here: the sessions list's `?npc_id=` filter has the same hidden-NPC oracle as the timeline's (see T4).
+- fix while here: the sessions list's `?npc_id=` / `?location_id=` filters have the same hidden-piece oracle as the
+  timeline's (see T4).
 - scope: registry entry (campaign-scoped: grantees are that campaign or its players); session_notes service; drop
   `session_notes.is_visible_to_players`; SessionList/SessionDetail.
 - guard: leak tests, including linked NPCs/locations/events that the player cannot see staying hidden inside a visible

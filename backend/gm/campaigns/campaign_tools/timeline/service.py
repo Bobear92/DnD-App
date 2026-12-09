@@ -81,17 +81,18 @@ def _compute_era_dates(
     return result
 
 
-def _npc_view(db: Session, world_id: int, user_id: Optional[int], is_player: bool):
-    """Which NPCs a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
+def _link_view(db: Session, world_id: int, user_id: Optional[int], is_player: bool, content_type: str = "npc"):
+    """Which NPCs / locations a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
     if not is_player:
         return None
-    return content_view(db, user_id, world_id, "npc", role="player")
+    return content_view(db, user_id, world_id, content_type, role="player")
 
 
 def _event_to_response(db: Session, event: TimelineEvent, is_player: bool, user_id: Optional[int] = None):
     """Attach era_dates, npc_links, and location_links to an event for serialization. A player call passes
     `user_id`."""
-    npc_view = _npc_view(db, event.world_id, user_id, is_player)
+    npc_view = _link_view(db, event.world_id, user_id, is_player)
+    location_view = _link_view(db, event.world_id, user_id, is_player, "location")
     era_dates = _compute_era_dates(
         db, event.world_id, event.absolute_year, event.month_order, event.day, is_player
     )
@@ -114,7 +115,7 @@ def _event_to_response(db: Session, event: TimelineEvent, is_player: bool, user_
     location_links = []
     for link in location_links_raw:
         loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (not is_player or loc.is_visible_to_players):
+        if loc and (location_view is None or location_view.can_see(loc.id)):
             location_links.append(EventLocationResponse(
                 id=link.id,
                 event_id=link.event_id,
@@ -289,7 +290,7 @@ def list_npc_links(db: Session, world_id: int, event_id: int, user_id: int) -> L
     if is_player and not event.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
 
-    npc_view = _npc_view(db, world_id, user_id, is_player)
+    npc_view = _link_view(db, world_id, user_id, is_player)
     links = db.query(TimelineEventNPC).filter(TimelineEventNPC.event_id == event_id).all()
     result = []
     for link in links:
@@ -353,11 +354,12 @@ def list_location_links(
     if is_player and not event.is_visible_to_players:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
 
+    location_view = _link_view(db, world_id, user_id, is_player, "location")
     links = db.query(TimelineEventLocation).filter(TimelineEventLocation.event_id == event_id).all()
     result = []
     for link in links:
         loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (not is_player or loc.is_visible_to_players):
+        if loc and (location_view is None or location_view.can_see(loc.id)):
             result.append(EventLocationResponse(
                 id=link.id, event_id=link.event_id, location_id=link.location_id,
                 location_name=loc.name, description=link.description, created_at=link.created_at,

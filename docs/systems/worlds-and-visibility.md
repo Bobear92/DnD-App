@@ -48,20 +48,30 @@ On a world, campaign-only parts are hidden: session links, the Player Relationsh
 
 ## Visibility — grants (T2)
 
-What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs use it today; locations,
-maps, pins, eras, timeline events and session notes still use their `is_visible_to_players` flags until T3–T5.
+What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs (T2) and locations, maps
+and pins (T3) use it; eras, timeline events and session notes still use their `is_visible_to_players` flags until T4–T5.
 
 - **A grant** (`content_grants`) shares a **piece** (`section` NULL) or one named **section** of it with a **campaign** or
   one **player**. A player sees a piece when a grant for it exists to them, or to any campaign of the world they are a
   member of (ended campaigns included). It is a union, so revoking a campaign grant never removes a player's own grant.
-  A player removed from a campaign loses its grants (they are no longer a member). Nothing is shared by default.
+  A player removed from a campaign loses its grants (they are no longer a member). **Nothing is shared by default** —
+  including content migrated off an old `is_visible_to_players` flag: those migrations share nothing.
 - **A section shows only while its piece is visible.** A section granted without the piece (e.g. the backstory to one
   player, the piece to their campaign) is how "the campaign knows him, Mira knows his past" is modelled.
 - **`REVEALABLE_TYPES`** maps a type to its model, label and sections (`key → (label, fields)`). Every field not in a
   section belongs to the piece (id, name, timestamps). `gm_notes` is never revealable. NPC sections: identity (race,
   occupation, alignment, status, summary), appearance (age, gender, height, weight, appearance, portrait), personality
   (voice, traits, ideals, bonds, flaws, languages, theme music), backstory (description, backstory), whereabouts (last
-  known location + notes), stats.
+  known location + notes), stats. Location sections are its Info cards: details (type, status, description), lore,
+  environment, adventure; the place in the tree (parent, top level, unknown) belongs to the piece. A **map** has no
+  sections. A **pin** is its label and position, plus a `description` section.
+- **Nested pieces:** a map shows only while its location is visible, and a pin only while its map is visible — the
+  locations service checks the parent (`_get_readable_map`), so sharing a pin on an unshared map reveals nothing. A
+  type with no `world_id` column (map, pin) gives `RevealableType.world_query`, which is how the grant API checks the
+  piece belongs to the world.
+- **A hidden location is never named** through a parent id, a pin's `linked_location_id`, the tree's `pin_child_ids`
+  (only visible pins on visible maps count), a relationship, an NPC's `last_known_location_id` or a session/timeline
+  link. Deleting a location or map deletes its maps' and pins' grants too (`delete_grants` takes a list).
 - **The resolver**: `content_view(db, user_id, world_id, type, role)` → a `ContentView` built with one query:
   `can_see(id)`, `visible_ids()` (None for the GM — filter a query with it), `sections(id)`, `require(id)` (403) and
   **`redact(dict, id)` — THE serializer helper**: blanks unrevealed sections' fields and `gm_notes`, adds
@@ -73,6 +83,7 @@ maps, pins, eras, timeline events and session notes still use their `is_visible_
   — PUT replaces one grantee's piece + sections. Grants live on the world, so the frontend calls them with the row's own
   `world_id`; that is how one control works on both addresses.
 - **Frontend**: `<RevealControl>` (`shared/components/RevealControl.jsx`, the "Shared with" card) + `revealService`.
+  Placement: an NPC's or location's GM-only Sharing tab; a location's maps are `childPieces` chips on the location's picker (each still its own `map` grant — Robert, 2026-12-08: "shouldn't the map permissions just be one of the options I toggle"); a pin's Edit dialog.
   Adding a grantee shares the whole piece; the GM unticks what they should not know yet. Pages render only
   `revealed_sections`; the GM's list shows a read-only shared/not-shared marker (`is_shared`).
 - **Ended campaigns** (`campaigns.status = 'ended'`, set on Campaign Settings) are read-only — no invites or invite

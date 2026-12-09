@@ -15,10 +15,19 @@ vi.mock('../locationService', () => ({
   default: {
     getLocations: vi.fn(),
     getMaps: vi.fn(),
+    getPins: vi.fn(),
     createLocation: vi.fn(),
-    toggleLocationVisibility: vi.fn(),
   },
   mapImageUrl: (p) => `http://localhost:8000/${p}`,
+}));
+
+// The top-level location's page (LocationDetail's own tests cover it); here: what the list hands it
+vi.mock('./LocationDetail', () => ({
+  LocationPanel: ({ locationId, embedded, playerView, onChanged }) => (
+    <div data-testid="top-level-panel" data-id={locationId} data-embedded={String(embedded)} data-pv={String(playerView)}>
+      <button onClick={() => onChanged?.({})}>panel-changed</button>
+    </div>
+  ),
 }));
 
 // mockNavigate must be defined before the vi.mock factory runs
@@ -36,7 +45,7 @@ const TOP_LOC = {
   is_top_level: true, is_unknown: false,
   parent_location_id: null, pin_child_ids: [],
   location_type: 'World', status: 'Active',
-  is_visible_to_players: true, description: 'The world.',
+  is_shared: true, description: 'The world.',
 };
 
 const CHILD_LOC = {
@@ -44,13 +53,13 @@ const CHILD_LOC = {
   is_top_level: false, is_unknown: false,
   parent_location_id: 1, pin_child_ids: [],
   location_type: 'City', status: null,
-  is_visible_to_players: true, description: 'A city.',
+  is_shared: false, description: 'A city.',
 };
 
 const MAP = {
   id: 10, location_id: 1, name: 'World Map',
   image_path: 'uploads/maps/42/1/world.png',
-  is_visible_to_players: true,
+  is_shared: true,
 };
 
 function renderList() {
@@ -62,22 +71,16 @@ beforeEach(() => {
   mockNavigate.mockClear();
   locationService.getLocations.mockResolvedValue([TOP_LOC, CHILD_LOC]);
   locationService.getMaps.mockResolvedValue([MAP]);
+  locationService.getPins.mockResolvedValue([]);
 });
 
 describe('LocationList — tree node navigation (campaignId regression)', () => {
-  it('clicking the top-level node navigates with the correct campaignId — not undefined', async () => {
+  it('the top-level node goes nowhere: its page is the one above the tree', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
     await waitFor(() => expect(screen.getByText('The Known World')).toBeTruthy());
-
-    // Find the tree-node row (name appears in both map bar and tree; pick the one with a clickable ancestor)
-    const topRow = screen.getAllByText('The Known World')
-      .map(el => el.closest('[class*="cursor-pointer"]'))
-      .find(Boolean);
-    fireEvent.click(topRow);
-
-    expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations/1');
-    expect(mockNavigate).not.toHaveBeenCalledWith(expect.stringContaining('undefined'));
+    fireEvent.click(screen.getByText('The Known World'));
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('clicking a child tree node navigates with the correct campaignId', async () => {
@@ -93,43 +96,52 @@ describe('LocationList — tree node navigation (campaignId regression)', () => 
   });
 });
 
-describe('LocationList — GM toolbar on top-level map', () => {
-  it('shows Edit button above the world map in GM view', async () => {
+describe("LocationList — the top-level location's page is the start of the hierarchy", () => {
+  it('embeds the top-level location above the tree', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
-    await waitFor(() => expect(screen.getByText(/Edit The Known World/i)).toBeTruthy());
+    const panel = await screen.findByTestId('top-level-panel');
+    expect(panel).toHaveAttribute('data-id', '1');
+    expect(panel).toHaveAttribute('data-embedded', 'true');
+    expect(panel).toHaveAttribute('data-pv', 'false');
   });
 
-  it('Edit button navigates to the top-level location detail page', async () => {
+  it("hands the panel the list's Player View", async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
-    await waitFor(() => expect(screen.getByText(/Edit The Known World/i)).toBeTruthy());
-
-    fireEvent.click(screen.getByText(/Edit The Known World/i));
-    expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations/1');
+    await screen.findByTestId('top-level-panel');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    expect(screen.getByTestId('top-level-panel')).toHaveAttribute('data-pv', 'true');
   });
 
-  it('GM toolbar is hidden in player view', async () => {
-    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+  it('an edit in the panel reloads the list (a rename, or it stops being the top level)', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
-    await waitFor(() => expect(screen.getByText('The Known World')).toBeTruthy());
+    await screen.findByTestId('top-level-panel');
+    fireEvent.click(screen.getByText('panel-changed'));
+    await waitFor(() => expect(locationService.getLocations).toHaveBeenCalledTimes(2));
+  });
 
-    expect(screen.queryByText(/Edit The Known World/i)).toBeNull();
+  it('no panel without a top-level location', async () => {
+    locationService.getLocations.mockResolvedValue([{ ...TOP_LOC, is_top_level: false }, CHILD_LOC]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    await screen.findAllByText('The Known World');
+    expect(screen.queryByTestId('top-level-panel')).toBeNull();
   });
 });
 
 describe("LocationList — a real player gets the same page as the GM's Player View (T3)", () => {
-  it('shows the world-map preview to a player when the map is visible', async () => {
+  it('a player gets the top-level page too', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     renderList();
-    expect(await screen.findByAltText('World Map')).toBeInTheDocument();
-    expect(locationService.getMaps).toHaveBeenCalledWith('42', 1);
+    expect(await screen.findByTestId('top-level-panel')).toHaveAttribute('data-id', '1');
   });
 
   it('gives the player the Hierarchy / A–Z toggle and no GM chrome', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     renderList();
-    await screen.findByAltText('World Map');
+    await screen.findByTestId('top-level-panel');
     expect(screen.getByText('A–Z')).toBeInTheDocument();
     expect(screen.queryByTitle('Preview what players see')).toBeNull();
     expect(screen.queryByText(/Previewing as player/)).toBeNull();
@@ -139,16 +151,16 @@ describe("LocationList — a real player gets the same page as the GM's Player V
   it('the A–Z toggle works for a player', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     renderList();
-    await screen.findByAltText('World Map');
+    await screen.findByTestId('top-level-panel');
     fireEvent.click(screen.getByText('A–Z'));
     expect(await screen.findByText('Neverwinter')).toBeInTheDocument();
-    expect(screen.queryByAltText('World Map')).toBeNull(); // the map belongs to the hierarchy view
+    expect(screen.queryByTestId('top-level-panel')).toBeNull(); // it belongs to the hierarchy view
   });
 
   it('the GM still has the Player View preview with its banner', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
-    await screen.findByAltText('World Map');
+    await screen.findByTestId('top-level-panel');
     expect(screen.queryByText('A–Z')).toBeNull();
     fireEvent.click(screen.getByTitle('Preview what players see'));
     expect(screen.getByText(/Previewing as player/)).toBeInTheDocument();
@@ -156,18 +168,102 @@ describe("LocationList — a real player gets the same page as the GM's Player V
   });
 });
 
-describe('LocationList — GM is told when players cannot see the world map (T3)', () => {
-  it('warns when every top-level map is hidden from players', async () => {
-    locationService.getMaps.mockResolvedValue([{ ...MAP, is_visible_to_players: false }]);
+describe('LocationList — sharing is by grants, not a toggle (World vs campaign T3)', () => {
+  it('the GM sees a read-only shared marker per location, with no toggle to click', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
-    expect(await screen.findByTestId('top-map-hidden-notice')).toHaveTextContent(/maps start hidden/i);
+    fireEvent.click(await screen.findByText('Neverwinter')); // wait for the tree
+    const shared = screen.getAllByTestId('location-shared-1')[0];
+    const unshared = screen.getAllByTestId('location-shared-2')[0];
+    expect(shared).toHaveAttribute('title', 'Shared with players');
+    expect(unshared).toHaveAttribute('title', 'Not shared with anyone');
+    expect(shared.tagName).toBe('SPAN');
+    expect(locationService).not.toHaveProperty('toggleLocationVisibility');
   });
 
-  it('no warning once a map is visible', async () => {
+  it("the GM's player preview hides a location shared with no one", async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
-    await screen.findByAltText('World Map');
-    expect(screen.queryByTestId('top-map-hidden-notice')).toBeNull();
+    await screen.findByText('Neverwinter');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    fireEvent.click(screen.getByText('A–Z'));
+    await waitFor(() => expect(screen.queryByText('Neverwinter')).toBeNull());
+  });
+
+  it('a real player sees every location the backend returns (it already filtered them)', async () => {
+    locationService.getLocations.mockResolvedValue([
+      { ...TOP_LOC, is_shared: null }, { ...CHILD_LOC, is_shared: null },
+    ]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    await screen.findByTestId('top-level-panel');
+    fireEvent.click(screen.getByText('A–Z'));
+    expect(await screen.findByText('Neverwinter')).toBeInTheDocument();
+    expect(screen.queryByTestId('location-shared-2')).toBeNull();
+  });
+
+  it('the create dialog has no visibility box and never sends the retired flag', async () => {
+    locationService.createLocation.mockResolvedValue({ id: 3, name: 'Docks' });
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    await screen.findByText('Neverwinter');
+    fireEvent.click(screen.getByText('New Location'));
+    expect(await screen.findByTestId('create-starts-unshared')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Visible to players')).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText(/The Underdark/), { target: { value: 'Docks' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Location' }));
+    await waitFor(() => expect(locationService.createLocation).toHaveBeenCalled());
+    expect(locationService.createLocation.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
   });
 });
+
+describe("LocationList — a player's hierarchy starts at the uppermost place they can see", () => {
+  const TOWN = { ...CHILD_LOC, parent_location_id: null, is_shared: null };
+  const INN = {
+    id: 3, campaign_id: 42, name: 'The Yawning Portal', is_top_level: false, is_unknown: false,
+    parent_location_id: 2, pin_child_ids: [], location_type: 'Inn', status: null, is_shared: null,
+  };
+
+  it('without the world, the town they can see is the start: its page above, its children in the tree', async () => {
+    locationService.getLocations.mockResolvedValue([TOWN, INN]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByTestId('top-level-panel')).toHaveAttribute('data-id', '2');
+    expect(screen.getByText('The Yawning Portal')).toBeInTheDocument();
+    expect(screen.queryByText('No hierarchy configured yet.')).toBeNull();
+  });
+
+  it("the GM's Player View does the same when the top level is shared with no one", async () => {
+    locationService.getLocations.mockResolvedValue([
+      { ...TOP_LOC, is_shared: false }, { ...CHILD_LOC, is_shared: true }, { ...INN, is_shared: true },
+    ]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    await screen.findByTestId('top-level-panel');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    await waitFor(() => expect(screen.getByTestId('top-level-panel')).toHaveAttribute('data-id', '2'));
+  });
+
+  it('two places with no visible parent are both roots, and no single page is embedded', async () => {
+    locationService.getLocations.mockResolvedValue([TOWN, { ...INN, parent_location_id: null }]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('The Yawning Portal')).toBeInTheDocument();
+    expect(screen.getByText('Neverwinter')).toBeInTheDocument();
+    expect(screen.queryByTestId('top-level-panel')).toBeNull();
+    fireEvent.click(screen.getByText('Neverwinter'));
+    expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations/2');
+  });
+
+  it('the start of the hierarchy does not navigate from the tree', async () => {
+    locationService.getLocations.mockResolvedValue([TOWN, INN]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    await screen.findByTestId('top-level-panel');
+    fireEvent.click(screen.getByText('Neverwinter'));
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('The Yawning Portal'));
+    expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations/3');
+  });
+});
+

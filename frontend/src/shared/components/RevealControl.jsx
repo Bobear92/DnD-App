@@ -16,9 +16,18 @@ const granteeKey = (type, id) => `${type}:${id}`;
  *
  * Props: worldId + contentType + contentId identify the piece; label names it ("NPC"); onSharedChange(bool) tells
  * the page whether the piece is shared with anyone now (for its shared/not-shared marker).
+ *
+ * `childPieces` (optional): pieces that live INSIDE this one and are shared with the same grantee from the same row —
+ * a location's maps: [{contentType: 'map', contentId, label: 'Map: Harbour'}]. Each becomes a chip beside the
+ * sections; adding a grantee shares them too (adding shares everything — Robert, 2026-12-08), and removing the
+ * grantee unshares them. onChildSharedChange(child, bool) reports whether that child is now shared with anyone.
  */
-export default function RevealControl({ worldId, contentType, contentId, label = 'this', onSharedChange }) {
+export default function RevealControl({
+  worldId, contentType, contentId, label = 'this', onSharedChange, childPieces = [], onChildSharedChange,
+}) {
   const [data, setData] = useState(null);
+  // child key ("map:30") -> that child's grants list
+  const [childGrants, setChildGrants] = useState({});
   const [grantees, setGrantees] = useState({ campaigns: [], players: [] });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(null); // grantee key being saved
@@ -38,6 +47,43 @@ export default function RevealControl({ worldId, contentType, contentId, label =
     });
     return () => { cancelled = true; };
   }, [worldId, contentType, contentId]);
+
+  const childKey = (c) => `${c.contentType}:${c.contentId}`;
+  const childIds = childPieces.map(childKey).join(',');
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(childPieces.map(c => revealService.getGrants(worldId, c.contentType, c.contentId)
+      .then(g => [childKey(c), g.grants])))
+      .then(entries => { if (!cancelled) setChildGrants(Object.fromEntries(entries)); })
+      .catch(err => { if (!cancelled) setError(err.response?.data?.detail || 'Failed to load sharing'); });
+    return () => { cancelled = true; };
+    // childIds stands for childPieces (a new array every render)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [worldId, childIds]);
+
+  const childShared = (child, grant) => (childGrants[childKey(child)] || []).some(
+    g => g.grantee_type === grant.grantee_type && g.grantee_id === grant.grantee_id && g.piece);
+
+  const saveChild = async (child, grant, on) => {
+    const updated = await revealService.setGrant(worldId, child.contentType, child.contentId, {
+      grantee_type: grant.grantee_type, grantee_id: grant.grantee_id, piece: on, sections: [],
+    });
+    setChildGrants(prev => ({ ...prev, [childKey(child)]: updated.grants }));
+    onChildSharedChange?.(child, updated.grants.some(g => g.piece));
+  };
+
+  const toggleChild = async (child, grant) => {
+    const key = granteeKey(grant.grantee_type, grant.grantee_id);
+    setBusy(key);
+    setError('');
+    try {
+      await saveChild(child, grant, !childShared(child, grant));
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to update sharing');
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const save = async (grant, piece, sections) => {
     const key = granteeKey(grant.grantee_type, grant.grantee_id);
@@ -78,11 +124,17 @@ export default function RevealControl({ worldId, contentType, contentId, label =
       .map(p => ({ value: granteeKey('user', p.id), text: `Player: ${p.username}` })),
   ];
 
-  const handleAdd = (value) => {
+  const handleAdd = async (value) => {
     if (value === ADD_PLACEHOLDER) return;
     const [type, id] = value.split(':');
-    // Adding shares the whole piece; untick what they should not know yet.
-    save({ grantee_type: type, grantee_id: Number(id) }, true, allSections);
+    const grant = { grantee_type: type, grantee_id: Number(id) };
+    // Adding shares the whole piece and everything inside it; untick what they should not know yet.
+    await save(grant, true, allSections);
+    try {
+      for (const c of childPieces) await saveChild(c, grant, true);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to update sharing');
+    }
   };
 
   return (
@@ -120,7 +172,15 @@ export default function RevealControl({ worldId, contentType, contentId, label =
                   className="text-muted-foreground hover:text-destructive"
                   title={`Stop sharing with ${grant.name}`}
                   aria-label={`Stop sharing with ${grant.name}`}
-                  onClick={() => save(grant, false, [])}
+                  onClick={async () => {
+                    await save(grant, false, []);
+                    // Stop sharing = stop sharing what is inside it too
+                    try {
+                      for (const c of childPieces.filter(c => childShared(c, grant))) await saveChild(c, grant, false);
+                    } catch (err) {
+                      setError(err.response?.data?.detail || 'Failed to update sharing');
+                    }
+                  }}
                   disabled={busy === key}
                 >
                   <X className="h-4 w-4" />
@@ -143,6 +203,16 @@ export default function RevealControl({ worldId, contentType, contentId, label =
                     onClick={() => toggleSection(s.key)}
                   >
                     {s.label}
+                  </ToggleChip>
+                ))}
+                {childPieces.map(c => (
+                  <ToggleChip
+                    key={childKey(c)}
+                    pressed={childShared(c, grant)}
+                    disabled={busy === key}
+                    onClick={() => toggleChild(c, grant)}
+                  >
+                    {c.label}
                   </ToggleChip>
                 ))}
               </div>

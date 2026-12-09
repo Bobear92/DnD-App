@@ -17,8 +17,9 @@ vi.mock('../../campaigns/CampaignContext', () => ({ useCampaign: vi.fn() }));
 vi.mock('react-router-dom', async () => ({
   ...await vi.importActual('react-router-dom'),
   useParams: () => ({ campaignId: '42', locationId: '7' }),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => mockNavigate,
 }));
+const mockNavigate = vi.fn();
 vi.mock('../locationService', () => ({
   default: {
     getLocation: vi.fn(),
@@ -27,6 +28,7 @@ vi.mock('../locationService', () => ({
     getLocationNpcs: vi.fn(),
     uploadMap: vi.fn(),
     getPins: vi.fn().mockResolvedValue([]),
+    createPin: vi.fn(),
   },
   mapImageUrl: (p) => `http://localhost:8000/${p}`,
 }));
@@ -40,21 +42,31 @@ vi.mock('../../settings/settingsService', () => ({
 vi.mock('../../sessions/sessionService', () => ({
   default: { listSessions: vi.fn() },
 }));
+// The "Shared with" picker has its own tests; here we only check which piece each one is given.
+vi.mock('@/shared/components/RevealControl', () => ({
+  default: ({ worldId, contentType, contentId, childPieces = [] }) => (
+    <div
+      data-testid={`reveal-${contentType}-${contentId}`}
+      data-world={worldId}
+      data-children={childPieces.map(c => `${c.contentType}:${c.contentId}:${c.label}`).join('|')}
+    />
+  ),
+}));
 
 import { useCampaign } from '../../campaigns/CampaignContext';
 import locationService from '../locationService';
 import settingsService from '../../settings/settingsService';
 import sessionService from '../../sessions/sessionService';
-import LocationDetail from './LocationDetail';
+import LocationDetail, { LocationPanel } from './LocationDetail';
 
 const GM_CAMPAIGN = { id: 42, name: 'Test Campaign', userRole: 'gm', created_by: 1 };
 const PLAYER_CAMPAIGN = { id: 42, name: 'Test Campaign', userRole: 'player', created_by: 99 };
 
 const BASE_LOCATION = {
-  id: 7, campaign_id: 42, name: 'Olissipo',
+  id: 7, world_id: 3, name: 'Olissipo',
   description: 'A great port city.', gm_notes: '',
   location_type: 'City', status: 'Active',
-  is_visible_to_players: true,
+  is_shared: true, revealed_sections: ['details', 'lore', 'environment', 'adventure'],
   parent_location_id: null, is_top_level: false, is_unknown: false,
   weather: '', plant_life: '', animal_life: '', terrain: '', climate: '',
   history: '', rumors: '', government: '', religion: '', economy: '',
@@ -236,7 +248,7 @@ describe('LocationDetail — Sessions card (player preview)', () => {
 });
 
 describe('LocationDetail — maps for a real player vs the GM (T3)', () => {
-  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_visible_to_players: false };
+  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: false };
 
   it("a real player sees 'No visible maps.' — never the GM's upload prompt", async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
@@ -255,15 +267,15 @@ describe('LocationDetail — maps for a real player vs the GM (T3)', () => {
     expect(screen.queryByText('Visible')).toBeNull();
   });
 
-  it('the GM sees a persistent "Hidden from players" badge on a hidden map', async () => {
+  it('the GM sees a persistent "Not shared" badge on an unshared map', async () => {
     locationService.getMaps.mockResolvedValue([MAP]);
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
-    expect(await screen.findByTestId('map-hidden-badge-30')).toHaveTextContent('Hidden from players');
+    expect(await screen.findByTestId('map-hidden-badge-30')).toHaveTextContent('Not shared');
   });
 
-  it('no badge once the map is visible', async () => {
-    locationService.getMaps.mockResolvedValue([{ ...MAP, is_visible_to_players: true }]);
+  it('no badge once the map is shared', async () => {
+    locationService.getMaps.mockResolvedValue([{ ...MAP, is_shared: true }]);
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
     await screen.findAllByAltText('Harbour');
@@ -278,7 +290,7 @@ describe('LocationDetail — maps for a real player vs the GM (T3)', () => {
 });
 
 describe('LocationDetail — upload failures stay in the Upload dialog (T4 banner bug)', () => {
-  const NEW_MAP = { id: 40, location_id: 7, name: 'Docks', image_path: 'uploads/maps/42/7/d.png', is_visible_to_players: false };
+  const NEW_MAP = { id: 40, location_id: 7, name: 'Docks', image_path: 'uploads/maps/42/7/d.png', is_shared: false };
 
   beforeEach(() => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
@@ -325,5 +337,111 @@ describe('LocationDetail — upload failures stay in the Upload dialog (T4 banne
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
     fireEvent.click(await screen.findByRole('button', { name: /upload map/i }));
     expect(screen.queryByTestId('upload-failure')).toBeNull();
+  });
+});
+
+describe('LocationDetail — sharing by grants (World vs campaign T3)', () => {
+  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: true };
+  const PIN = { id: 50, map_id: 30, x_percent: 10, y_percent: 10, label: 'Old Mill', description: 'Haunted',
+    linked_location_id: null, is_shared: false, revealed_sections: ['description'] };
+
+  it("the GM's Sharing tab holds the location's picker, on the location's own world", async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    const picker = await screen.findByTestId('reveal-location-7');
+    expect(picker).toHaveAttribute('data-world', '3');
+    expect(screen.getByRole('button', { name: 'Sharing' })).toBeInTheDocument();
+    expect(screen.getByTestId('location-shared')).toHaveTextContent('Shared');
+  });
+
+  it('a real player gets no Sharing tab, no pickers and no shared badge', async () => {
+    locationService.getMaps.mockResolvedValue([{ ...MAP, is_shared: null }]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderDetail();
+    await screen.findAllByAltText('Harbour');
+    expect(screen.queryByRole('button', { name: 'Sharing' })).toBeNull();
+    expect(screen.queryByTestId('reveal-location-7')).toBeNull();
+    expect(screen.queryByTestId('share-map-30')).toBeNull();
+    expect(screen.queryByTestId('location-shared')).toBeNull();
+  });
+
+  it("the location's maps are chips on its own Sharing picker, with no separate map dialog", async () => {
+    locationService.getMaps.mockResolvedValue([MAP]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await screen.findAllByAltText('Harbour');
+    expect(screen.getByTestId('reveal-location-7')).toHaveAttribute('data-children', 'map:30:Map: Harbour');
+    expect(screen.queryByTestId('share-map-30')).toBeNull();
+    expect(screen.queryByTestId('reveal-map-30')).toBeNull();
+  });
+
+  it("editing a pin shows the pin's picker; a new pin says it starts unshared", async () => {
+    locationService.getMaps.mockResolvedValue([MAP]);
+    locationService.getPins.mockResolvedValue([PIN]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    fireEvent.click((await screen.findAllByText('Old Mill'))[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /edit/i }));
+    expect(await screen.findByTestId('reveal-pin-50')).toHaveAttribute('data-world', '3');
+    expect(screen.queryByLabelText('Visible to players')).toBeNull();
+  });
+
+  it("the GM's player preview hides unshared pins and maps", async () => {
+    locationService.getMaps.mockResolvedValue([MAP, { ...MAP, id: 31, name: 'Sewers', is_shared: false }]);
+    locationService.getPins.mockResolvedValue([PIN, { ...PIN, id: 51, label: 'Dock', is_shared: true }]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await screen.findAllByText('Old Mill');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    await waitFor(() => expect(screen.queryByText('Old Mill')).toBeNull());
+    expect(screen.getAllByText('Dock').length).toBeGreaterThan(0);
+    expect(screen.queryByAltText('Sewers')).toBeNull();
+  });
+
+  it('a real player sees only the info cards of the sections shared with them', async () => {
+    locationService.getLocation.mockResolvedValue({
+      ...BASE_LOCATION, is_shared: null, revealed_sections: ['lore'],
+      description: null, location_type: null, status: null, history: 'Founded by pirates',
+    });
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderDetail();
+    expect(await screen.findByText('Founded by pirates')).toBeInTheDocument();
+    expect(screen.getByText('Lore & Culture')).toBeInTheDocument();
+    expect(screen.queryByText('Details')).toBeNull();
+  });
+});
+
+describe("LocationDetail — the top-level location has no page of its own (it is the Locations page)", () => {
+  it("opening the top-level location's address goes to the Locations page", async () => {
+    locationService.getLocation.mockResolvedValue({ ...BASE_LOCATION, is_top_level: true });
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations', { replace: true }));
+  });
+
+  it('any other location keeps its page', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await screen.findByText(BASE_LOCATION.name);
+    expect(mockNavigate).not.toHaveBeenCalledWith('/campaigns/42/locations', { replace: true });
+  });
+
+  it('embedded, the top-level location renders with no back button and no Player View toggle of its own', async () => {
+    locationService.getLocation.mockResolvedValue({ ...BASE_LOCATION, is_top_level: true });
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    render(<MemoryRouter><LocationPanel locationId={7} embedded /></MemoryRouter>);
+    expect(await screen.findByTestId('top-level-location')).toBeInTheDocument();
+    expect(screen.queryByTestId('layout')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Locations/ })).toBeNull();
+    expect(screen.queryByTitle('Preview what players see')).toBeNull();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Sharing' })).toBeInTheDocument();
+  });
+
+  it("embedded, the host's Player View hides the GM-only Sharing tab", async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    render(<MemoryRouter><LocationPanel locationId={7} embedded playerView /></MemoryRouter>);
+    await screen.findByTestId('top-level-location');
+    expect(screen.queryByRole('button', { name: 'Sharing' })).toBeNull();
   });
 });

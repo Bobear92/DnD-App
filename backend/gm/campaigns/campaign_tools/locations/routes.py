@@ -73,16 +73,6 @@ def delete_location(
     return service.delete_location(db, world, location_id, current_user.id)
 
 
-@router.patch("/{location_id}/visibility", response_model=LocationResponse)
-def toggle_visibility(
-    location_id: int,
-    world: int = Depends(scope_world_id),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return service.toggle_location_visibility(db, world, location_id, current_user.id)
-
-
 # ── Location NPCs ─────────────────────────────────────────────────────────────
 
 @router.get("/{location_id}/npcs", response_model=List[LocationNPCResponse])
@@ -184,17 +174,6 @@ def delete_map(
     current_user: User = Depends(get_current_user),
 ):
     return service.delete_map(db, world, location_id, map_id, current_user.id)
-
-
-@router.patch("/{location_id}/maps/{map_id}/visibility", response_model=LocationMapResponse)
-def toggle_map_visibility(
-    location_id: int,
-    map_id: int,
-    world: int = Depends(scope_world_id),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return service.toggle_map_visibility(db, world, location_id, map_id, current_user.id)
 
 
 # ── Pins ──────────────────────────────────────────────────────────────────────

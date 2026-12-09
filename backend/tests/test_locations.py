@@ -1,17 +1,17 @@
 """
 Tests for the locations module:
-  - Location CRUD + visibility
+  - Location CRUD + sharing (grants; the leak cases are in test_security_leaks.py TestLeakLocation/Map/Pin)
   - gm_notes stripped from player responses
   - New info fields (weather, terrain, history, etc.)
-  - Maps + map visibility (file I/O mocked)
-  - Pins + pin visibility
+  - Maps + map sharing (file I/O mocked)
+  - Pins + pin sharing
   - Location NPCs (add/remove/list, visibility filter, duplicate, wrong campaign)
   - NPC summary field surfaced in location NPC response
 """
 import io
 from shared.file_storage import get_storage
 
-from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign
+from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign, share_with_campaign
 
 BASE = lambda cid: f"/api/gm/campaigns/{cid}/locations"
 NPC_BASE = "/api/gm/campaigns/npcs"
@@ -20,14 +20,23 @@ NPC_BASE = "/api/gm/campaigns/npcs"
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def make_location(client, headers, campaign_id, *, name="Test Location", visible=False, **extra):
-    payload = {
-        "name": name,
-        "is_visible_to_players": visible,
-        **extra,
-    }
-    resp = client.post(BASE(campaign_id), json=payload, headers=headers)
+    """`visible=True` shares all of it with the campaign (the grants-era 'visible to players')."""
+    resp = client.post(BASE(campaign_id), json={"name": name, **extra}, headers=headers)
     assert resp.status_code == 201, resp.text
-    return resp.json()["id"]
+    lid = resp.json()["id"]
+    if visible:
+        share_with_campaign(client, headers, "location", lid, campaign_id)
+    return lid
+
+
+def make_pin(client, headers, campaign_id, location_id, map_id, *, visible=False, **fields):
+    body = {"x_percent": 10.0, "y_percent": 10.0, **fields}
+    resp = client.post(f"{BASE(campaign_id)}/{location_id}/maps/{map_id}/pins", json=body, headers=headers)
+    assert resp.status_code == 201, resp.text
+    pin_id = resp.json()["id"]
+    if visible:
+        share_with_campaign(client, headers, "pin", pin_id, campaign_id)
+    return pin_id
 
 
 def make_npc(client, headers, campaign_id, *, name="Gareth", visible=False, summary=None):
@@ -61,11 +70,32 @@ class TestCreateLocation:
     def test_gm_can_create(self, client):
         h, _ = make_user(client, 1)
         cid = make_campaign(client, h)
-        resp = client.post(BASE(cid), json={"name": "Ironforge", "is_visible_to_players": False}, headers=h)
+        resp = client.post(BASE(cid), json={"name": "Ironforge"}, headers=h)
         assert resp.status_code == 201
         data = resp.json()
         assert data["name"] == "Ironforge"
-        assert data["is_visible_to_players"] is False
+        assert data["is_shared"] is False  # nothing is shared by default
+
+    def test_share_with_campaign_on_create(self, client):
+        """The session link card's 'visible to players' box: created already shared, all of it, with the campaign."""
+        h_gm, _ = make_user(client, 1)
+        h_player, uid = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid)
+        resp = client.post(BASE(cid), json={"name": "Docks", "history": "Old", "share_with_campaign_id": cid},
+                           headers=h_gm)
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["is_shared"] is True
+        got = client.get(f"{BASE(cid)}/{resp.json()['id']}", headers=h_player).json()
+        assert got["history"] == "Old"
+        assert got["revealed_sections"] == ["details", "lore", "environment", "adventure"]
+
+    def test_share_with_campaign_must_be_in_this_world(self, client):
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        other = make_campaign(client, h)  # a new campaign starts its own world
+        resp = client.post(BASE(cid), json={"name": "Docks", "share_with_campaign_id": other}, headers=h)
+        assert resp.status_code == 400
 
     def test_player_cannot_create(self, client):
         h_gm, _ = make_user(client, 1)
@@ -187,25 +217,78 @@ class TestDeleteLocation:
         assert resp.status_code == 403
 
 
-class TestLocationVisibilityToggle:
-    def test_gm_can_toggle(self, client):
+class TestLocationSharing:
+    """Grants replaced the visibility toggle (World vs campaign T3)."""
+
+    def test_toggle_routes_are_gone(self, client):
         h, _ = make_user(client, 1)
         cid = make_campaign(client, h)
-        lid = make_location(client, h, cid, visible=False)
-        resp = client.patch(f"{BASE(cid)}/{lid}/visibility", headers=h)
-        assert resp.status_code == 200
-        assert resp.json()["is_visible_to_players"] is True
-        resp = client.patch(f"{BASE(cid)}/{lid}/visibility", headers=h)
-        assert resp.json()["is_visible_to_players"] is False
+        lid = make_location(client, h, cid)
+        assert client.patch(f"{BASE(cid)}/{lid}/visibility", headers=h).status_code in (404, 405)
+        mid = _upload_map(client, h, cid, lid).json()["id"]
+        assert client.patch(f"{BASE(cid)}/{lid}/maps/{mid}/visibility", headers=h).status_code in (404, 405)
 
-    def test_player_cannot_toggle(self, client):
+    def test_gm_marker_follows_the_grant(self, client):
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        lid = make_location(client, h, cid)
+        assert client.get(f"{BASE(cid)}/{lid}", headers=h).json()["is_shared"] is False
+        share_with_campaign(client, h, "location", lid, cid)
+        assert client.get(f"{BASE(cid)}/{lid}", headers=h).json()["is_shared"] is True
+
+    def test_a_section_hidden_while_the_piece_is_visible(self, client):
+        h_gm, _ = make_user(client, 1)
+        h_player, uid = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid)
+        lid = make_location(client, h_gm, cid, description="Harbor town", history="Founded by pirates",
+                            threats="Smugglers", weather="Foggy")
+        share_with_campaign(client, h_gm, "location", lid, cid, sections=["details"])
+        got = client.get(f"{BASE(cid)}/{lid}", headers=h_player).json()
+        assert got["description"] == "Harbor town"
+        assert got["history"] is None and got["threats"] is None and got["weather"] is None
+        assert got["revealed_sections"] == ["details"]
+        listed = client.get(BASE(cid), headers=h_player).json()
+        assert [l["name"] for l in listed] == ["Test Location"] and listed[0]["is_shared"] is None
+
+    def test_player_cannot_share(self, client):
         h_gm, _ = make_user(client, 1)
         h_player, uid = make_user(client, 2)
         cid = make_campaign(client, h_gm)
         invite_player(client, h_gm, cid, uid)
         lid = make_location(client, h_gm, cid, visible=True)
-        resp = client.patch(f"{BASE(cid)}/{lid}/visibility", headers=h_player)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        resp = client.put(f"/api/gm/worlds/{wid}/grants/location/{lid}", headers=h_player,
+                          json={"grantee_type": "user", "grantee_id": uid, "piece": True, "sections": []})
         assert resp.status_code == 403
+
+    def test_delete_takes_the_grants_of_its_maps_and_pins(self, client):
+        from gm.worlds.models import ContentGrant
+        from tests.conftest import _SessionLocal
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        lid = make_location(client, h, cid, visible=True)
+        mid = _upload_map(client, h, cid, lid).json()["id"]
+        share_with_campaign(client, h, "map", mid, cid)
+        make_pin(client, h, cid, lid, mid, visible=True)
+        with _SessionLocal() as db:
+            assert {g.content_type for g in db.query(ContentGrant)} == {"location", "map", "pin"}
+        assert client.delete(f"{BASE(cid)}/{lid}", headers=h).status_code == 200
+        with _SessionLocal() as db:
+            assert db.query(ContentGrant).count() == 0
+
+    def test_deleting_a_map_takes_its_pins_grants(self, client):
+        from gm.worlds.models import ContentGrant
+        from tests.conftest import _SessionLocal
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        lid = make_location(client, h, cid, visible=True)
+        mid = _upload_map(client, h, cid, lid).json()["id"]
+        share_with_campaign(client, h, "map", mid, cid)
+        make_pin(client, h, cid, lid, mid, visible=True)
+        assert client.delete(f"{BASE(cid)}/{lid}/maps/{mid}", headers=h).status_code == 200
+        with _SessionLocal() as db:
+            assert {g.content_type for g in db.query(ContentGrant)} == {"location"}
 
 
 # ── GM Notes privacy ──────────────────────────────────────────────────────────
@@ -238,7 +321,6 @@ class TestInfoFields:
         cid = make_campaign(client, h)
         payload = {
             "name": "Ashenvale",
-            "is_visible_to_players": True,
             "weather": "Constant drizzle",
             "plant_life": "Dense ancient oaks",
             "animal_life": "Giant spiders and wolves",
@@ -342,8 +424,8 @@ class TestMaps:
         resp = client.get(f"{BASE(cid)}/{lid}/maps", headers=h_player)
         assert resp.json() == []
 
-        # GM toggles it visible
-        client.patch(f"{BASE(cid)}/{lid}/maps/{map_id}/visibility", headers=h_gm)
+        # GM shares it with the campaign
+        share_with_campaign(client, h_gm, "map", map_id, cid)
         resp = client.get(f"{BASE(cid)}/{lid}/maps", headers=h_player)
         assert len(resp.json()) == 1
 
@@ -376,7 +458,7 @@ class TestPins:
         h, cid, lid, mid = self._setup(client)
         resp = client.post(
             f"{BASE(cid)}/{lid}/maps/{mid}/pins",
-            json={"x_percent": 50.0, "y_percent": 25.0, "label": "Entrance", "is_visible_to_players": False},
+            json={"x_percent": 50.0, "y_percent": 25.0, "label": "Entrance"},
             headers=h,
         )
         assert resp.status_code == 201
@@ -390,10 +472,10 @@ class TestPins:
         lid = make_location(client, h_gm, cid, visible=True)
         upload_resp = _upload_map(client, h_gm, cid, lid)
         mid = upload_resp.json()["id"]
-        client.patch(f"{BASE(cid)}/{lid}/maps/{mid}/visibility", headers=h_gm)
+        share_with_campaign(client, h_gm, "map", mid, cid)
         resp = client.post(
             f"{BASE(cid)}/{lid}/maps/{mid}/pins",
-            json={"x_percent": 10.0, "y_percent": 10.0, "label": "Hacked", "is_visible_to_players": True},
+            json={"x_percent": 10.0, "y_percent": 10.0, "label": "Hacked"},
             headers=h_player,
         )
         assert resp.status_code == 403
@@ -406,10 +488,10 @@ class TestPins:
         lid = make_location(client, h_gm, cid, visible=True)
         upload_resp = _upload_map(client, h_gm, cid, lid)
         mid = upload_resp.json()["id"]
-        client.patch(f"{BASE(cid)}/{lid}/maps/{mid}/visibility", headers=h_gm)
+        share_with_campaign(client, h_gm, "map", mid, cid)
 
-        client.post(f"{BASE(cid)}/{lid}/maps/{mid}/pins", json={"x_percent": 10.0, "y_percent": 10.0, "label": "Hidden Pin", "is_visible_to_players": False}, headers=h_gm)
-        client.post(f"{BASE(cid)}/{lid}/maps/{mid}/pins", json={"x_percent": 20.0, "y_percent": 20.0, "label": "Visible Pin", "is_visible_to_players": True}, headers=h_gm)
+        make_pin(client, h_gm, cid, lid, mid, label="Hidden Pin")
+        make_pin(client, h_gm, cid, lid, mid, label="Visible Pin", visible=True)
 
         resp = client.get(f"{BASE(cid)}/{lid}/maps/{mid}/pins", headers=h_player)
         labels = [p["label"] for p in resp.json()]
@@ -420,7 +502,7 @@ class TestPins:
         h, cid, lid, mid = self._setup(client)
         pin_resp = client.post(
             f"{BASE(cid)}/{lid}/maps/{mid}/pins",
-            json={"x_percent": 50.0, "y_percent": 50.0, "label": "Chest", "is_visible_to_players": False},
+            json={"x_percent": 50.0, "y_percent": 50.0, "label": "Chest"},
             headers=h,
         )
         pin_id = pin_resp.json()["id"]
@@ -695,7 +777,7 @@ class TestPinChildIds:
         mid = upload_resp.json()["id"]
         client.post(
             f"{BASE(cid)}/{parent_lid}/maps/{mid}/pins",
-            json={"x_percent": 50.0, "y_percent": 50.0, "linked_location_id": child_lid, "is_visible_to_players": False},
+            json={"x_percent": 50.0, "y_percent": 50.0, "linked_location_id": child_lid},
             headers=h,
         )
         resp = client.get(BASE(cid), headers=h)
@@ -719,12 +801,8 @@ class TestPinChildIds:
         child_lid = make_location(client, h_gm, cid, name="Roof", visible=True)
         upload_resp = _upload_map(client, h_gm, cid, parent_lid)
         mid = upload_resp.json()["id"]
-        client.patch(f"{BASE(cid)}/{parent_lid}/maps/{mid}/visibility", headers=h_gm)
-        client.post(
-            f"{BASE(cid)}/{parent_lid}/maps/{mid}/pins",
-            json={"x_percent": 50.0, "y_percent": 50.0, "linked_location_id": child_lid, "is_visible_to_players": True},
-            headers=h_gm,
-        )
+        share_with_campaign(client, h_gm, "map", mid, cid)
+        make_pin(client, h_gm, cid, parent_lid, mid, linked_location_id=child_lid, visible=True)
         resp = client.get(BASE(cid), headers=h_player)
         locs = {l["id"]: l for l in resp.json()}
         assert child_lid in locs[parent_lid]["pin_child_ids"]
@@ -742,7 +820,7 @@ class TestPinParentPersistence:
         mid = upload_resp.json()["id"]
         client.post(
             f"{BASE(cid)}/{parent_lid}/maps/{mid}/pins",
-            json={"x_percent": 10.0, "y_percent": 20.0, "linked_location_id": child_lid, "is_visible_to_players": False},
+            json={"x_percent": 10.0, "y_percent": 20.0, "linked_location_id": child_lid},
             headers=h,
         )
         resp = client.get(f"{BASE(cid)}/{child_lid}", headers=h)
@@ -761,7 +839,7 @@ class TestPinParentPersistence:
         mid = upload_resp.json()["id"]
         client.post(
             f"{BASE(cid)}/{other_parent_lid}/maps/{mid}/pins",
-            json={"x_percent": 10.0, "y_percent": 20.0, "linked_location_id": child_lid, "is_visible_to_players": False},
+            json={"x_percent": 10.0, "y_percent": 20.0, "linked_location_id": child_lid},
             headers=h,
         )
         resp = client.get(f"{BASE(cid)}/{child_lid}", headers=h)
@@ -775,7 +853,7 @@ class TestPinParentPersistence:
         mid = upload_resp.json()["id"]
         client.post(
             f"{BASE(cid)}/{lid}/maps/{mid}/pins",
-            json={"x_percent": 10.0, "y_percent": 20.0, "is_visible_to_players": False},
+            json={"x_percent": 10.0, "y_percent": 20.0},
             headers=h,
         )
         resp = client.get(f"{BASE(cid)}/{lid}", headers=h)
@@ -791,7 +869,7 @@ class TestPinParentPersistence:
         # create pin without link
         pin_resp = client.post(
             f"{BASE(cid)}/{parent_lid}/maps/{mid}/pins",
-            json={"x_percent": 10.0, "y_percent": 20.0, "is_visible_to_players": False},
+            json={"x_percent": 10.0, "y_percent": 20.0},
             headers=h,
         )
         pin_id = pin_resp.json()["id"]
@@ -814,7 +892,7 @@ class TestPinParentPersistence:
         mid = upload_resp.json()["id"]
         client.post(
             f"{BASE(cid)}/{other_lid}/maps/{mid}/pins",
-            json={"x_percent": 10.0, "y_percent": 20.0, "linked_location_id": top_lid, "is_visible_to_players": False},
+            json={"x_percent": 10.0, "y_percent": 20.0, "linked_location_id": top_lid},
             headers=h,
         )
         resp = client.get(f"{BASE(cid)}/{top_lid}", headers=h)
@@ -869,11 +947,11 @@ class TestLocationListFieldRoundTrip:
         item = next(loc for loc in self._list(client, cid, h) if loc["id"] == lid)
         assert item["status"] == "Ruined"
 
-    def test_visibility_in_list(self, client):
+    def test_is_shared_in_list(self, client):
         h, cid = self._setup(client)
         lid = make_location(client, h, cid, visible=True)
         item = next(loc for loc in self._list(client, cid, h) if loc["id"] == lid)
-        assert item["is_visible_to_players"] is True
+        assert item["is_shared"] is True
 
     def test_is_top_level_in_list(self, client):
         h, cid = self._setup(client)

@@ -2,8 +2,9 @@
 
 World vs campaign T2 (docs/tickets/world-vs-campaign.md). Adds `content_grants` (what the GM has shared of world
 content, with a campaign or one player, piece by piece and section by section) and `campaigns.status`
-(active | ended). Every NPC that was visible becomes shared, with all its sections, with every campaign in its world,
-so no player loses what they could see; then `npcs.is_visible_to_players` is dropped.
+(active | ended). `npcs.is_visible_to_players` is dropped and nothing is shared in its place: every NPC starts hidden
+(Robert, 2026-12-08: "the default for everything should be hidden"). Edited before its first production release; an
+earlier draft shared every visible NPC with every campaign of its world.
 
 Not expand → contract: the T1 decision (Robert, 2026-12-08) lets this restructure rebuild in place.
 
@@ -20,10 +21,6 @@ revision: str = 'c8e2f4a6b1d3'
 down_revision: Union[str, Sequence[str], None] = 'b7c1d2e3f4a5'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
-
-# Frozen copy of the NPC sections at the time of this migration (gm/worlds/visibility.py REVEALABLE_TYPES['npc']).
-_NPC_SECTIONS = ('identity', 'appearance', 'personality', 'backstory', 'whereabouts', 'stats')
-
 
 def upgrade() -> None:
     op.create_table(
@@ -51,16 +48,6 @@ def upgrade() -> None:
 
     op.add_column('campaigns', sa.Column('status', sa.String(length=20), server_default='active', nullable=False))
 
-    # Visible NPCs -> shared (piece + every section) with every campaign of their world.
-    sections_sql = ", ".join(["(NULL)"] + [f"('{s}')" for s in _NPC_SECTIONS])
-    op.execute(f"""
-        INSERT INTO content_grants (world_id, content_type, content_id, section, grantee_type, grantee_id)
-        SELECT n.world_id, 'npc', n.id, s.section, 'campaign', c.id
-        FROM npcs n
-        JOIN campaigns c ON c.world_id = n.world_id
-        CROSS JOIN (VALUES {sections_sql}) AS s(section)
-        WHERE n.is_visible_to_players
-    """)
     op.drop_column('npcs', 'is_visible_to_players')
 
 

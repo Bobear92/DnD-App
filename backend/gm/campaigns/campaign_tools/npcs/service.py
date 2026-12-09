@@ -39,15 +39,20 @@ def _npc_dict(npc: NPC) -> dict:
     return data
 
 
-def _serialize(npc: NPC, view: ContentView, shared: set) -> dict:
-    """The NPC as this reader may see it: unshared sections blanked for a player (visibility.redact)."""
+def _serialize(npc: NPC, view: ContentView, shared: set, location_view: ContentView = None) -> dict:
+    """The NPC as this reader may see it: unshared sections blanked for a player (visibility.redact), and a last
+    known location the player cannot see never named (pass the player's `location_view`)."""
     data = view.redact(_npc_dict(npc), npc.id)
+    loc_id = data.get("last_known_location_id")
+    if loc_id is not None and location_view is not None and not location_view.can_see(loc_id):
+        data["last_known_location_id"] = None
     data["is_shared"] = (npc.id in shared) if view.is_gm else None
     return data
 
 
-def _serialize_one(db: Session, npc: NPC, view: ContentView) -> dict:
-    return _serialize(npc, view, shared_ids(db, npc.world_id, "npc", [npc.id]) if view.is_gm else set())
+def _serialize_one(db: Session, npc: NPC, view: ContentView, location_view: ContentView = None) -> dict:
+    return _serialize(npc, view, shared_ids(db, npc.world_id, "npc", [npc.id]) if view.is_gm else set(),
+                      location_view)
 
 
 def _gm_view(db: Session, npc: NPC, user_id: int) -> dict:
@@ -116,7 +121,8 @@ def get_npcs_by_world(db: Session, world_id: int, current_user_id: int) -> List[
     if ids is not None:
         query = query.filter(NPC.id.in_(ids))
     shared = shared_ids(db, world_id, "npc") if view.is_gm else set()
-    return [_serialize(npc, view, shared) for npc in query.order_by(NPC.name).all()]
+    location_view = None if view.is_gm else content_view(db, current_user_id, world_id, "location", role)
+    return [_serialize(npc, view, shared, location_view) for npc in query.order_by(NPC.name).all()]
 
 
 def get_npc_by_id(db: Session, npc_id: int, current_user_id: int) -> dict:
@@ -124,7 +130,8 @@ def get_npc_by_id(db: Session, npc_id: int, current_user_id: int) -> dict:
     role = require_world_access(db, npc.world_id, current_user_id)
     view = content_view(db, current_user_id, npc.world_id, "npc", role)
     view.require(npc.id)
-    return _serialize_one(db, npc, view)
+    location_view = None if view.is_gm else content_view(db, current_user_id, npc.world_id, "location", role)
+    return _serialize_one(db, npc, view, location_view)
 
 
 def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: int) -> dict:

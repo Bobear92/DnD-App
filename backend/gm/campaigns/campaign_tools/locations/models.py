@@ -21,7 +21,6 @@ class Location(Base):
     gm_notes = Column(Text, nullable=True)
     location_type = Column(String(100), nullable=True)
     status = Column(String(100), nullable=True)
-    is_visible_to_players = Column(Boolean, default=False, nullable=False)
 
     # Hierarchy
     parent_location_id = Column(Integer, ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
@@ -98,7 +97,6 @@ class LocationMap(Base):
     location_id = Column(Integer, ForeignKey("locations.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(200), nullable=False)
     image_path = Column(String(500), nullable=False)
-    is_visible_to_players = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -116,7 +114,6 @@ class MapPin(Base):
     label = Column(String(200), nullable=True)
     description = Column(Text, nullable=True)
     linked_location_id = Column(Integer, ForeignKey("locations.id", ondelete="SET NULL"), nullable=True)
-    is_visible_to_players = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
