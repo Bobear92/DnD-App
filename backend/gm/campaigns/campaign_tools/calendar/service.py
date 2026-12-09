@@ -8,11 +8,13 @@ from .schemas import (
     CalendarCreate, CalendarUpdate,
     SeasonCreate, SeasonUpdate,
     MonthCreate, MonthUpdate,
-    EraCreate, EraUpdate, EraVisibilityUpdate,
+    EraCreate, EraUpdate,
     WeekdayCreate, WeekdayUpdate,
     CalendarResponse,
 )
-from gm.worlds.access import require_world_access, require_world_gm
+from gm.campaigns.models import Campaign
+from gm.worlds.access import is_campaign_member, require_world_access, require_world_gm
+from gm.worlds import visibility as vis  # a module import: visibility imports this package's models
 
 
 # ── Auth helpers ──────────────────────────────────────────────────────────────
@@ -112,35 +114,45 @@ def _compute_era_range(
 
 # ── Calendar CRUD ─────────────────────────────────────────────────────────────
 
-def get_calendar(db: Session, world_id: int, user_id: int):
+_DATE_FIELDS = ("current_era_id", "current_year", "current_month_order", "current_day")
+
+
+def get_calendar(db: Session, world_id: int, user_id: int, campaign_id: Optional[int] = None) -> CalendarResponse:
     role = _require_member(db, world_id, user_id)
-    cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
-    if not cal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this world")
-    cal = _load_calendar(db, cal)
-    if role == "gm":
-        return cal
-    return _player_calendar(cal)
+    cal = _get_calendar_or_404(db, world_id)
+    return _calendar_out(db, cal, user_id, role, campaign_id)
 
 
-def _player_calendar(cal: CampaignCalendar) -> CalendarResponse:
-    """The calendar as a player may see it: hidden eras removed, and any id that points at one cleared.
+def _calendar_out(db: Session, cal: CampaignCalendar, user_id: int, role: str,
+                  campaign_id: Optional[int]) -> CalendarResponse:
+    """The calendar as this caller may see it, with the campaign's own date when read through a campaign address.
 
-    Built on a response copy, never by mutating the ORM object — a mutated ORM row would be flushed back to
-    the database by the next autoflush (security review, deploy T10).
+    A player gets only the eras shared with them, and any era id pointing at a hidden one is cleared. Built on a
+    response copy, never by mutating the ORM object — a mutated ORM row would be flushed back to the database by the
+    next autoflush (security review, deploy T10).
     """
-    resp = CalendarResponse.model_validate(cal)
-    visible = [e for e in resp.eras if e.is_visible_to_players]
-    ids = {e.id for e in visible}
-    eras = [e if e.anchor_era_id in ids or e.anchor_era_id is None else e.model_copy(update={"anchor_era_id": None})
-            for e in visible]
-    update = {"eras": eras}
-    if resp.current_era_id is not None and resp.current_era_id not in ids:
+    resp = CalendarResponse.model_validate(_load_calendar(db, cal))
+    update = {}
+    campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first() if campaign_id is not None else None
+    # A campaign's date is its own: a player of another campaign in the world does not learn it.
+    if campaign is not None and (role == "gm" or is_campaign_member(db, campaign.id, user_id)):
+        update.update({f: getattr(campaign, f) for f in _DATE_FIELDS})
+    if role == "gm":
+        shared = vis.shared_ids(db, cal.world_id, "era")
+        update["eras"] = [e.model_copy(update={"is_shared": e.id in shared}) for e in resp.eras]
+        return resp.model_copy(update=update)
+
+    view = vis.content_view(db, user_id, cal.world_id, "era", role)
+    visible = [e for e in resp.eras if view.can_see(e.id)]
+    update["eras"] = [e if e.anchor_era_id is None or view.can_see(e.anchor_era_id)
+                      else e.model_copy(update={"anchor_era_id": None}) for e in visible]
+    if update.get("current_era_id") is not None and not view.can_see(update["current_era_id"]):
         update["current_era_id"] = None
     return resp.model_copy(update=update)
 
 
-def create_calendar(db: Session, world_id: int, data: CalendarCreate, user_id: int) -> CampaignCalendar:
+def create_calendar(db: Session, world_id: int, data: CalendarCreate, user_id: int,
+                    campaign_id: Optional[int] = None) -> CalendarResponse:
     _require_gm(db, world_id, user_id)
     existing = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
     if existing:
@@ -176,19 +188,31 @@ def create_calendar(db: Session, world_id: int, data: CalendarCreate, user_id: i
 
     db.commit()
     db.refresh(cal)
-    return _load_calendar(db, cal)
+    return _calendar_out(db, cal, user_id, "gm", campaign_id)
 
 
-def update_calendar(db: Session, world_id: int, data: CalendarUpdate, user_id: int) -> CampaignCalendar:
+def update_calendar(db: Session, world_id: int, data: CalendarUpdate, user_id: int,
+                    campaign_id: Optional[int] = None) -> CalendarResponse:
     _require_gm(db, world_id, user_id)
-    cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
-    if not cal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No calendar found for this world")
-    for field, value in data.model_dump(exclude_unset=True).items():
+    cal = _get_calendar_or_404(db, world_id)
+    raw = data.model_dump(exclude_unset=True)
+    date = {f: raw.pop(f) for f in _DATE_FIELDS if f in raw}
+    if date:
+        if campaign_id is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="A world has no current date — each campaign keeps its own. Set it inside a campaign.")
+        era_id = date.get("current_era_id")
+        if era_id is not None and not db.query(CalendarEra.id).filter(
+                CalendarEra.id == era_id, CalendarEra.calendar_id == cal.id).first():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Era not found")
+        campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
+        for field, value in date.items():
+            setattr(campaign, field, value)
+    for field, value in raw.items():
         setattr(cal, field, value)
     db.commit()
     db.refresh(cal)
-    return _load_calendar(db, cal)
+    return _calendar_out(db, cal, user_id, "gm", campaign_id)
 
 
 def _load_calendar(db: Session, cal: CampaignCalendar):
@@ -353,7 +377,6 @@ def create_era(db: Session, world_id: int, data: EraCreate, user_id: int) -> Cal
         era_start_absolute=era_start_absolute,
         era_end_absolute=era_end_absolute,
         is_current=data.is_current,
-        is_visible_to_players=data.is_visible_to_players,
     )
     db.add(era)
     db.commit()
@@ -399,19 +422,9 @@ def delete_era(db: Session, world_id: int, era_id: int, user_id: int) -> None:
                 detail="Cannot delete the primary era while other eras exist. Delete other eras first.",
             )
     db.execute(text("UPDATE timeline_events SET absolute_year = NULL WHERE era_id = :era_id"), {"era_id": era_id})
+    vis.delete_grants(db, "era", era_id)
     db.delete(era)
     db.commit()
-
-
-def update_era_visibility(
-    db: Session, world_id: int, era_id: int, data: EraVisibilityUpdate, user_id: int
-) -> CalendarEra:
-    _require_gm(db, world_id, user_id)
-    era = _get_era_or_404(db, world_id, era_id)
-    era.is_visible_to_players = data.is_visible_to_players
-    db.commit()
-    db.refresh(era)
-    return era
 
 
 # ── Internal fetchers ─────────────────────────────────────────────────────────

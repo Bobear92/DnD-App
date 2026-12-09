@@ -8,8 +8,8 @@ Roles:
 - 'gm'     — the world's creator (the GM of every campaign in it).
 - 'player' — a member of any campaign in the world, ended campaigns included.
 
-What a player may SEE inside the world is gm/worlds/visibility.py's job (grants). NPCs use it; locations, the timeline
-and sessions still use their `is_visible_to_players` flags until T3-T5 of docs/tickets/world-vs-campaign.md.
+What a player may SEE inside the world is gm/worlds/visibility.py's job (grants). NPCs, locations, eras and timeline
+events use it; session notes still use their `is_visible_to_players` flag until T5 of docs/tickets/world-vs-campaign.md.
 """
 from typing import Optional
 
@@ -78,3 +78,17 @@ def scope_world_id(request: Request, db: Session = Depends(get_db)) -> int:
         return world_of_campaign(db, int(params["campaign_id"]))
     except (KeyError, ValueError):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="World not found")
+
+
+def scope_campaign_id(request: Request) -> Optional[int]:
+    """Route dependency beside `scope_world_id`: the campaign of a campaign address, None on a world address. For the
+    few world-content reads that also carry a campaign's own state (the calendar's "today" is per campaign)."""
+    try:
+        return int(request.path_params["campaign_id"])
+    except (KeyError, ValueError):
+        return None
+
+
+def is_campaign_member(db: Session, campaign_id: int, user_id: int) -> bool:
+    return db.query(CampaignMember.id).filter(
+        CampaignMember.campaign_id == campaign_id, CampaignMember.user_id == user_id).first() is not None

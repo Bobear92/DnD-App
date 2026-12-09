@@ -419,7 +419,8 @@ export default function NPCDetail() {
         year: newEventYear !== '' ? Number(String(newEventYear).replace(/,/g, '')) : null,
         month_order: newEventMonth !== '__none__' ? Number(newEventMonth) : null,
         day: newEventDay !== '' ? Number(newEventDay) : null,
-        is_visible_to_players: newEventVisible,
+        // Events are shared by grants: the box shares the new event (all of it) with this campaign.
+        ...(newEventVisible && !isWorld ? { share_with_campaign_id: Number(scope) } : {}),
       };
       const newEvent = await settingsService.createEvent(scope, eventData);
       await settingsService.addEventNpc(scope, newEvent.id, { npc_id: Number(npcId) });
@@ -1037,9 +1038,9 @@ export default function NPCDetail() {
                           >
                             {ev.title}
                           </Link>
-                          {isGm && !playerView && !ev.is_visible_to_players && (
+                          {isGm && !playerView && ev.is_shared === false && (
                             <Badge variant="outline" className="text-xs gap-1 shrink-0">
-                              <EyeOff className="w-3 h-3" /> Hidden
+                              <EyeOff className="w-3 h-3" /> Not shared
                             </Badge>
                           )}
                         </div>
@@ -1191,14 +1192,16 @@ export default function NPCDetail() {
                               </div>
                             </div>
                           </div>
-                          <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={newEventVisible}
-                              onChange={e => setNewEventVisible(e.target.checked)}
-                            />
-                            Visible to players
-                          </label>
+                          {!isWorld && (
+                            <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={newEventVisible}
+                                onChange={e => setNewEventVisible(e.target.checked)}
+                              />
+                              Share with this campaign
+                            </label>
+                          )}
                           <div className="flex gap-2">
                             <Button
                               size="sm" className="h-7 text-xs"

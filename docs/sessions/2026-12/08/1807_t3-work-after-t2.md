@@ -3,14 +3,14 @@ session_id: 27b8187f-160b-42c3-8c01-13f0c769725b
 title: Locations, maps and pins move to grants (T3)
 date: 2026-12-08
 started: 18:07
-branch: feature/world-grants-locations
+branch: main
 area: campaign-tools
 tags: [build, qa, worlds, visibility, campaign-tools, migration, security, user-rule, worldbuilding-demo]
 issues: [wrong-surface, rework]
 summary: World vs campaign T3 — location/map/pin flags become grants; top location IS the Locations page; player-rooted tree
-turns: 16
+turns: 18
 stepped_in: true
-last_uuid: 383a52e5-9f37-4815-8c57-d7c74768982f
+last_uuid: dff5c299-5d60-4830-a952-2c9656f038ff
 ---
 
 # Locations, maps and pins move to grants (T3)
@@ -359,3 +359,40 @@ last_uuid: 383a52e5-9f37-4815-8c57-d7c74768982f
 > The backend suite is still running; it takes about 15 minutes. I'll commit and merge once it reports.
 
 **Commands run:** 10
+
+### 17. 2026-12-08 23:19
+
+**Robert:**
+> <task-notification>
+> <task-id>b1zbbjfv3</task-id>
+> <tool-use-id>toolu_01H3kEQ5uKZy4DXaeQvr1ZnF</tool-use-id>
+> <output-file>C:\Users\rober\AppData\Local\Temp\claude\045254e682df5b07\27b8187f-160b-42c3-8c01-13f0c769725b\tasks\b1zbbjfv3.output</output-file>
+> <status>completed</status>
+> <summary>Background command "Run the full backend test suite" completed (exit code 0)</summary>
+> </task-notification>
+
+**Claude:**
+> T3 is shipped. `main` is at **fd3c4c7** and pushed, and the feature branch is deleted.
+> 
+> **Checks**
+> - Frontend: all 4095 tests pass, and the production build succeeds.
+> - Backend: 1288 tests pass and the feat-coverage check passes. The backend restarted and is healthy.
+> - Runtime check: you tested the flow in the running app yourself.
+> 
+> **Housekeeping**
+> - I updated the security-review agent and the new-backend-module command, which still described only the old visibility flag.
+> - I wrote the session log. It records the problems that came up: the backend wasn't restarted after the migration, the migrations shared everything with every campaign, the map share icon was hard to find, and the map preview was replaced soon after I built it.
+> 
+> Production is still on 9f2ceb9, so T1–T3 go out together when you run `/release`. T4 (timeline eras and events moving to grants) is next.
+
+**Commands run:** 2
+
+### 18. 2026-12-09 12:15
+
+**Robert:**
+> Okay we will do T4 in another session if you are all done here with this one
+
+**Claude:**
+> I'm all done here. T3 is merged to `main` (fd3c4c7) and pushed. The backend is restarted and healthy, and the session log is written.
+> 
+> The next session can start from a fresh branch off `main` and pick up T4 (timeline eras and events moving to grants) from `docs/tickets/world-vs-campaign.md`.

@@ -11,6 +11,7 @@ group of players with its own table rules. The plan, its decisions and the remai
 | locations (+ maps, pins, links, relationships, location NPCs) | members, invites |
 | NPCs (+ NPC relationships; NPC-player relationships are per world) | characters |
 | the calendar (one per world) | session notes (their NPC/location/event links point at world content) |
+| | its own current date on the world's calendar (`campaigns.current_*`) |
 | the timeline (one, shared — every campaign edits it) | encounters |
 | | homebrew / overrides (`owner_type='campaign'`), loot tables |
 | | edition, `campaign_mode` (can players make characters), stat and rest rules |
@@ -48,8 +49,8 @@ On a world, campaign-only parts are hidden: session links, the Player Relationsh
 
 ## Visibility — grants (T2)
 
-What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs (T2) and locations, maps
-and pins (T3) use it; eras, timeline events and session notes still use their `is_visible_to_players` flags until T4–T5.
+What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs (T2), locations, maps and
+pins (T3), eras and timeline events (T4) use it; session notes still use their `is_visible_to_players` flag until T5.
 
 - **A grant** (`content_grants`) shares a **piece** (`section` NULL) or one named **section** of it with a **campaign** or
   one **player**. A player sees a piece when a grant for it exists to them, or to any campaign of the world they are a
@@ -64,7 +65,14 @@ and pins (T3) use it; eras, timeline events and session notes still use their `i
   (voice, traits, ideals, bonds, flaws, languages, theme music), backstory (description, backstory), whereabouts (last
   known location + notes), stats. Location sections are its Info cards: details (type, status, description), lore,
   environment, adventure; the place in the tree (parent, top level, unknown) belongs to the piece. A **map** has no
-  sections. A **pin** is its label and position, plus a `description` section.
+  sections. A **pin** is its label and position, plus a `description` section. An **era** has no sections (its name and
+  numbering). A **timeline event** is its title and date, plus a `description` section ("What happened").
+- **Eras and dates:** a player sees a date only in the eras shared with them. `EraDating` (`timeline/service.py`) is THE
+  one place `era_dates` are built — for events, sessions and character events — one calendar load and one grant query
+  per request; it also blanks an event's `era_id` / `end_era_id` when that era is hidden. The calendar drops hidden eras
+  and clears an `anchor_era_id` or `current_era_id` pointing at one. The GM's eras and era dates carry `is_shared`.
+- **No filter is an oracle:** `?npc_id=` / `?location_id=` on the timeline (and `?event_id=` on sessions) return `[]` to a
+  player who cannot see that NPC / location / event — otherwise the filter tells them which visible rows link a hidden id.
 - **Nested pieces:** a map shows only while its location is visible, and a pin only while its map is visible — the
   locations service checks the parent (`_get_readable_map`), so sharing a pin on an unshared map reveals nothing. A
   type with no `world_id` column (map, pin) gives `RevealableType.world_query`, which is how the grant API checks the
@@ -79,11 +87,14 @@ and pins (T3) use it; eras, timeline events and session notes still use their `i
 - **Every surface that names an NPC goes through it**: NPC list/detail/relationships, location NPC cards (sections
   redacted; "last seen here" needs `whereabouts`), session and timeline NPC links, character NPC links. A player who
   creates an NPC from their character sheet is granted all of it; `share_with_campaign` also grants their campaign.
+  Character timeline events follow the same rule, and session / character event links show only shared events.
+- **Created already shared:** location and timeline-event create take `share_with_campaign_id` (a campaign of the world,
+  else 400) — the session link cards' "visible to players" box and NPCDetail's "Share with this campaign" send it.
 - **Grant API** (GM only): `GET /api/gm/worlds/{id}/grantees`, `GET|PUT /api/gm/worlds/{id}/grants/{type}/{content_id}`
   — PUT replaces one grantee's piece + sections. Grants live on the world, so the frontend calls them with the row's own
   `world_id`; that is how one control works on both addresses.
 - **Frontend**: `<RevealControl>` (`shared/components/RevealControl.jsx`, the "Shared with" card) + `revealService`.
-  Placement: an NPC's or location's GM-only Sharing tab; a location's maps are `childPieces` chips on the location's picker (each still its own `map` grant — Robert, 2026-12-08: "shouldn't the map permissions just be one of the options I toggle"); a pin's Edit dialog.
+  Placement: an NPC's or location's GM-only Sharing tab; a location's maps are `childPieces` chips on the location's picker (each still its own `map` grant — Robert, 2026-12-08: "shouldn't the map permissions just be one of the options I toggle"); a pin's Edit dialog; on the Timeline page, a share button on each era row and each event card opens it in a dialog (the calendar's `world_id`).
   Adding a grantee shares the whole piece; the GM unticks what they should not know yet. Pages render only
   `revealed_sections`; the GM's list shows a read-only shared/not-shared marker (`is_shared`).
 - **Ended campaigns** (`campaigns.status = 'ended'`, set on Campaign Settings) are read-only — no invites or invite
@@ -93,3 +104,12 @@ and pins (T3) use it; eras, timeline events and session notes still use their `i
 **Adding a revealable type** = a `REVEALABLE_TYPES` entry + routing its service's reads through `content_view` + a
 `TestLeak<Type>` class in `tests/test_security_leaks.py` (`test_content_grants.py` fails without one). If it needs more
 than that, stop: the abstraction is not finished.
+
+## Each campaign's own date (T4)
+
+The world has ONE calendar and ONE timeline, but campaigns run at different points in its history, so "today" belongs
+to the campaign (`campaigns.current_era_id/current_year/current_month_order/current_day`). The calendar routes take
+`scope_campaign_id` beside `scope_world_id`: through a campaign address `GET …/calendar` returns that campaign's date in
+`current_*` (null for a player who is not a member of it) and `PUT` writes it; on the world address there is no date
+(PUT with a date → 400, and the Calendar and Timeline pages show a note instead of the date editor). Everything else on
+the calendar (months, seasons, eras) is shared by every campaign of the world.

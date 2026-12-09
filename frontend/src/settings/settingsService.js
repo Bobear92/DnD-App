@@ -89,13 +89,6 @@ const settingsService = {
     await api.delete(`/${scopeApiPath(scope)}/calendar/eras/${eraId}`);
   },
 
-  patchEraVisibility: async (scope, eraId, isVisible) => {
-    const res = await api.patch(`/${scopeApiPath(scope)}/calendar/eras/${eraId}/visibility`, {
-      is_visible_to_players: isVisible,
-    });
-    return res.data;
-  },
-
   // ── Timeline Events ───────────────────────────────────────────────────────
 
   getEvents: async (scope) => {
@@ -103,6 +96,8 @@ const settingsService = {
     return res.data;
   },
 
+  // Eras and events are shared through grants (revealService); `share_with_campaign_id` shares a new event with a
+  // campaign of the world.
   createEvent: async (scope, data) => {
     const res = await api.post(`/${scopeApiPath(scope)}/timeline`, data);
     return res.data;
@@ -115,13 +110,6 @@ const settingsService = {
 
   deleteEvent: async (scope, eventId) => {
     await api.delete(`/${scopeApiPath(scope)}/timeline/${eventId}`);
-  },
-
-  patchEventVisibility: async (scope, eventId, isVisible) => {
-    const res = await api.patch(`/${scopeApiPath(scope)}/timeline/${eventId}/visibility`, {
-      is_visible_to_players: isVisible,
-    });
-    return res.data;
   },
 
   // ── Event NPC Links ───────────────────────────────────────────────────────

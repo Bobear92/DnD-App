@@ -1,18 +1,19 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from .models import TimelineEvent, TimelineEventNPC, TimelineEventLocation
 from .schemas import (
-    EventCreate, EventUpdate, EventVisibilityUpdate,
+    EventCreate, EventUpdate,
     EventNPCAdd, EventLocationAdd,
     EraDate, EventNPCResponse, EventLocationResponse,
 )
+from gm.campaigns.models import Campaign
 from gm.worlds.access import require_world_access, require_world_gm
-from gm.campaigns.campaign_tools.calendar.models import CampaignCalendar, CalendarEra, CalendarMonth, EraDirection
+from gm.campaigns.campaign_tools.calendar.models import CampaignCalendar, CalendarEra, CalendarMonth
 from gm.campaigns.campaign_tools.calendar.service import era_to_absolute, absolute_to_era
 from gm.campaigns.campaign_tools.npcs.models import NPC
-from gm.worlds.visibility import content_view
+from gm.worlds import visibility as vis  # a module import: visibility imports this package's models
 from gm.campaigns.campaign_tools.locations.models import Location
 
 
@@ -29,119 +30,132 @@ def _require_member(db: Session, world_id: int, user_id: int) -> str:
 
 # ── Era date computation ──────────────────────────────────────────────────────
 
-def _compute_era_dates(
-    db: Session,
-    world_id: int,
-    absolute_year: Optional[int],
-    month_order: Optional[int],
-    day: Optional[int],
-    is_player: bool,
-) -> List[EraDate]:
-    """Return the event's date expressed in every applicable (and visible) era."""
-    if absolute_year is None:
-        return []
+class EraDating:
+    """A date (an absolute year + month + day) expressed in every era the reader may see — THE one place an event's,
+    a session's or a character event's `era_dates` come from. Built once per request: one calendar load and one grant
+    query, however many dates it formats.
 
-    cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
-    if not cal:
-        return []
+    `user_id=None` (or role 'gm') formats for the GM: every era, each marked `is_shared`. A player gets only the eras
+    shared with them (gm/worlds/visibility.py, type 'era').
+    """
 
-    eras = db.query(CalendarEra).filter(CalendarEra.calendar_id == cal.id).all()
+    def __init__(self, db: Session, world_id: int, user_id: Optional[int] = None, role: Optional[str] = "gm"):
+        self.is_gm = user_id is None or role == "gm"
+        cal = db.query(CampaignCalendar).filter(CampaignCalendar.world_id == world_id).first()
+        self.eras: List[CalendarEra] = (
+            db.query(CalendarEra).filter(CalendarEra.calendar_id == cal.id).order_by(CalendarEra.id).all()
+            if cal else []
+        )
+        self.month_names: Dict[int, Optional[str]] = {
+            m.order_index: m.name
+            for m in (db.query(CalendarMonth).filter(CalendarMonth.calendar_id == cal.id).all() if cal else [])
+        }
+        self._shared = vis.shared_ids(db, world_id, "era") if self.is_gm else set()
+        self._view: Optional["vis.ContentView"] = None if self.is_gm else vis.content_view(db, user_id, world_id, "era", role)
+
+    def can_see(self, era_id: Optional[int]) -> bool:
+        return era_id is not None and (self._view is None or self._view.can_see(era_id))
+
+    def era_id(self, era_id: Optional[int]) -> Optional[int]:
+        """An era id as the reader may see it: a hidden era is never named."""
+        return era_id if self.can_see(era_id) else None
+
+    def dates(self, absolute_year: Optional[int], month_order: Optional[int], day: Optional[int]) -> List[EraDate]:
+        if absolute_year is None:
+            return []
+        month_name = self.month_names.get(month_order) if month_order is not None else None
+        result = []
+        for era in self.eras:
+            if not self.can_see(era.id):
+                continue
+            # Only eras whose applicable range covers this year label it
+            if era.era_start_absolute is not None and absolute_year < era.era_start_absolute:
+                continue
+            if era.era_end_absolute is not None and absolute_year > era.era_end_absolute:
+                continue
+            era_year = absolute_to_era(era, absolute_year)
+            if era_year <= 0:
+                continue  # no year 0 or negative years displayed
+            result.append(EraDate(
+                era_id=era.id,
+                era_name=era.name,
+                abbreviation=era.abbreviation,
+                year=era_year,
+                month_name=month_name,
+                day=day,
+                is_shared=(era.id in self._shared) if self.is_gm else None,
+            ))
+        return result
+
+
+def _event_dict(event: TimelineEvent, dating: EraDating, view: "vis.ContentView", shared: Optional[set]) -> dict:
+    """An event's fields as this reader may see them: unrevealed sections and gm_notes blanked (view.redact), a hidden
+    era never named, and the GM's shared marker."""
+    data = {c.name: getattr(event, c.name) for c in TimelineEvent.__table__.columns}
+    data = view.redact(data, event.id)
+    data["era_id"] = dating.era_id(event.era_id)
+    data["end_era_id"] = dating.era_id(event.end_era_id)
+    data["era_dates"] = dating.dates(event.absolute_year, event.month_order, event.day)
+    data["is_shared"] = (event.id in shared) if shared is not None else None
+    return data
+
+
+def _event_to_response(db: Session, event: TimelineEvent, user_id: int, role: str) -> dict:
+    """An event with its era dates and the NPC / location links this reader may see."""
+    view = vis.content_view(db, user_id, event.world_id, "timeline_event", role)
+    dating = EraDating(db, event.world_id, user_id, role)
+    shared = vis.shared_ids(db, event.world_id, "timeline_event", [event.id]) if view.is_gm else None
+    data = _event_dict(event, dating, view, shared)
+    data["npc_links"] = _npc_links(db, event.world_id, event.id, user_id, role)
+    data["location_links"] = _location_links(db, event.world_id, event.id, user_id, role)
+    return data
+
+
+def _npc_links(db: Session, world_id: int, event_id: int, user_id: int, role: str) -> List[EventNPCResponse]:
+    npc_view = vis.content_view(db, user_id, world_id, "npc", role)
     result = []
-
-    month_name: Optional[str] = None
-    if month_order is not None:
-        m = db.query(CalendarMonth).filter(
-            CalendarMonth.calendar_id == cal.id,
-            CalendarMonth.order_index == month_order,
-        ).first()
-        if m:
-            month_name = m.name
-
-    for era in eras:
-        if is_player and not era.is_visible_to_players:
-            continue
-        # Check if absolute_year falls within this era's applicable range
-        if era.era_start_absolute is not None and absolute_year < era.era_start_absolute:
-            continue
-        if era.era_end_absolute is not None and absolute_year > era.era_end_absolute:
-            continue
-        era_year = absolute_to_era(era, absolute_year)
-        if era_year <= 0:
-            continue  # no year 0 or negative years displayed
-        result.append(EraDate(
-            era_id=era.id,
-            era_name=era.name,
-            abbreviation=era.abbreviation,
-            year=era_year,
-            month_name=month_name,
-            day=day,
-            is_visible_to_players=era.is_visible_to_players,
-        ))
-
+    for link in db.query(TimelineEventNPC).filter(TimelineEventNPC.event_id == event_id).all():
+        npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
+        if npc and npc_view.can_see(npc.id):
+            result.append(EventNPCResponse(
+                id=link.id, event_id=link.event_id, npc_id=link.npc_id,
+                npc_name=npc.name, description=link.description, created_at=link.created_at,
+            ))
     return result
 
 
-def _link_view(db: Session, world_id: int, user_id: Optional[int], is_player: bool, content_type: str = "npc"):
-    """Which NPCs / locations a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
-    if not is_player:
-        return None
-    return content_view(db, user_id, world_id, content_type, role="player")
-
-
-def _event_to_response(db: Session, event: TimelineEvent, is_player: bool, user_id: Optional[int] = None):
-    """Attach era_dates, npc_links, and location_links to an event for serialization. A player call passes
-    `user_id`."""
-    npc_view = _link_view(db, event.world_id, user_id, is_player)
-    location_view = _link_view(db, event.world_id, user_id, is_player, "location")
-    era_dates = _compute_era_dates(
-        db, event.world_id, event.absolute_year, event.month_order, event.day, is_player
-    )
-
-    npc_links_raw = db.query(TimelineEventNPC).filter(TimelineEventNPC.event_id == event.id).all()
-    npc_links = []
-    for link in npc_links_raw:
-        npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (npc_view is None or npc_view.can_see(npc.id)):
-            npc_links.append(EventNPCResponse(
-                id=link.id,
-                event_id=link.event_id,
-                npc_id=link.npc_id,
-                npc_name=npc.name,
-                description=link.description,
-                created_at=link.created_at,
-            ))
-
-    location_links_raw = db.query(TimelineEventLocation).filter(TimelineEventLocation.event_id == event.id).all()
-    location_links = []
-    for link in location_links_raw:
+def _location_links(db: Session, world_id: int, event_id: int, user_id: int,
+                    role: str) -> List[EventLocationResponse]:
+    location_view = vis.content_view(db, user_id, world_id, "location", role)
+    result = []
+    for link in db.query(TimelineEventLocation).filter(TimelineEventLocation.event_id == event_id).all():
         loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (location_view is None or location_view.can_see(loc.id)):
-            location_links.append(EventLocationResponse(
-                id=link.id,
-                event_id=link.event_id,
-                location_id=link.location_id,
-                location_name=loc.name,
-                description=link.description,
-                created_at=link.created_at,
+        if loc and location_view.can_see(loc.id):
+            result.append(EventLocationResponse(
+                id=link.id, event_id=link.event_id, location_id=link.location_id,
+                location_name=loc.name, description=link.description, created_at=link.created_at,
             ))
-
-    if is_player:
-        event.gm_notes = None
-    event.era_dates = era_dates
-    event.npc_links = npc_links
-    event.location_links = location_links
-    return event
+    return result
 
 
 # ── Timeline event CRUD ───────────────────────────────────────────────────────
 
-def list_events(db: Session, world_id: int, user_id: int, location_id: Optional[int] = None, npc_id: Optional[int] = None) -> List[TimelineEvent]:
+def list_events(db: Session, world_id: int, user_id: int, location_id: Optional[int] = None,
+                npc_id: Optional[int] = None) -> List[dict]:
     role = _require_member(db, world_id, user_id)
-    is_player = role != "gm"
+    view = vis.content_view(db, user_id, world_id, "timeline_event", role)
+
+    # Filtering by an NPC or location the player cannot see would tell them which events link it (the filter is an
+    # oracle for a hidden id), so it finds nothing (T2/T3 security reviews).
+    if npc_id is not None and not vis.content_view(db, user_id, world_id, "npc", role).can_see(npc_id):
+        return []
+    if location_id is not None and not vis.content_view(db, user_id, world_id, "location", role).can_see(location_id):
+        return []
 
     query = db.query(TimelineEvent).filter(TimelineEvent.world_id == world_id)
-    if is_player:
-        query = query.filter(TimelineEvent.is_visible_to_players == True)
+    visible = view.visible_ids()
+    if visible is not None:
+        query = query.filter(TimelineEvent.id.in_(visible))
     if location_id is not None:
         query = query.join(
             TimelineEventLocation,
@@ -160,28 +174,28 @@ def list_events(db: Session, world_id: int, user_id: int, location_id: Optional[
         TimelineEvent.day.asc().nullsfirst(),
     ).all()
 
-    for event in events:
-        era_dates = _compute_era_dates(
-            db, world_id, event.absolute_year, event.month_order, event.day, is_player
-        )
-        event.era_dates = era_dates
-        if is_player:
-            event.gm_notes = None
-
-    return events
+    dating = EraDating(db, world_id, user_id, role)
+    shared = vis.shared_ids(db, world_id, "timeline_event") if view.is_gm else None
+    return [_event_dict(e, dating, view, shared) for e in events]
 
 
-def get_event(db: Session, world_id: int, event_id: int, user_id: int) -> TimelineEvent:
+def get_event(db: Session, world_id: int, event_id: int, user_id: int) -> dict:
     role = _require_member(db, world_id, user_id)
-    is_player = role != "gm"
     event = _get_event_or_404(db, world_id, event_id)
-    if is_player and not event.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
-    return _event_to_response(db, event, is_player, user_id)
+    vis.content_view(db, user_id, world_id, "timeline_event", role).require(event.id)
+    return _event_to_response(db, event, user_id, role)
 
 
-def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) -> TimelineEvent:
+def _require_campaign_in_world(db: Session, world_id: int, campaign_id: int) -> None:
+    if not db.query(Campaign.id).filter(Campaign.id == campaign_id, Campaign.world_id == world_id).first():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That campaign is not in this world")
+
+
+def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) -> dict:
     _require_gm(db, world_id, user_id)
+    share_with = data.share_with_campaign_id
+    if share_with is not None:
+        _require_campaign_in_world(db, world_id, share_with)
 
     absolute_year = _resolve_absolute_year(db, world_id, data.era_id, data.year)
     end_absolute_year = _resolve_absolute_year(db, world_id, data.end_era_id, data.end_year)
@@ -201,15 +215,18 @@ def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) ->
         end_month_order=data.end_month_order,
         end_day=data.end_day,
         end_absolute_year=end_absolute_year,
-        is_visible_to_players=data.is_visible_to_players,
     )
     db.add(event)
+    if share_with is not None:
+        # Created from a link card with "share with this campaign" ticked: shared, all of it, with that campaign.
+        db.flush()
+        vis.grant_everything(db, world_id, "timeline_event", event.id, "campaign", share_with)
     db.commit()
     db.refresh(event)
-    return _event_to_response(db, event, is_player=False)
+    return _event_to_response(db, event, user_id, "gm")
 
 
-def update_event(db: Session, world_id: int, event_id: int, data: EventUpdate, user_id: int) -> TimelineEvent:
+def update_event(db: Session, world_id: int, event_id: int, data: EventUpdate, user_id: int) -> dict:
     _require_gm(db, world_id, user_id)
     event = _get_event_or_404(db, world_id, event_id)
 
@@ -222,25 +239,15 @@ def update_event(db: Session, world_id: int, event_id: int, data: EventUpdate, u
 
     db.commit()
     db.refresh(event)
-    return _event_to_response(db, event, is_player=False)
+    return _event_to_response(db, event, user_id, "gm")
 
 
 def delete_event(db: Session, world_id: int, event_id: int, user_id: int) -> None:
     _require_gm(db, world_id, user_id)
     event = _get_event_or_404(db, world_id, event_id)
+    vis.delete_grants(db, "timeline_event", event.id)
     db.delete(event)
     db.commit()
-
-
-def update_event_visibility(
-    db: Session, world_id: int, event_id: int, data: EventVisibilityUpdate, user_id: int
-) -> TimelineEvent:
-    _require_gm(db, world_id, user_id)
-    event = _get_event_or_404(db, world_id, event_id)
-    event.is_visible_to_players = data.is_visible_to_players
-    db.commit()
-    db.refresh(event)
-    return _event_to_response(db, event, is_player=False)
 
 
 # ── NPC links ─────────────────────────────────────────────────────────────────
@@ -285,22 +292,9 @@ def remove_npc_link(db: Session, world_id: int, event_id: int, link_id: int, use
 
 def list_npc_links(db: Session, world_id: int, event_id: int, user_id: int) -> List[EventNPCResponse]:
     role = _require_member(db, world_id, user_id)
-    is_player = role != "gm"
     event = _get_event_or_404(db, world_id, event_id)
-    if is_player and not event.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
-
-    npc_view = _link_view(db, world_id, user_id, is_player)
-    links = db.query(TimelineEventNPC).filter(TimelineEventNPC.event_id == event_id).all()
-    result = []
-    for link in links:
-        npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (npc_view is None or npc_view.can_see(npc.id)):
-            result.append(EventNPCResponse(
-                id=link.id, event_id=link.event_id, npc_id=link.npc_id,
-                npc_name=npc.name, description=link.description, created_at=link.created_at,
-            ))
-    return result
+    vis.content_view(db, user_id, world_id, "timeline_event", role).require(event.id)
+    return _npc_links(db, world_id, event.id, user_id, role)
 
 
 # ── Location links ────────────────────────────────────────────────────────────
@@ -349,22 +343,9 @@ def list_location_links(
     db: Session, world_id: int, event_id: int, user_id: int
 ) -> List[EventLocationResponse]:
     role = _require_member(db, world_id, user_id)
-    is_player = role != "gm"
     event = _get_event_or_404(db, world_id, event_id)
-    if is_player and not event.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Event not visible")
-
-    location_view = _link_view(db, world_id, user_id, is_player, "location")
-    links = db.query(TimelineEventLocation).filter(TimelineEventLocation.event_id == event_id).all()
-    result = []
-    for link in links:
-        loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (location_view is None or location_view.can_see(loc.id)):
-            result.append(EventLocationResponse(
-                id=link.id, event_id=link.event_id, location_id=link.location_id,
-                location_name=loc.name, description=link.description, created_at=link.created_at,
-            ))
-    return result
+    vis.content_view(db, user_id, world_id, "timeline_event", role).require(event.id)
+    return _location_links(db, world_id, event.id, user_id, role)
 
 
 # ── Internal helpers ──────────────────────────────────────────────────────────

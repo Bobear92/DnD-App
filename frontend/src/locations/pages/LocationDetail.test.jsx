@@ -77,23 +77,23 @@ const SAMPLE_EVENT = {
   id: 1,
   title: 'Battle of Olissipo',
   description: 'A fierce battle.',
-  is_visible_to_players: true,
-  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 300, is_visible_to_players: true }],
+  is_shared: true,
+  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 300, is_shared: true }],
 };
 
 const HIDDEN_EVENT = {
   id: 2,
   title: 'Secret Council',
   description: null,
-  is_visible_to_players: false,
-  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 301, is_visible_to_players: true }],
+  is_shared: false,
+  era_dates: [{ era_id: 1, era_name: 'Age of Kings', abbreviation: 'AK', year: 301, is_shared: true }],
 };
 
 const UNDATED_EVENT = {
   id: 3,
   title: 'Lost in Time',
   description: null,
-  is_visible_to_players: true,
+  is_shared: true,
   era_dates: [],
 };
 
@@ -139,11 +139,11 @@ describe('LocationDetail — Timeline Events (GM view)', () => {
     await waitFor(() => expect(screen.getByText('Unknown date')).toBeTruthy());
   });
 
-  it('shows Hidden badge for events not visible to players', async () => {
+  it('shows Not shared badge for events shared with no one', async () => {
     settingsService.getEventsForLocation.mockResolvedValue([HIDDEN_EVENT]);
     renderDetail();
     await waitFor(() => expect(screen.getByText('Secret Council')).toBeTruthy());
-    expect(screen.getByText('Hidden')).toBeTruthy();
+    expect(screen.getByText('Not shared')).toBeTruthy();
   });
 
   it('fetches events using the correct campaignId and locationId', async () => {

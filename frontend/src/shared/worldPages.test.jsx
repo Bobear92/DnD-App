@@ -22,12 +22,18 @@ vi.mock('@/npcs/npcService', () => ({
   mapNpcImageUrl: () => null,
 }));
 vi.mock('@/locations/locationService', () => ({ default: { getLocations: vi.fn() } }));
+vi.mock('@/settings/settingsService', () => ({
+  default: { getCalendar: vi.fn(), getEvents: vi.fn(), updateCalendar: vi.fn() },
+}));
+vi.mock('@/sessions/sessionService', () => ({ default: { listSessions: vi.fn() } }));
 
 import worldService from '@/campaigns/worldService';
 import { useAuth } from '@/auth/AuthContext';
 import { useCampaign } from '@/campaigns/CampaignContext';
 import npcService from '@/npcs/npcService';
 import locationService from '@/locations/locationService';
+import settingsService from '@/settings/settingsService';
+import TimelinePage from '@/timeline/pages/TimelinePage';
 import { WorldScopeProvider } from './contentScope';
 import NPCList from '@/npcs/pages/NPCList';
 import Sidebar from './components/layout/Sidebar';
@@ -95,5 +101,21 @@ describe('Sidebar on a world', () => {
       expect(screen.queryByText(label)).toBeNull();
     }
     expect(screen.getByText('Your Worlds')).toBeTruthy();
+  });
+});
+
+// Each campaign keeps its own "today" on the world's one calendar (World vs campaign T4).
+describe('TimelinePage on a world', () => {
+  it('says a world has no current date and offers no date editor', async () => {
+    settingsService.getCalendar.mockResolvedValue({
+      id: 1, world_id: 5, months: [], seasons: [], weekdays: [], current_year: null,
+      eras: [{ id: 1, name: 'Age of Kings', abbreviation: 'AK', direction: 'ascending', is_primary: true,
+        is_current: true, is_shared: false, epoch_offset: 0, era_start_absolute: 1, era_end_absolute: null }],
+    });
+    settingsService.getEvents.mockResolvedValue([]);
+    renderWorld(<TimelinePage />, '/worlds/5/timeline');
+    expect(await screen.findByText(/A world has no current date/)).toBeInTheDocument();
+    expect(screen.queryByText('Save Date')).not.toBeInTheDocument();
+    expect(settingsService.getCalendar).toHaveBeenCalledWith({ kind: 'world', id: 5 });
   });
 });

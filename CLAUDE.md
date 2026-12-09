@@ -30,7 +30,7 @@ load when needed rather than every turn. **They are not optional reading: open t
 | Rests, the rest dialog, initiative recharges, Encounters | [docs/systems/rest-and-initiative.md](docs/systems/rest-and-initiative.md) |
 | Encyclopedia mechanics reference pages | [docs/systems/mechanics-pages.md](docs/systems/mechanics-pages.md) |
 | Worlds vs campaigns: who owns what, world roles, the campaign + world addresses (`useContentScope`), grants / what players see (`visibility.py`, `<RevealControl>`) | [docs/systems/worlds-and-visibility.md](docs/systems/worlds-and-visibility.md) |
-| The campaign calendar: eras, absolute years, the circular FK | [docs/systems/calendar.md](docs/systems/calendar.md) |
+| The campaign calendar: eras, absolute years, each campaign's current date | [docs/systems/calendar.md](docs/systems/calendar.md) |
 | Writing any test: fixtures, required coverage per module type, round-trip classes, mocking patterns | [docs/testing.md](docs/testing.md) |
 | Coverage reports and ratchet baselines | [docs/systems/coverage-worklists.md](docs/systems/coverage-worklists.md) |
 | A model, migration or table's columns | [docs/schema.md](docs/schema.md) |
@@ -301,7 +301,7 @@ The constraints that change how code is written:
   Either is correct — never `require_admin` for GM actions
 
 ### Calendar
-A circular FK (`campaign_calendars` ↔ `calendar_eras`) and hidden absolute-year era math — read
+One calendar per world, each campaign's own current date (`campaigns.current_*`) and hidden absolute-year era math — read
 [docs/systems/calendar.md](docs/systems/calendar.md) before touching the calendar, its migrations or test teardown.
 
 ---

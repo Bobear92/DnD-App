@@ -29,7 +29,7 @@ import { uploadUrl } from '@/lib/api';
 // Uses month_name from era_dates (backend-computed) so player-hidden eras don't leak month names.
 function buildSessionDate(session, eraDates, playerView, calendarMonths) {
   const visibleEras = playerView
-    ? (eraDates || []).filter(ed => ed.is_visible_to_players)
+    ? (eraDates || []).filter(ed => ed.is_shared !== false)  // a player only ever gets shared eras (no marker)
     : (eraDates || []);
 
   const { day, month_order, end_day, end_month_order } = session;
@@ -1114,7 +1114,11 @@ export default function SessionDetail() {
     setEventLinks(prev => prev.filter(l => l.id !== linkId));
   }
   async function createAndLinkEvent(eventData, linkDescription) {
-    const newEvent = await settingsService.createEvent(campaignId, eventData);
+    // Events are shared by grants: the link card's "visible to players" box shares it with this campaign.
+    const { is_visible_to_players: shareWithCampaign, ...fields } = eventData;
+    const newEvent = await settingsService.createEvent(campaignId, {
+      ...fields, ...(shareWithCampaign ? { share_with_campaign_id: Number(campaignId) } : {}),
+    });
     const link = await sessionService.addEventLink(campaignId, sessionId, { event_id: newEvent.id, description: linkDescription });
     setEventLinks(prev => [...prev, link]);
     setAllEvents(prev => [...prev, { id: newEvent.id, name: newEvent.title }]);

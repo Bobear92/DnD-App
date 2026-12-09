@@ -19,6 +19,8 @@ class CalendarCreate(BaseModel):
 
 
 class CalendarUpdate(BaseModel):
+    """The current_* fields set the CAMPAIGN's date (each campaign has its own "today" on the shared calendar); they
+    are refused on a world address, which has no campaign."""
     name: Optional[str] = Field(None, max_length=200)
     days_per_month: Optional[int] = Field(None, ge=1, le=365)
     use_weeks: Optional[bool] = None
@@ -36,6 +38,8 @@ class CalendarResponse(BaseModel):
     days_per_month: int
     use_weeks: bool
     days_per_week: Optional[int] = None
+    # The campaign's own date, read through a campaign address. None on a world address, and for a player who is not
+    # in that campaign.
     current_era_id: Optional[int] = None
     current_year: Optional[int] = None
     current_month_order: Optional[int] = None
@@ -148,7 +152,6 @@ class EraCreate(BaseModel):
     # Descending: this is the highest year number (e.g. 30000 for "BBF 30,000"; null = no defined start).
     era_oldest_year: Optional[int] = Field(None, ge=1)
     is_current: bool = False
-    is_visible_to_players: bool = False
 
 
 class EraUpdate(BaseModel):
@@ -157,11 +160,6 @@ class EraUpdate(BaseModel):
     description: Optional[str] = None
     era_oldest_year: Optional[int] = Field(None, ge=1)
     is_current: Optional[bool] = None
-    is_visible_to_players: Optional[bool] = None
-
-
-class EraVisibilityUpdate(BaseModel):
-    is_visible_to_players: bool
 
 
 class EraResponse(BaseModel):
@@ -179,7 +177,8 @@ class EraResponse(BaseModel):
     era_start_absolute: Optional[int] = None
     era_end_absolute: Optional[int] = None
     is_current: bool
-    is_visible_to_players: bool
+    # GM only: shared with anyone (gm/worlds/visibility.py). None for a player.
+    is_shared: Optional[bool] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
 

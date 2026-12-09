@@ -34,7 +34,7 @@ role in it, so every campaign in a world sees the same content.
 
 **Grants** (what players see of world content; `gm/worlds/visibility.py`, [worlds-and-visibility](systems/worlds-and-visibility.md)).
 They live on the world whichever address the content was opened from: the frontend passes the row's own `world_id`.
-`{content_type}` is a `REVEALABLE_TYPES` key (`npc` | `location` | `map` | `pin`); unknown → 404; content not in that world → 404 (a map or pin is placed in its world through its location).
+`{content_type}` is a `REVEALABLE_TYPES` key (`npc` | `location` | `map` | `pin` | `era` | `timeline_event`); unknown → 404; content not in that world → 404 (a map or pin is placed in its world through its location, an era through its calendar).
 
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
@@ -82,7 +82,7 @@ Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method
 | POST | /api/characters/{id}/music | Yes (owner or GM, multipart); stores uploaded audio path into `theme_music_url` |
 | DELETE | /api/characters/{id}/music | Yes (owner or GM); clears `theme_music_url` |
 | GET | /api/characters/{id}/timeline-events | Yes (owner or GM) |
-| POST | /api/characters/{id}/timeline-events | Yes (owner or GM); creates a new `timeline_events` row + `character_timeline_events` junction |
+| POST | /api/characters/{id}/timeline-events | Yes (owner or GM); creates a new `timeline_events` row + `character_timeline_events` junction. A player author is granted it; `share_with_campaign` also grants their campaign |
 | DELETE | /api/characters/{id}/timeline-events/{link_id} | Yes (owner or GM) |
 | GET | /api/characters/{id}/npcs | Yes (owner or GM) |
 | POST | /api/characters/{id}/npcs | Yes (owner or GM); creates a new `npcs` row + `character_npcs` junction |
@@ -208,12 +208,12 @@ falls back to 5e text per spell name — see the `spells` schema note. `SpellCre
 - `/api/encyclopedia/items/magic-items`
 - `/api/encyclopedia/items/food-drink`
 
-## Calendar (per-campaign)
+## Calendar (one per world)
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/gm/campaigns/{id}/calendar | Yes (GM) |
-| GET | /api/gm/campaigns/{id}/calendar | Yes (member) |
-| PUT | /api/gm/campaigns/{id}/calendar | Yes (GM) |
+| GET | /api/gm/campaigns/{id}/calendar | Yes (member); `current_*` = THIS campaign's date (null for a player not in that campaign, and on the world address); a player gets only the eras shared with them |
+| PUT | /api/gm/campaigns/{id}/calendar | Yes (GM); `current_*` set the campaign's date (400 on the world address; `current_era_id` must be this calendar's, else 404) |
 | POST | /api/gm/campaigns/{id}/calendar/seasons | Yes (GM) |
 | PUT | /api/gm/campaigns/{id}/calendar/seasons/{season_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/calendar/seasons/{season_id} | Yes (GM) |
@@ -223,24 +223,23 @@ falls back to 5e text per spell name — see the `spells` schema note. `SpellCre
 | POST | /api/gm/campaigns/{id}/calendar/eras | Yes (GM) |
 | PUT | /api/gm/campaigns/{id}/calendar/eras/{era_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/calendar/eras/{era_id} | Yes (GM) |
-| PATCH | /api/gm/campaigns/{id}/calendar/eras/{era_id}/visibility | Yes (GM) |
 | POST | /api/gm/campaigns/{id}/calendar/weekdays | Yes (GM) |
 | PUT | /api/gm/campaigns/{id}/calendar/weekdays/{weekday_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/calendar/weekdays/{weekday_id} | Yes (GM) |
 
-GET calendar response includes nested `seasons`, `months`, `eras`, `weekdays` lists.
+GET calendar response includes nested `seasons`, `months`, `eras`, `weekdays` lists; each era carries `is_shared` for
+the GM (null for a player). Eras are shared with grants (type `era`); the old `PATCH …/eras/{id}/visibility` is gone.
 First era created is automatically `is_primary=True` and must be ascending.
 Non-primary eras require `anchor_era_id` + `anchor_era_year` for epoch offset math.
 
-## Timeline (per-campaign)
+## Timeline (one per world)
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
-| POST | /api/gm/campaigns/{id}/timeline | Yes (GM) |
-| GET | /api/gm/campaigns/{id}/timeline | Yes (member; players see only visible events); accepts `?location_id=N` or `?npc_id=N` to filter to events linked to that location/NPC |
-| GET | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (member; players blocked if hidden) |
+| POST | /api/gm/campaigns/{id}/timeline | Yes (GM); optional `share_with_campaign_id` (a campaign of this world, else 400) shares it, all of it, with that campaign |
+| GET | /api/gm/campaigns/{id}/timeline | Yes (member; players see only events shared with them, sections redacted); `?location_id=N` / `?npc_id=N` filter to events linking it — `[]` for a player who cannot see that NPC/location (no oracle) |
+| GET | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (member; 403 for a player it is not shared with) |
 | PUT | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM) |
-| PATCH | /api/gm/campaigns/{id}/timeline/{event_id}/visibility | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/timeline/{event_id}/npcs | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/timeline/{event_id}/npcs/{link_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/timeline/{event_id}/locations | Yes (member / GM) |

@@ -1,6 +1,6 @@
 """Tests for the calendar (seasons/months/eras) and timeline event modules."""
 import pytest
-from .conftest import make_user, make_campaign, invite_player, world_of
+from .conftest import make_user, make_campaign, invite_player, world_of, share_with_campaign
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -82,7 +82,8 @@ def make_secondary_era(client, gm_headers, campaign_id, anchor_era_id, *, name, 
 
 
 def make_event(client, gm_headers, campaign_id, *, title="The Fall of Belthil", era_id=None, year=None, month_order=None, day=None, visible=False):
-    body = {"title": title, "is_visible_to_players": visible}
+    # visible = shared (all of it) with this campaign — the grants-era "visible to players"
+    body = {"title": title, **({"share_with_campaign_id": campaign_id} if visible else {})}
     if era_id:
         body["era_id"] = era_id
         body["year"] = year
@@ -510,19 +511,18 @@ class TestEras:
         resp = client.delete(f"/api/gm/campaigns/{cid}/calendar/eras/{ofc['id']}", headers=gm_h)
         assert resp.status_code == 409
 
-    def test_era_player_visibility_toggle(self, client):
+    def test_era_shared_marker_follows_grants(self, client):
+        """Eras start hidden; sharing one flips the GM's is_shared marker. The old PATCH visibility route is gone."""
         gm_h, _ = make_user(client, 1)
         cid = make_campaign(client, gm_h)
         make_calendar(client, gm_h, cid)
         era = make_primary_era(client, gm_h, cid)
-        assert era["is_visible_to_players"] is False
-        resp = client.patch(
-            f"/api/gm/campaigns/{cid}/calendar/eras/{era['id']}/visibility",
-            json={"is_visible_to_players": True},
-            headers=gm_h,
-        )
-        assert resp.status_code == 200
-        assert resp.json()["is_visible_to_players"] is True
+        base = f"/api/gm/campaigns/{cid}/calendar"
+        assert client.get(base, headers=gm_h).json()["eras"][0]["is_shared"] is False
+        share_with_campaign(client, gm_h, "era", era["id"], cid)
+        assert client.get(base, headers=gm_h).json()["eras"][0]["is_shared"] is True
+        assert client.patch(f"{base}/eras/{era['id']}/visibility", json={"is_visible_to_players": True},
+                            headers=gm_h).status_code in (404, 405)
 
     def test_delete_era_nulls_absolute_year_on_linked_events(self, client):
         gm_h, _ = make_user(client, 1)
@@ -616,15 +616,12 @@ class TestTimelineEvents:
         cid = make_campaign(client, gm_h)
         make_calendar(client, gm_h, cid)
         ofc = make_primary_era(client, gm_h, cid, abbr="OFC", is_current=True)
-        # Make both eras visible to players so they both appear
-        client.patch(f"/api/gm/campaigns/{cid}/calendar/eras/{ofc['id']}/visibility", json={"is_visible_to_players": True}, headers=gm_h)
         abf = make_secondary_era(
             client, gm_h, cid, ofc["id"],
             name="After Belthil's Fall", abbr="ABF",
             direction="ascending",
             anchor_era_year=1, anchor_this_year=6261,
         )
-        client.patch(f"/api/gm/campaigns/{cid}/calendar/eras/{abf['id']}/visibility", json={"is_visible_to_players": True}, headers=gm_h)
         # Event at OFC 1 = ABF 6261
         event = make_event(client, gm_h, cid, title="Orc Federation Founded", era_id=ofc["id"], year=1)
         era_dates = event["era_dates"]
@@ -641,24 +638,28 @@ class TestTimelineEvents:
         invite_player(client, gm_h, cid, player_id)
         make_calendar(client, gm_h, cid)
         ofc = make_primary_era(client, gm_h, cid, abbr="OFC")
-        # OFC is NOT visible to players; event IS visible
-        client.patch(f"/api/gm/campaigns/{cid}/calendar/eras/{ofc['id']}/visibility", json={"is_visible_to_players": False}, headers=gm_h)
-        event = make_event(client, gm_h, cid, title="Visible Event", era_id=ofc["id"], year=100, visible=True)
+        # OFC is NOT shared (nothing is by default); the event IS shared
+        make_event(client, gm_h, cid, title="Visible Event", era_id=ofc["id"], year=100, visible=True)
         player_events = client.get(f"/api/gm/campaigns/{cid}/timeline", headers=player_h).json()
         assert len(player_events) == 1
         assert player_events[0]["era_dates"] == []  # era hidden → no date shown to player
+        assert player_events[0]["era_id"] is None  # ...and the hidden era is never named
+        # Share the era: the date appears
+        share_with_campaign(client, gm_h, "era", ofc["id"], cid)
+        player_events = client.get(f"/api/gm/campaigns/{cid}/timeline", headers=player_h).json()
+        assert [d["abbreviation"] for d in player_events[0]["era_dates"]] == ["OFC"]
+        assert player_events[0]["era_id"] == ofc["id"]
 
-    def test_event_visibility_toggle(self, client):
+    def test_event_shared_marker_follows_grants(self, client):
         gm_h, _ = make_user(client, 1)
         cid = make_campaign(client, gm_h)
         event = make_event(client, gm_h, cid, title="Secret")
-        resp = client.patch(
-            f"/api/gm/campaigns/{cid}/timeline/{event['id']}/visibility",
-            json={"is_visible_to_players": True},
-            headers=gm_h,
-        )
-        assert resp.status_code == 200
-        assert resp.json()["is_visible_to_players"] is True
+        assert event["is_shared"] is False
+        share_with_campaign(client, gm_h, "timeline_event", event["id"], cid)
+        detail = client.get(f"/api/gm/campaigns/{cid}/timeline/{event['id']}", headers=gm_h).json()
+        assert detail["is_shared"] is True
+        assert client.patch(f"/api/gm/campaigns/{cid}/timeline/{event['id']}/visibility",
+                            json={"is_visible_to_players": True}, headers=gm_h).status_code in (404, 405)
 
     def test_update_event(self, client):
         gm_h, _ = make_user(client, 1)
@@ -725,7 +726,7 @@ class TestTimelineEvents:
         invite_player(client, gm_h, cid, player_id)
         resp = client.post(
             f"/api/gm/campaigns/{cid}/timeline",
-            json={"title": "Public Event", "gm_notes": "Secret info.", "is_visible_to_players": True},
+            json={"title": "Public Event", "gm_notes": "Secret info.", "share_with_campaign_id": cid},
             headers=gm_h,
         )
         event_id = resp.json()["id"]
@@ -793,11 +794,13 @@ class TestEventListFieldRoundTrip:
         assert item["year"] == 42
         assert item["absolute_year"] == 42
 
-    def test_visibility_in_list(self, client):
+    def test_is_shared_in_list(self, client):
         gm_h, cid, era = self._setup(client)
         client.post(f"/api/gm/campaigns/{cid}/timeline",
-                    json={"title": "T", "is_visible_to_players": True}, headers=gm_h)
-        assert self._list(client, cid, gm_h)[0]["is_visible_to_players"] is True
+                    json={"title": "T", "share_with_campaign_id": cid}, headers=gm_h)
+        item = self._list(client, cid, gm_h)[0]
+        assert item["is_shared"] is True
+        assert item["revealed_sections"] == ["description"]
 
     def test_era_dates_in_list(self, client):
         gm_h, cid, era = self._setup(client)
@@ -985,6 +988,8 @@ class TestLocationFilter:
             headers=gm_h,
         )
         loc_id = loc_resp.json()["id"]
+        # The player must see the location itself to filter by it (a hidden one finds nothing — TestLeakTimelineEvent)
+        share_with_campaign(client, gm_h, "location", loc_id, cid)
 
         hidden = make_event(client, gm_h, cid, title="Hidden", visible=False)
         visible = make_event(client, gm_h, cid, title="Visible", visible=True)
@@ -1139,3 +1144,118 @@ class TestMultiDayEvents:
         assert data["end_era_id"] is None
         assert data["end_year"] is None
         assert data["end_absolute_year"] is None
+
+
+# ── Each campaign keeps its own date on the world's one calendar (World vs campaign T4) ────────────────────────────
+
+class TestCampaignDates:
+    def _setup(self, client):
+        from .conftest import make_campaign_in_world
+        gm_h, _ = make_user(client, 1)
+        pa_h, pa_id = make_user(client, 2)
+        pb_h, pb_id = make_user(client, 3)
+        cid_a = make_campaign(client, gm_h, name="A")
+        wid = world_of(client, gm_h, cid_a)
+        cid_b = make_campaign_in_world(client, gm_h, wid, name="B")
+        invite_player(client, gm_h, cid_a, pa_id)
+        invite_player(client, gm_h, cid_b, pb_id)
+        make_calendar(client, gm_h, cid_a)
+        era = make_primary_era(client, gm_h, cid_a)
+        return gm_h, pa_h, pb_h, cid_a, cid_b, wid, era
+
+    def _set(self, client, h, cid, **date):
+        return client.put(f"/api/gm/campaigns/{cid}/calendar", json=date, headers=h)
+
+    def test_two_campaigns_show_different_today_on_one_calendar(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        assert self._set(client, gm_h, cid_a, current_era_id=era["id"], current_year=100,
+                         current_month_order=3, current_day=7).status_code == 200
+        assert self._set(client, gm_h, cid_b, current_era_id=era["id"], current_year=250).status_code == 200
+        a = client.get(f"/api/gm/campaigns/{cid_a}/calendar", headers=gm_h).json()
+        b = client.get(f"/api/gm/campaigns/{cid_b}/calendar", headers=gm_h).json()
+        assert a["id"] == b["id"]  # one shared calendar
+        assert (a["current_year"], a["current_month_order"], a["current_day"]) == (100, 3, 7)
+        assert (b["current_year"], b["current_month_order"], b["current_day"]) == (250, None, None)
+
+    def test_calendar_edits_are_shared_but_the_date_is_not(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        self._set(client, gm_h, cid_a, current_year=100, name="Yaaran Reckoning")
+        b = client.get(f"/api/gm/campaigns/{cid_b}/calendar", headers=gm_h).json()
+        assert b["name"] == "Yaaran Reckoning" and b["current_year"] is None
+
+    def test_each_player_sees_only_their_campaigns_date(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        self._set(client, gm_h, cid_a, current_year=100)
+        self._set(client, gm_h, cid_b, current_year=250)
+        assert client.get(f"/api/gm/campaigns/{cid_a}/calendar", headers=pa_h).json()["current_year"] == 100
+        assert client.get(f"/api/gm/campaigns/{cid_b}/calendar", headers=pb_h).json()["current_year"] == 250
+        # A player of B reading A's address (same world) does not learn A's date
+        assert client.get(f"/api/gm/campaigns/{cid_a}/calendar", headers=pb_h).json()["current_year"] is None
+
+    def test_a_world_has_no_date(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        self._set(client, gm_h, cid_a, current_year=100)
+        url = f"/api/gm/worlds/{wid}/calendar"
+        assert client.get(url, headers=gm_h).json()["current_year"] is None
+        assert client.put(url, json={"current_year": 5}, headers=gm_h).status_code == 400
+        # Calendar edits still work on the world address
+        assert client.put(url, json={"name": "Renamed"}, headers=gm_h).status_code == 200
+
+    def test_current_era_must_be_this_calendars(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        other_gm, _ = make_user(client, 9)
+        other = make_campaign(client, other_gm, name="Other")
+        make_calendar(client, other_gm, other)
+        other_era = make_primary_era(client, other_gm, other)
+        assert self._set(client, gm_h, cid_a, current_era_id=other_era["id"]).status_code == 404
+
+    def test_player_cannot_set_the_date(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        assert self._set(client, pa_h, cid_a, current_year=1).status_code == 403
+
+    def test_deleting_the_current_era_clears_it_from_the_campaign(self, client):
+        gm_h, pa_h, pb_h, cid_a, cid_b, wid, era = self._setup(client)
+        self._set(client, gm_h, cid_a, current_era_id=era["id"], current_year=5)
+        assert client.delete(f"/api/gm/campaigns/{cid_a}/calendar/eras/{era['id']}", headers=gm_h).status_code == 204
+        a = client.get(f"/api/gm/campaigns/{cid_a}/calendar", headers=gm_h).json()
+        assert a["current_era_id"] is None and a["current_year"] == 5
+
+
+# ── Character timeline events are shared by grants (T4) ───────────────────────
+
+class TestCharacterTimelineEventGrants:
+    def _setup(self, client):
+        gm_h, _ = make_user(client, 1)
+        p_h, p_id = make_user(client, 2)
+        q_h, q_id = make_user(client, 3)
+        cid = make_campaign(client, gm_h)
+        invite_player(client, gm_h, cid, p_id)
+        invite_player(client, gm_h, cid, q_id)
+        char = client.post("/api/characters", json={"name": "Hero", "race": "Human", "char_class": "Fighter",
+                                                     "campaign_id": cid}, headers=p_h)
+        assert char.status_code == 201, char.text
+        return gm_h, p_h, q_h, cid, char.json()["id"]
+
+    def _add(self, client, h, char, **fields):
+        r = client.post(f"/api/characters/{char}/timeline-events", json={"title": "Born", **fields}, headers=h)
+        assert r.status_code == 201, r.text
+        return r.json()["event_id"]
+
+    def test_the_player_who_writes_it_sees_it_and_no_one_else(self, client):
+        gm_h, p_h, q_h, cid, char = self._setup(client)
+        e = self._add(client, p_h, char, description="In a storm")
+        mine = client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=p_h)
+        assert mine.status_code == 200 and mine.json()["description"] == "In a storm"
+        assert client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=q_h).status_code == 403
+        assert [x["event_id"] for x in client.get(f"/api/characters/{char}/timeline-events", headers=p_h).json()] == [e]
+
+    def test_share_with_campaign(self, client):
+        gm_h, p_h, q_h, cid, char = self._setup(client)
+        e = self._add(client, p_h, char, share_with_campaign=True)
+        assert client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=q_h).status_code == 200
+
+    def test_a_gm_written_event_is_shared_with_no_one(self, client):
+        gm_h, p_h, q_h, cid, char = self._setup(client)
+        e = self._add(client, gm_h, char)
+        assert client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=p_h).status_code == 403
+        assert client.get(f"/api/characters/{char}/timeline-events", headers=p_h).json() == []
