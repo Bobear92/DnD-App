@@ -6,7 +6,8 @@ from .conftest import make_user, make_campaign, invite_player, share_npc_with_ca
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def make_session(client, gm_headers, campaign_id, *, title="Session 1", session_number=1, visible=False, **kwargs):
-    body = {"title": title, "session_number": session_number, "is_visible_to_players": visible}
+    """`visible=True` creates it shared (all of it) with its campaign — the grants-era 'visible to players'."""
+    body = {"title": title, "session_number": session_number, "share_with_campaign": visible}
     body.update(kwargs)
     resp = client.post(f"/api/gm/campaigns/{campaign_id}/sessions", json=body, headers=gm_headers)
     assert resp.status_code == 201, resp.text
@@ -51,7 +52,7 @@ def make_character(client, headers, campaign_id, *, name="Metsu"):
 def make_timeline_event(client, gm_headers, campaign_id, *, title="The Battle"):
     resp = client.post(
         f"/api/gm/campaigns/{campaign_id}/timeline",
-        json={"title": title, "is_visible_to_players": False},
+        json={"title": title},
         headers=gm_headers,
     )
     assert resp.status_code == 201, resp.text
@@ -68,7 +69,7 @@ class TestSessionCRUD:
         assert s["title"] == "Darkwyrm Keep"
         assert s["session_number"] == 1
         assert s["campaign_id"] == cid
-        assert s["is_visible_to_players"] is False
+        assert s["is_shared"] is False and s["world_id"]
 
     def test_player_cannot_create_session(self, client):
         gm_h, _ = make_user(client, 1)
@@ -208,33 +209,49 @@ class TestSessionList:
         assert titles == ["First", "Second", "Third"]
 
 
-# ── Visibility toggle ─────────────────────────────────────────────────────────
+# ── Sharing (grants — docs/systems/worlds-and-visibility.md) ─────────────────
 
-class TestSessionVisibility:
-    def test_gm_can_toggle_visibility(self, client):
+class TestSessionSharing:
+    def test_starts_hidden_unless_shared_with_the_campaign(self, client):
         gm_h, _ = make_user(client, 1)
         cid = make_campaign(client, gm_h)
-        s = make_session(client, gm_h, cid, visible=False)
-        resp = client.patch(
-            f"/api/gm/campaigns/{cid}/sessions/{s['id']}/visibility",
-            json={"is_visible_to_players": True},
-            headers=gm_h,
-        )
-        assert resp.status_code == 200
-        assert resp.json()["is_visible_to_players"] is True
+        hidden = make_session(client, gm_h, cid, title="Hidden")
+        shown = make_session(client, gm_h, cid, title="Shown", session_number=2, visible=True)
+        assert hidden["is_shared"] is False and shown["is_shared"] is True
+        listed = {s["title"]: s["is_shared"] for s in client.get(f"/api/gm/campaigns/{cid}/sessions", headers=gm_h).json()}
+        assert listed == {"Hidden": False, "Shown": True}
 
-    def test_player_cannot_toggle_visibility(self, client):
+    def test_gm_shares_through_the_grant_api(self, client):
+        gm_h, _ = make_user(client, 1)
+        player_h, player_id = make_user(client, 2)
+        cid = make_campaign(client, gm_h)
+        invite_player(client, gm_h, cid, player_id)
+        s = make_session(client, gm_h, cid)
+        wid = s["world_id"]
+        assert client.get(f"/api/gm/campaigns/{cid}/sessions/{s['id']}", headers=player_h).status_code == 403
+        resp = client.put(f"/api/gm/worlds/{wid}/grants/session/{s['id']}", headers=gm_h, json={
+            "grantee_type": "user", "grantee_id": player_id, "piece": True, "sections": []})
+        assert resp.status_code == 200
+        assert resp.json()["sections"] == []  # all-or-nothing (Robert, 2026-12-09)
+        assert client.get(f"/api/gm/campaigns/{cid}/sessions/{s['id']}", headers=player_h).status_code == 200
+
+    def test_player_cannot_share(self, client):
         gm_h, _ = make_user(client, 1)
         player_h, player_id = make_user(client, 2)
         cid = make_campaign(client, gm_h)
         invite_player(client, gm_h, cid, player_id)
         s = make_session(client, gm_h, cid, visible=True)
-        resp = client.patch(
-            f"/api/gm/campaigns/{cid}/sessions/{s['id']}/visibility",
-            json={"is_visible_to_players": False},
-            headers=player_h,
-        )
+        resp = client.put(f"/api/gm/worlds/{s['world_id']}/grants/session/{s['id']}", headers=player_h, json={
+            "grantee_type": "user", "grantee_id": player_id, "piece": True, "sections": []})
         assert resp.status_code == 403
+
+    def test_visibility_patch_route_is_gone(self, client):
+        gm_h, _ = make_user(client, 1)
+        cid = make_campaign(client, gm_h)
+        s = make_session(client, gm_h, cid)
+        resp = client.patch(f"/api/gm/campaigns/{cid}/sessions/{s['id']}/visibility",
+                            json={"is_visible_to_players": True}, headers=gm_h)
+        assert resp.status_code in (404, 405)
 
 
 # ── GM notes stripping ────────────────────────────────────────────────────────
@@ -283,6 +300,7 @@ class TestSessionFields:
             summary="Short blurb",
             content="# Chapter prose\n\nLong narrative here.",
             music_url="https://example.com/music.mp3",
+            music_description="Battle theme",
         )
         assert s["title"] == "Orc Princeling"
         assert s["session_number"] == 18
@@ -291,6 +309,7 @@ class TestSessionFields:
         assert s["summary"] == "Short blurb"
         assert s["content"] == "# Chapter prose\n\nLong narrative here."
         assert s["music_url"] == "https://example.com/music.mp3"
+        assert s["music_description"] == "Battle theme"  # create used to drop it
 
     def test_end_date_fields_round_trip(self, client):
         gm_h, _ = make_user(client, 1)

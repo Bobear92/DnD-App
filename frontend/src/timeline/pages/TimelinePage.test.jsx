@@ -524,7 +524,7 @@ describe('TimelinePage — sharing (grants)', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    fireEvent.click(await screen.findByLabelText('Sharing: The Founding'));
+    fireEvent.click(await screen.findByLabelText('Visibility: The Founding'));
     expect(await screen.findByTestId('reveal-control')).toBeInTheDocument();
     expect(revealService.getGrants).toHaveBeenCalledWith(7, 'timeline_event', 10);
   });
@@ -533,7 +533,7 @@ describe('TimelinePage — sharing (grants)', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([]);
     renderPage();
-    fireEvent.click(await screen.findByLabelText('Sharing: Age of Kings'));
+    fireEvent.click(await screen.findByLabelText('Visibility: Age of Kings'));
     expect(await screen.findByTestId('reveal-control')).toBeInTheDocument();
     expect(revealService.getGrants).toHaveBeenCalledWith(7, 'era', 1);
   });
@@ -546,7 +546,7 @@ describe('TimelinePage — sharing (grants)', () => {
     });
     renderPage();
     expect(await screen.findByText('Not shared')).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Sharing: The Founding'));
+    fireEvent.click(screen.getByLabelText('Visibility: The Founding'));
     await screen.findByTestId('reveal-control');
     // Pick "Campaign: Test" in the add-grantee select (Radix select: open, then choose)
     fireEvent.click(screen.getByTestId('reveal-add'));

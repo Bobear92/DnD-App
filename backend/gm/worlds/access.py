@@ -8,8 +8,8 @@ Roles:
 - 'gm'     — the world's creator (the GM of every campaign in it).
 - 'player' — a member of any campaign in the world, ended campaigns included.
 
-What a player may SEE inside the world is gm/worlds/visibility.py's job (grants). NPCs, locations, eras and timeline
-events use it; session notes still use their `is_visible_to_players` flag until T5 of docs/tickets/world-vs-campaign.md.
+What a player may SEE inside the world is gm/worlds/visibility.py's job (grants). NPCs, locations, eras, timeline
+events and session notes use it.
 """
 from typing import Optional
 

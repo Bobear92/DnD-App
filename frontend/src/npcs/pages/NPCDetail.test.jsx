@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -208,21 +208,21 @@ describe('NPCDetail — Sessions card', () => {
   it('GM view shows session titles with number prefix', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     sessionService.listSessions.mockResolvedValue([
-      { id: 10, session_number: 18, title: 'Orc Princeling', is_visible_to_players: true, real_world_date: '2024-01-21' },
+      { id: 10, session_number: 18, title: 'Orc Princeling', is_shared: true, real_world_date: '2024-01-21' },
     ]);
     renderDetail();
     await waitFor(() => expect(screen.getByText(/Orc Princeling/)).toBeTruthy());
     expect(screen.getByText(/#18/)).toBeTruthy();
   });
 
-  it('GM view shows Hidden badge for non-visible sessions', async () => {
+  it('GM view shows a Not shared badge on a session shared with no one', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     sessionService.listSessions.mockResolvedValue([
-      { id: 11, session_number: null, title: 'Hidden Session', is_visible_to_players: false, real_world_date: null },
+      { id: 11, session_number: null, title: 'Hidden Session', is_shared: false, real_world_date: null },
     ]);
     renderDetail();
     await waitFor(() => expect(screen.getByText('Hidden Session')).toBeTruthy());
-    expect(screen.getAllByText('Hidden').length).toBeGreaterThanOrEqual(1);
+    expect(within(screen.getByText('Hidden Session').closest('div')).getByText('Not shared')).toBeTruthy();
   });
 
   it('player view hides Sessions card when no sessions', async () => {
@@ -236,7 +236,7 @@ describe('NPCDetail — Sessions card', () => {
   it('player view shows Sessions card when sessions exist', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     sessionService.listSessions.mockResolvedValue([
-      { id: 10, session_number: 18, title: 'Orc Princeling', is_visible_to_players: true, real_world_date: null },
+      { id: 10, session_number: 18, title: 'Orc Princeling', is_shared: true, real_world_date: null },
     ]);
     renderDetail();
     await waitFor(() => expect(screen.getByText(/Orc Princeling/)).toBeTruthy());
@@ -323,7 +323,7 @@ describe('NPCDetail — Timeline Events link/create/remove', () => {
   it('clicking unlink button calls getEventNpcs then removeEventNpc', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     settingsService.getEventsForNpc
-      .mockResolvedValueOnce([{ id: 5, title: 'The Battle', is_visible_to_players: true, era_dates: [] }])
+      .mockResolvedValueOnce([{ id: 5, title: 'The Battle', is_shared: true, era_dates: [] }])
       .mockResolvedValue([]);
     settingsService.getEventNpcs.mockResolvedValue([{ id: 11, event_id: 5, npc_id: 1 }]);
     renderDetail();
@@ -339,7 +339,7 @@ describe('NPCDetail — Timeline Events link/create/remove', () => {
   it('player view does not show unlink button on events', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 5, title: 'The Battle', is_visible_to_players: true, era_dates: [] },
+      { id: 5, title: 'The Battle', is_shared: true, era_dates: [] },
     ]);
     renderDetail();
     await waitFor(() => screen.getByText('The Battle'));

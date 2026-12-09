@@ -21,7 +21,7 @@ worlds                          ← a GM's world; owns the shared content and ho
   Access is decided ONLY in gm/worlds/access.py: 'gm' = creator, 'player' = member of any campaign in the world.
 
 content_grants                  ← what the GM has shared of world content (migration c8e2f4a6b1d3); read ONLY via gm/worlds/visibility.py
-  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin' | 'era' | 'timeline_event'),
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin' | 'era' | 'timeline_event' | 'session'),
   content_id (no FK — polymorphic; the content's delete calls visibility.delete_grants),
   section (String(40), NULL = the piece itself; else a section key of that type),
   grantee_type ('campaign' | 'user'), grantee_id, created_at
@@ -291,8 +291,10 @@ session_notes
   content (Text, nullable),                    ← full Markdown prose ("chapter of a book")
   gm_notes (Text, nullable),                   ← GM only; never returned to players
   music_url (nullable),                        ← pasted URL (Spotify/YouTube/audio) OR uploaded `uploads/music/...` path; played in-browser via MusicPlayer
-  is_visible_to_players (boolean, default false),
+  music_description (String(500), nullable),   ← label shown over the player
   created_at, updated_at
+  -- no visibility column: players see a session through grants (content type 'session', its own campaign or that
+  --   campaign's players only); `is_visible_to_players` dropped in f1b3c5d7e9a2 (World vs campaign T5)
 
 session_note_npcs                    ← junction: NPC featured in a session
   id, session_id (FK→session_notes CASCADE), npc_id (FK→npcs CASCADE),

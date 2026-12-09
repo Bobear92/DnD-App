@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from gm.campaigns.campaign_tools.calendar.models import CalendarEra, CampaignCalendar
 from gm.campaigns.campaign_tools.locations.models import Location, LocationMap, MapPin
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.campaign_tools.session_notes.models import SessionNote
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.worlds.access import world_role
@@ -40,6 +41,17 @@ class RevealableType:
     # How to find the world a row belongs to, for a type with no `world_id` column of its own (a map, a pin): a query
     # of the world id given the content id. None = the model's own `world_id`.
     world_query: Optional[Callable[[Session, int], object]] = None
+    # For content that belongs to ONE campaign (a session note): a query of its campaign id given the content id. Its
+    # grantees are that campaign and that campaign's players only (gm/worlds/service.py). None = world content, which
+    # may be shared with any campaign or player of the world.
+    campaign_query: Optional[Callable[[Session, int], object]] = None
+
+    def campaign_of(self, db: Session, content_id: int) -> Optional[int]:
+        """The campaign a campaign-scoped piece belongs to; None for world content (or a missing row)."""
+        if self.campaign_query is None:
+            return None
+        row = self.campaign_query(db, content_id).first()
+        return row[0] if row else None
 
     def world_of(self, db: Session, content_id: int) -> Optional[int]:
         """The world this piece belongs to, or None when it does not exist."""
@@ -124,6 +136,19 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
         sections={
             "description": ("What happened", ("description",)),
         },
+    ),
+    # A session note belongs to one campaign: it is shared with that campaign or its players, never another campaign.
+    # It is all-or-nothing — the notes are what happened, so whoever may see the session sees all of it (Robert,
+    # 2026-12-09). Its NPC / location / event links still show only what the player can see; gm_notes never.
+    "session": RevealableType(
+        model=SessionNote,
+        label="session",
+        sections={},
+        world_query=lambda db, session_id: (
+            db.query(Campaign.world_id).join(SessionNote, SessionNote.campaign_id == Campaign.id)
+            .filter(SessionNote.id == session_id)
+        ),
+        campaign_query=lambda db, session_id: db.query(SessionNote.campaign_id).filter(SessionNote.id == session_id),
     ),
 }
 

@@ -6,7 +6,7 @@ from shared.database import get_db
 from shared.dependencies import get_current_user
 from auth.models import User
 from .schemas import (
-    SessionNoteCreate, SessionNoteUpdate, SessionNoteVisibilityUpdate,
+    SessionNoteCreate, SessionNoteUpdate,
     SessionNoteResponse, SessionNoteListItem, SessionImageResponse,
     SessionNoteNPCAdd, SessionNoteNPCResponse,
     SessionNoteLocationAdd, SessionNoteLocationResponse,
@@ -74,17 +74,6 @@ def delete_session(
     current_user: User = Depends(get_current_user),
 ):
     service.delete_session(db, campaign_id, session_id, current_user.id)
-
-
-@router.patch("/{session_id}/visibility", response_model=SessionNoteResponse)
-def update_session_visibility(
-    campaign_id: int,
-    session_id: int,
-    data: SessionNoteVisibilityUpdate,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    return service.update_session_visibility(db, campaign_id, session_id, data, current_user.id)
 
 
 # ── Images ────────────────────────────────────────────────────────────────────

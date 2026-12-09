@@ -1244,9 +1244,9 @@ export default function NPCDetail() {
                             >
                               {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
                             </button>
-                            {isGm && !playerView && !s.is_visible_to_players && (
+                            {isGm && !playerView && s.is_shared === false && (
                               <Badge variant="outline" className="text-xs gap-1 shrink-0">
-                                <EyeOff className="w-3 h-3" /> Hidden
+                                <EyeOff className="w-3 h-3" /> Not shared
                               </Badge>
                             )}
                           </div>

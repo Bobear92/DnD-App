@@ -314,7 +314,7 @@ class TestLeakNpc:
 
     def test_not_through_session_links(self, client):
         h_gm, h_p, _, cid, shown, hidden = self._setup(client)
-        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "share_with_campaign": True},
                         headers=h_gm).json()["id"]
         for npc in (shown, hidden):
             client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/npcs", json={"npc_id": npc}, headers=h_gm)
@@ -412,7 +412,7 @@ class TestLeakLocation:
         h_gm, h_p, _, cid = _player_setup(client)
         shown = _location(client, h_gm, cid, "Town", visible=True)
         hidden = _location(client, h_gm, cid, "Secret Lair", visible=False)
-        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "share_with_campaign": True},
                         headers=h_gm).json()["id"]
         e = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "E", "share_with_campaign_id": cid},
                         headers=h_gm).json()["id"]
@@ -584,10 +584,13 @@ class TestLeakEra:
     def test_not_in_a_sessions_or_character_events_dates(self, client):
         h_gm, h_p, _, cid, shown, hidden = self._setup(client)
         s = client.post(f"/api/gm/campaigns/{cid}/sessions",
-                        json={"title": "S", "era_id": hidden, "year": 5, "is_visible_to_players": True},
+                        json={"title": "S", "era_id": hidden, "year": 5, "share_with_campaign": True},
                         headers=h_gm).json()["id"]
-        resp = client.get(f"/api/gm/campaigns/{cid}/sessions/{s}", headers=h_p)
-        assert [d["abbreviation"] for d in resp.json()["era_dates"]] == ["AL"] and "Hidden Age" not in resp.text
+        for url in (f"/api/gm/campaigns/{cid}/sessions/{s}", f"/api/gm/campaigns/{cid}/sessions"):
+            resp = client.get(url, headers=h_p)
+            body = resp.json()[0] if isinstance(resp.json(), list) else resp.json()
+            assert [d["abbreviation"] for d in body["era_dates"]] == ["AL"] and "Hidden Age" not in resp.text
+            assert body["era_id"] is None  # T5: a session's own era id named the hidden era
         char = client.post("/api/characters", json={"name": "Hero", "race": "Human", "char_class": "Fighter",
                                                      "campaign_id": cid}, headers=h_p).json()["id"]
         r = client.post(f"/api/characters/{char}/timeline-events",
@@ -647,7 +650,7 @@ class TestLeakTimelineEvent:
         h_gm, h_p, _, cid = _player_setup(client)
         hidden = self._ev(client, h_gm, cid, "The Betrayal")
         shown = self._ev(client, h_gm, cid, "The Coronation", share_with_campaign_id=cid)
-        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "share_with_campaign": True},
                         headers=h_gm).json()["id"]
         for e in (hidden, shown):
             client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/timeline-events", json={"event_id": e}, headers=h_gm)
@@ -658,7 +661,7 @@ class TestLeakTimelineEvent:
     def test_session_event_filter_is_not_an_oracle(self, client):
         h_gm, h_p, _, cid = _player_setup(client)
         hidden = self._ev(client, h_gm, cid, "The Betrayal")
-        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "is_visible_to_players": True},
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "share_with_campaign": True},
                         headers=h_gm).json()["id"]
         client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/timeline-events", json={"event_id": hidden}, headers=h_gm)
         assert client.get(f"/api/gm/campaigns/{cid}/sessions?event_id={hidden}", headers=h_p).json() == []
@@ -697,3 +700,137 @@ class TestLeakTimelineEvent:
         wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
         assert client.delete(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=h_gm).status_code == 204
         assert client.get(f"/api/gm/worlds/{wid}/grants/timeline_event/{e}", headers=h_gm).status_code == 404
+
+
+class TestLeakSession:
+    """A session note is shared only inside its own campaign (T5), all or nothing. A hidden session is never listed or
+    read; the NPCs / locations / events it links stay hidden unless the player can see them, and no list filter is an
+    oracle for a hidden id."""
+
+    def _session(self, client, h, cid, title="S1", **fields):
+        r = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": title, **fields}, headers=h)
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def test_hidden_session_not_listed_or_readable(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        hidden = self._session(client, h_gm, cid, "The Betrayal", gm_notes="secret")
+        shown = self._session(client, h_gm, cid, "The Coronation", share_with_campaign=True)
+        resp = client.get(f"/api/gm/campaigns/{cid}/sessions", headers=h_p)
+        assert [s["id"] for s in resp.json()] == [shown] and "Betrayal" not in resp.text
+        for path in ("", "/npcs", "/locations", "/timeline-events", "/characters"):
+            assert client.get(f"/api/gm/campaigns/{cid}/sessions/{hidden}{path}", headers=h_p).status_code == 403
+        assert len(client.get(f"/api/gm/campaigns/{cid}/sessions", headers=h_gm).json()) == 2
+
+    def test_all_or_nothing_and_gm_notes_never(self, client):
+        """A session has no sections (Robert, 2026-12-09: the notes are what happened): a player it is shared with sees
+        all of it — except gm_notes, which no grant reveals."""
+        h_gm, h_p, _, cid = _player_setup(client)
+        s = self._session(client, h_gm, cid, "Night at the Inn", summary="They drank", content="<p>Long tale</p>",
+                          music_url="https://example.com/a.mp3", music_description="Tavern song", gm_notes="trap",
+                          share_with_campaign=True)
+        got = client.get(f"/api/gm/campaigns/{cid}/sessions/{s}", headers=h_p).json()
+        assert got["summary"] == "They drank" and got["content"] == "<p>Long tale</p>"
+        assert got["music_url"] and got["music_description"] == "Tavern song"
+        assert got["gm_notes"] is None and got["is_shared"] is None and "trap" not in str(got)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        r = client.put(f"/api/gm/worlds/{wid}/grants/session/{s}", headers=h_gm,
+                       json={"grantee_type": "campaign", "grantee_id": cid, "piece": True, "sections": ["summary"]})
+        assert r.status_code == 422
+        # The GM's own reads are untouched by the redaction (the row is never mutated)
+        gm = client.get(f"/api/gm/campaigns/{cid}/sessions/{s}", headers=h_gm).json()
+        assert gm["gm_notes"] == "trap" and gm["is_shared"] is True
+
+    def test_linked_pieces_the_player_cannot_see_stay_hidden(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        s = self._session(client, h_gm, cid, share_with_campaign=True)
+        npc = client.post("/api/gm/campaigns/npcs", json={"campaign_id": cid, "name": "Hidden One", "race": "Elf"},
+                          headers=h_gm).json()["id"]
+        loc = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        ev = client.post(f"/api/gm/campaigns/{cid}/timeline", json={"title": "The Betrayal"}, headers=h_gm).json()["id"]
+        base = f"/api/gm/campaigns/{cid}/sessions/{s}"
+        for path, body in (("npcs", {"npc_id": npc}), ("locations", {"location_id": loc}),
+                           ("timeline-events", {"event_id": ev})):
+            assert client.post(f"{base}/{path}", json=body, headers=h_gm).status_code == 201
+        got = client.get(base, headers=h_p)
+        assert got.status_code == 200
+        for word in ("Hidden One", "Secret Lair", "The Betrayal"):
+            assert word not in got.text
+        data = got.json()
+        assert data["npc_links"] == [] and data["location_links"] == [] and data["event_links"] == []
+        for path in ("npcs", "locations", "timeline-events"):
+            assert client.get(f"{base}/{path}", headers=h_p).json() == []
+        gm = client.get(base, headers=h_gm).json()
+        assert len(gm["npc_links"]) == len(gm["location_links"]) == len(gm["event_links"]) == 1
+
+    @pytest.mark.parametrize("kind", ["npc", "location"])
+    def test_npc_and_location_filters_are_not_an_oracle(self, client, kind):
+        """T4 security review: ?npc_id= / ?location_id= on a hidden piece told a player which sessions link it."""
+        h_gm, h_p, _, cid = _player_setup(client)
+        if kind == "npc":
+            piece = client.post("/api/gm/campaigns/npcs", json={"campaign_id": cid, "name": "Hidden One", "race": "Elf"},
+                                headers=h_gm).json()["id"]
+        else:
+            piece = _location(client, h_gm, cid, "Secret Lair", visible=False)
+        s = self._session(client, h_gm, cid, share_with_campaign=True)
+        r = client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/{kind}s", json={f"{kind}_id": piece}, headers=h_gm)
+        assert r.status_code == 201, r.text
+        url = f"/api/gm/campaigns/{cid}/sessions?{kind}_id={piece}"
+        assert client.get(url, headers=h_p).json() == []
+        assert [x["id"] for x in client.get(url, headers=h_gm).json()] == [s]
+        share_with_campaign(client, h_gm, kind, piece, cid)
+        assert [x["id"] for x in client.get(url, headers=h_p).json()] == [s]
+
+    def test_shared_only_inside_its_own_campaign(self, client):
+        """Grantees of a session are its campaign and that campaign's players — never another campaign of the world or
+        a player who plays only there."""
+        h_gm, h_p, uid_p, cid = _player_setup(client)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        other = make_campaign_in_world(client, h_gm, wid, name="Other Table")
+        h_o, uid_o = make_user(client, 3)
+        invite_player(client, h_gm, other, uid_o)
+        s = self._session(client, h_gm, cid)
+        url = f"/api/gm/worlds/{wid}/grants/session/{s}"
+        for body in ({"grantee_type": "campaign", "grantee_id": other, "piece": True, "sections": []},
+                     {"grantee_type": "user", "grantee_id": uid_o, "piece": True, "sections": []}):
+            assert client.put(url, json=body, headers=h_gm).status_code == 400
+        who = client.get(f"/api/gm/worlds/{wid}/grantees?content_type=session&content_id={s}", headers=h_gm).json()
+        assert [c["id"] for c in who["campaigns"]] == [cid] and [p["id"] for p in who["players"]] == [uid_p]
+        # Without a piece the grantees stay world-wide (world content)
+        everyone = client.get(f"/api/gm/worlds/{wid}/grantees", headers=h_gm).json()
+        assert {c["id"] for c in everyone["campaigns"]} == {cid, other}
+        # A player of the other campaign never sees it, even through the session list of their own campaign
+        share(client, h_gm, wid, "session", s, user_id=uid_p)
+        assert client.get(f"/api/gm/campaigns/{other}/sessions", headers=h_o).json() == []
+        assert client.get(f"/api/gm/campaigns/{cid}/sessions", headers=h_o).status_code == 403
+
+    def test_ended_campaign_keeps_its_session_grants(self, client):
+        h_gm, h_p, _, cid = _player_setup(client)
+        s = self._session(client, h_gm, cid, share_with_campaign=True)
+        assert client.put(f"/api/gm/campaigns/{cid}", json={"status": "ended"}, headers=h_gm).status_code == 200
+        assert [x["id"] for x in client.get(f"/api/gm/campaigns/{cid}/sessions", headers=h_p).json()] == [s]
+
+    def test_deleting_a_session_deletes_its_grants(self, client):
+        h_gm, _, _, cid = _player_setup(client)
+        s = self._session(client, h_gm, cid, share_with_campaign=True)
+        assert client.delete(f"/api/gm/campaigns/{cid}/sessions/{s}", headers=h_gm).status_code == 204
+        db = _SessionLocal()
+        try:
+            from gm.worlds.models import ContentGrant
+            assert db.query(ContentGrant).filter(ContentGrant.content_type == "session",
+                                                 ContentGrant.content_id == s).count() == 0
+        finally:
+            db.close()
+
+    def test_deleting_a_campaign_deletes_its_session_grants(self, client):
+        h_gm, _, _, cid = _player_setup(client)
+        s = self._session(client, h_gm, cid, share_with_campaign=True)
+        assert client.delete(f"/api/gm/campaigns/{cid}", headers=h_gm).status_code == 204
+        db = _SessionLocal()
+        try:
+            from gm.worlds.models import ContentGrant
+            assert db.query(ContentGrant).filter(
+                ((ContentGrant.content_type == "session") & (ContentGrant.content_id == s))
+                | ((ContentGrant.grantee_type == "campaign") & (ContentGrant.grantee_id == cid))).count() == 0
+        finally:
+            db.close()

@@ -43,9 +43,9 @@ They live on the world whichever address the content was opened from: the fronte
 | GET | /api/gm/worlds/{id} | Yes (GM, or member of any campaign in the world) |
 | PUT | /api/gm/worlds/{id} | Yes (GM of world) — `{name?, description?}` |
 | DELETE | /api/gm/worlds/{id} | Yes (GM of world) — 400 while it still has campaigns |
-| GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email) |
+| GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email). `?content_type=&content_id=` names the piece: for campaign-scoped content (`session`) only its campaign and that campaign's players |
 | GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections}]}` |
-| PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections}` REPLACES that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400; unknown section → 422. Returns the GET shape |
+| PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections}` REPLACES that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400 (for a `session`: any grantee but its own campaign or that campaign's players → 400); unknown section → 422. Returns the GET shape |
 
 ## Campaigns
 | Method | Endpoint | Auth Required |
@@ -252,12 +252,11 @@ Span events: `end_era_id`, `end_year`, `end_month_order`, `end_day`, `end_absolu
 ## Session Notes (per-campaign)
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
-| POST | /api/gm/campaigns/{id}/sessions | Yes (GM) |
-| GET | /api/gm/campaigns/{id}/sessions | Yes (member; players see only visible); accepts `?npc_id=N`, `?location_id=N`, `?event_id=N` |
-| GET | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (member; players blocked if hidden) |
+| POST | /api/gm/campaigns/{id}/sessions | Yes (GM); `share_with_campaign: true` shares all of it with this campaign (else it starts hidden) |
+| GET | /api/gm/campaigns/{id}/sessions | Yes (member; a player sees only sessions shared with them or this campaign, unshared sections blanked; the GM gets `is_shared`); accepts `?npc_id=N`, `?location_id=N`, `?event_id=N` (`[]` to a player who cannot see that piece) |
+| GET | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (member; 403 for a player it is not shared with); carries `world_id` and `revealed_sections` |
 | PUT | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (GM) |
-| PATCH | /api/gm/campaigns/{id}/sessions/{session_id}/visibility | Yes (GM) |
 | POST | /api/gm/campaigns/{id}/sessions/{session_id}/image | Yes (GM, multipart) |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/image | Yes (GM) |
 | POST | /api/gm/campaigns/{id}/sessions/{session_id}/music | Yes (GM, multipart); stores uploaded audio path into `music_url`, returns full session |

@@ -44,11 +44,17 @@ backend/tests/
                                     #   403; a shared map of a hidden location stays hidden; GM marker; grant API finds a map's world
                                     #   + TestLeakPin: hidden pin never returned; description is a section; a hidden pin places no child
                                     #   + TestLeakEra (T4): a hidden era is not in the calendar, an event's dates or era_id, a session's
-                                    #   or a character event's dates; grant API finds an era's world; deleting an era takes its grants
+                                    #   or a character event's dates, nor a session's own era_id; grant API finds an era's world;
+                                    #   deleting an era takes its grants
                                     #   + TestLeakTimelineEvent (T4): hidden event not listed/readable (detail, npcs, locations 403);
                                     #   description is a section; not named through session links; ?event_id= on sessions and
                                     #   ?npc_id= / ?location_id= on the timeline are no oracle for a hidden piece; share_with_campaign_id
                                     #   of another world 400; deleting an event takes its grants
+                                    #   + TestLeakSession (T5): hidden session not listed/readable (detail + all 4 link lists 403);
+                                    #   all or nothing (a section → 422), gm_notes never, the GM's reads untouched; linked NPCs/locations/events
+                                    #   the player cannot see stay hidden inside a visible session; ?npc_id= / ?location_id= no
+                                    #   oracle; shared only inside its own campaign (other campaign / its player → 400, grantees
+                                    #   narrowed); ended campaign keeps its grants; deleting a session or its campaign takes its grants
 ├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; campaign grant reaches its players, not
                                     #   campaign B's; player grant reaches only them; revoking the campaign grant keeps a player grant;
                                     #   ended campaigns' grants still apply; a removed player loses the campaign grant; piece without
@@ -105,7 +111,7 @@ backend/tests/
 ├── test_loot_tables.py             # loot tables (system/campaign ownership)
 ├── test_worlds.py                  # TestWorldCRUD (any user creates, name required, auth, GM rename, player 403 on update/delete, outsider 403, 404, delete empty / 400 with campaigns) + TestCampaignsInWorlds (no world_id starts one, add to own world, not someone else's 403, missing 404, world survives its campaign) + TestListWorlds (GM sees all campaigns, player only theirs, outsider none, campaign items carry world fields) + TestCampaignListWorldFieldRoundTrip + TestSharedWorldContent (NPCs/locations/calendar/timeline shared across a world's campaigns, players of two campaigns see the same NPC, other worlds not shared, sessions stay per campaign, a session links a world NPC made in another campaign, NPC-player relationship per world) + TestWorldLevelAddresses (every world-content route exists under both prefixes, GM builds a world with no campaigns, a later campaign sees it, same roles via the world address, player sees only visible rows, missing world 404, NPC create needs exactly one scope) (37 tests)
 ├── test_npcs.py                    # NPC CRUD, sharing (is_shared follows grants, old visibility toggle gone, player can't share), gm_notes stripping, image, relationships, player-relationships, last_known_location, TestNPCMusic (GM upload, player 403, delete clears url) (39 tests)
-├── test_session_notes.py           # session CRUD (10), list (4), visibility (2), gm_notes (3), fields (2), list-field round-trip (3), filters (?npc_id/?location_id/?event_id) (3), NPC links (5), location links (3), event links (3), character links (4), TestSessionMusic (GM upload, player 403, delete clears url) (3) = 45 tests
+├── test_session_notes.py           # session CRUD (10), list (4), TestSessionSharing (starts hidden unless shared with the campaign, GM shares through the grant API, player cannot share, the visibility PATCH is gone) (4), gm_notes (3), fields (2, incl. music_description on create), list-field round-trip (3), filters (?npc_id/?location_id/?event_id) (3), NPC links (5), location links (3), event links (3), character links (4), TestSessionMusic (GM upload, player 403, delete clears url) (3) = 47 tests
 └── test_races_backgrounds_feats.py # admin-only compendium (parametrized) + TestFeatEdition (edition defaults to 5e, round-trips in detail + list, ?edition filter, no-filter returns all, update edition) (6) + TestFeatEffects (effects default to null, round-trip in detail + list, survive update) (4)
 ```
 

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -93,20 +95,28 @@ def delete_world(db: Session, world_id: int, user_id: int) -> None:
 
 # ── Grants: the GM shares world content with campaigns and players ───────────
 
-def get_grantees(db: Session, world_id: int, user_id: int) -> dict:
-    """Who the GM can share with: every campaign in the world (ended ones too) and every player in any of them."""
+def get_grantees(db: Session, world_id: int, user_id: int, content_type: Optional[str] = None,
+                 content_id: Optional[int] = None) -> dict:
+    """Who the GM can share with: every campaign in the world (ended ones too) and every player in any of them. Given a
+    piece of campaign-scoped content (a session note), only its own campaign and that campaign's players."""
     _get_world_or_404(db, world_id)
     require_world_gm(db, world_id, user_id)
-    campaigns = db.query(Campaign).filter(Campaign.world_id == world_id).order_by(Campaign.id).all()
-    players = (
+    only_campaign = None
+    if content_type is not None and content_id is not None:
+        spec = _require_content_in_world(db, world_id, content_type, content_id)
+        only_campaign = spec.campaign_of(db, content_id)
+    campaign_query = db.query(Campaign).filter(Campaign.world_id == world_id)
+    player_query = (
         db.query(User)
         .join(CampaignMember, CampaignMember.user_id == User.id)
         .join(Campaign, Campaign.id == CampaignMember.campaign_id)
         .filter(Campaign.world_id == world_id, CampaignMember.role == "player")
-        .distinct()
-        .order_by(User.username)
-        .all()
     )
+    if only_campaign is not None:
+        campaign_query = campaign_query.filter(Campaign.id == only_campaign)
+        player_query = player_query.filter(Campaign.id == only_campaign)
+    campaigns = campaign_query.order_by(Campaign.id).all()
+    players = player_query.distinct().order_by(User.username).all()
     return {
         "campaigns": [{"id": c.id, "name": c.name, "status": c.status} for c in campaigns],
         "players": [{"id": u.id, "username": u.username} for u in players],
@@ -178,6 +188,17 @@ def set_grant(db: Session, world_id: int, content_type: str, content_id: int, da
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That campaign is not in this world")
     elif world_role(db, world_id, data.grantee_id) != "player":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That user is not a player in this world")
+    # Campaign-scoped content (a session note) is shared only inside its own campaign.
+    own_campaign = spec.campaign_of(db, content_id)
+    if own_campaign is not None:
+        if data.grantee_type == "campaign" and data.grantee_id != own_campaign:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=f"A {spec.label} can only be shared with its own campaign")
+        if data.grantee_type == "user" and not db.query(CampaignMember.id).filter(
+                CampaignMember.campaign_id == own_campaign, CampaignMember.user_id == data.grantee_id,
+                CampaignMember.role == "player").first():
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=f"A {spec.label} can only be shared with a player of its own campaign")
 
     db.query(ContentGrant).filter(
         ContentGrant.content_type == content_type, ContentGrant.content_id == content_id,

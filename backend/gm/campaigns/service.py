@@ -4,7 +4,8 @@ from gm.campaigns.models import Campaign, CampaignMember, CampaignInvite
 from gm.campaigns.schemas import CampaignCreate, CampaignUpdate
 from auth.models import User
 from gm.worlds.access import require_world_gm
-from gm.worlds.models import World
+from gm.worlds.models import ContentGrant, World
+from gm.campaigns.campaign_tools.session_notes.models import SessionNote
 
 def _world_for_new_campaign(campaign_data: CampaignCreate, creator_id: int, db: Session) -> int:
     """The given world (its GM only), or a new world named after the campaign."""
@@ -106,6 +107,13 @@ def delete_campaign(campaign_id: int, db: Session):
 
     db.query(CampaignMember).filter(CampaignMember.campaign_id == campaign_id).delete()
     db.query(CampaignInvite).filter(CampaignInvite.campaign_id == campaign_id).delete()
+    # Grants carry no FK (they are polymorphic): take the grants of this campaign's session notes (which cascade away)
+    # and the grants made to this campaign.
+    session_ids = db.query(SessionNote.id).filter(SessionNote.campaign_id == campaign_id)
+    db.query(ContentGrant).filter(
+        ((ContentGrant.content_type == "session") & ContentGrant.content_id.in_(session_ids))
+        | ((ContentGrant.grantee_type == "campaign") & (ContentGrant.grantee_id == campaign_id))
+    ).delete(synchronize_session=False)
     db.delete(campaign)
     db.commit()
 

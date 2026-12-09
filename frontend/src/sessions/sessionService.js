@@ -32,13 +32,6 @@ const sessionService = {
     await api.delete(`/${campaignId}/sessions/${sessionId}`);
   },
 
-  updateVisibility: async (campaignId, sessionId, isVisible) => {
-    const res = await api.patch(`/${campaignId}/sessions/${sessionId}/visibility`, {
-      is_visible_to_players: isVisible,
-    });
-    return res.data;
-  },
-
   // ── Images ────────────────────────────────────────────────────────────────
 
   uploadImage: async (campaignId, sessionId, file) => {

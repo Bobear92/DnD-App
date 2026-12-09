@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Share2, Users, User, X } from 'lucide-react';
+import { Eye, Loader2, Users, User, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -37,7 +37,7 @@ export default function RevealControl({
     setError('');
     Promise.all([
       revealService.getGrants(worldId, contentType, contentId),
-      revealService.getGrantees(worldId),
+      revealService.getGrantees(worldId, contentType, contentId),
     ]).then(([g, who]) => {
       if (cancelled) return;
       setData(g);
@@ -141,7 +141,7 @@ export default function RevealControl({
     <Card data-testid="reveal-control">
       <CardHeader className="pb-3">
         <CardTitle className="text-base flex items-center gap-2">
-          <Share2 className="h-4 w-4" /> Shared with
+          <Eye className="h-4 w-4" /> Shared with
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">

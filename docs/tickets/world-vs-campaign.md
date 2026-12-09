@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 5/8 done (T1, T1b, T2, T3, T4). Next: T5 (session notes).
+**Status:** 6/8 done (T1, T1b, T2, T3, T4, T5). Next: T6 (moving characters).
 
 ## Decisions (settled — do not re-litigate)
 
@@ -179,7 +179,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - passed to T5: a session's own `era_id` is still returned as stored (only its `era_dates` are filtered), and the
   session service still blanks `gm_notes` by mutating the ORM row — fix both when sessions move to grants.
 
-## T5 — Session notes  ⬜
+## T5 — Session notes  ✅ (Robert QA'd in the app 2026-12-09)
 - deps: T2
 - fix while here: the sessions list's `?npc_id=` / `?location_id=` filters have the same hidden-piece oracle as the
   timeline's (see T4; `?event_id=` was fixed in T4). Also the two T4 hand-offs above (session `era_id`, ORM mutation).
@@ -188,6 +188,26 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - guard: leak tests, including linked NPCs/locations/events that the player cannot see staying hidden inside a visible
   session.
 - done: verified in the app.
+- shipped (branch feature/world-vs-campaign-t5):
+  - Registry: `session`, no sections — all or nothing (Robert, 2026-12-09: "notes are just what happened… I don't see
+    why you should hide parts of it"; a first draft had summary / notes / music sections). The one registry extension: `campaign_query` marks
+    campaign-scoped content — `set_grant` refuses any grantee but its campaign or that campaign's players (400), and
+    `GET grantees?content_type=&content_id=` narrows the picker (RevealControl always passes the piece).
+  - Migration `f1b3c5d7e9a2` drops `session_notes.is_visible_to_players`, shares nothing. `PATCH …/visibility` gone.
+  - Service: reads through `content_view`; responses built as dicts + `view.redact` (the ORM row is never mutated —
+    T4 hand-off); hidden `era_id` blanked via `EraDating.era_id` (T4 hand-off); `?npc_id=` / `?location_id=` oracle
+    fixed; create takes `share_with_campaign`; create now also saves `music_description` (it was dropped); session
+    delete takes its grants; campaign delete takes its sessions' grants and the grants made to it.
+  - Frontend: SessionDetail Sharing button + `<RevealControl>` dialog, Not shared badge, no visibility box, a player
+    sees the notes card only when `content` is shared; SessionList Not shared badge, "Share with this campaign" on
+    create, no eye toggle; the Sessions cards on NPCDetail / LocationDetail / Timeline EventDetail read `is_shared`.
+  - From QA (Robert, 2026-12-09): the bare share icon was hard to find and read as "send a link" → one shared
+    `VisibilityButton` (eye + the word "Visibility") on SessionDetail and the Timeline's events and eras; the share icon
+    is gone from the picker heading and the location Shared badge too.
+  - Fixed while here: RevealControl's map-chip test was a SLOW_MOCKS flake (asserted a service-call side effect
+    synchronously).
+- guard: `TestLeakSession` (+ TestLeakEra's session `era_id`), `TestSessionSharing`; SessionList/SessionDetail/
+  revealService/RevealControl/NPCDetail/LocationDetail tests.
 
 ## T6 — Moving characters between campaigns  ⬜
 - deps: T1

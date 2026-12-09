@@ -50,7 +50,7 @@ On a world, campaign-only parts are hidden: session links, the Player Relationsh
 ## Visibility — grants (T2)
 
 What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs (T2), locations, maps and
-pins (T3), eras and timeline events (T4) use it; session notes still use their `is_visible_to_players` flag until T5.
+pins (T3), eras and timeline events (T4) and session notes (T5) use it.
 
 - **A grant** (`content_grants`) shares a **piece** (`section` NULL) or one named **section** of it with a **campaign** or
   one **player**. A player sees a piece when a grant for it exists to them, or to any campaign of the world they are a
@@ -66,13 +66,21 @@ pins (T3), eras and timeline events (T4) use it; session notes still use their `
   known location + notes), stats. Location sections are its Info cards: details (type, status, description), lore,
   environment, adventure; the place in the tree (parent, top level, unknown) belongs to the piece. A **map** has no
   sections. A **pin** is its label and position, plus a `description` section. An **era** has no sections (its name and
-  numbering). A **timeline event** is its title and date, plus a `description` section ("What happened").
+  numbering). A **timeline event** is its title and date, plus a `description` section ("What happened"). A **session**
+  note has no sections — all or nothing (Robert, 2026-12-09: "notes are just what happened"; anyone who may see the
+  session sees all of it, `gm_notes` excepted).
+- **Campaign-scoped content (session notes):** a session belongs to one campaign, so it is shared only with THAT campaign
+  or that campaign's players. Its registry entry gives `campaign_query`; `set_grant` refuses any other grantee (400) and
+  `GET grantees?content_type=session&content_id=N` returns only that campaign and its players (`<RevealControl>` always
+  passes the piece, so world content still gets the whole world). Sessions are read only through their campaign's
+  address, by its members. Deleting a session deletes its grants; deleting a campaign deletes its sessions' grants and
+  the grants made to it.
 - **Eras and dates:** a player sees a date only in the eras shared with them. `EraDating` (`timeline/service.py`) is THE
   one place `era_dates` are built — for events, sessions and character events — one calendar load and one grant query
   per request; it also blanks an event's `era_id` / `end_era_id` when that era is hidden. The calendar drops hidden eras
   and clears an `anchor_era_id` or `current_era_id` pointing at one. The GM's eras and era dates carry `is_shared`.
-- **No filter is an oracle:** `?npc_id=` / `?location_id=` on the timeline (and `?event_id=` on sessions) return `[]` to a
-  player who cannot see that NPC / location / event — otherwise the filter tells them which visible rows link a hidden id.
+- **No filter is an oracle:** `?npc_id=` / `?location_id=` on the timeline and `?npc_id=` / `?location_id=` /
+  `?event_id=` on sessions return `[]` to a player who cannot see that NPC / location / event — otherwise the filter tells them which visible rows link a hidden id.
 - **Nested pieces:** a map shows only while its location is visible, and a pin only while its map is visible — the
   locations service checks the parent (`_get_readable_map`), so sharing a pin on an unshared map reveals nothing. A
   type with no `world_id` column (map, pin) gives `RevealableType.world_query`, which is how the grant API checks the
@@ -90,11 +98,14 @@ pins (T3), eras and timeline events (T4) use it; session notes still use their `
   Character timeline events follow the same rule, and session / character event links show only shared events.
 - **Created already shared:** location and timeline-event create take `share_with_campaign_id` (a campaign of the world,
   else 400) — the session link cards' "visible to players" box and NPCDetail's "Share with this campaign" send it.
+  Session create takes `share_with_campaign: bool` (its own campaign; SessionList's "Share with this campaign" box).
+- **Serializing:** a service builds a dict from the row and runs `view.redact` on it — it never blanks a field on the
+  ORM row itself (the session service used to set `gm_notes = None` on the row, one autoflush away from a data loss).
 - **Grant API** (GM only): `GET /api/gm/worlds/{id}/grantees`, `GET|PUT /api/gm/worlds/{id}/grants/{type}/{content_id}`
   — PUT replaces one grantee's piece + sections. Grants live on the world, so the frontend calls them with the row's own
   `world_id`; that is how one control works on both addresses.
 - **Frontend**: `<RevealControl>` (`shared/components/RevealControl.jsx`, the "Shared with" card) + `revealService`.
-  Placement: an NPC's or location's GM-only Sharing tab; a location's maps are `childPieces` chips on the location's picker (each still its own `map` grant — Robert, 2026-12-08: "shouldn't the map permissions just be one of the options I toggle"); a pin's Edit dialog; on the Timeline page, a share button on each era row and each event card opens it in a dialog (the calendar's `world_id`).
+  Placement: an NPC's or location's GM-only Sharing tab; a location's maps are `childPieces` chips on the location's picker (each still its own `map` grant — Robert, 2026-12-08: "shouldn't the map permissions just be one of the options I toggle"); a pin's Edit dialog; on the Timeline page, a Visibility button (`VisibilityButton`) on each era row and each event card opens it in a dialog (the calendar's `world_id`); on SessionDetail, the Visibility button beside the title opens it in a dialog. **A worded Visibility button with an eye, never a bare share icon** (Robert, 2026-12-09: hard to find, and it reads as "send someone a link") (the session's `world_id`).
   Adding a grantee shares the whole piece; the GM unticks what they should not know yet. Pages render only
   `revealed_sections`; the GM's list shows a read-only shared/not-shared marker (`is_shared`).
 - **Ended campaigns** (`campaigns.status = 'ended'`, set on Campaign Settings) are read-only — no invites or invite

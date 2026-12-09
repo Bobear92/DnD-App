@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Date, ForeignKey, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, DateTime, Date, ForeignKey, UniqueConstraint
 from sqlalchemy.sql import func
 from shared.database import Base
 
@@ -27,7 +27,7 @@ class SessionNote(Base):
     gm_notes = Column(Text, nullable=True)
     music_url = Column(String(500), nullable=True)
     music_description = Column(String(500), nullable=True)
-    is_visible_to_players = Column(Boolean, nullable=False, default=False)
+    # What players see of a session is decided by grants (gm/worlds/visibility.py, type 'session').
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

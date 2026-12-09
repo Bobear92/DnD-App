@@ -1,13 +1,13 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, UploadFile, status
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from .models import (
     SessionNote, SessionNoteNPC, SessionNoteLocation,
     SessionNoteTimelineEvent, SessionNoteCharacter,
 )
 from .schemas import (
-    SessionNoteCreate, SessionNoteUpdate, SessionNoteVisibilityUpdate,
+    SessionNoteCreate, SessionNoteUpdate,
     SessionNoteNPCAdd, SessionNoteNPCResponse,
     SessionNoteLocationAdd, SessionNoteLocationResponse,
     SessionNoteEventAdd, SessionNoteEventResponse,
@@ -18,11 +18,11 @@ from shared.file_storage import (
     save_upload, delete_upload, delete_owned_upload, delete_upload_file, delete_upload_folder, SESSION_IMAGE, MUSIC,
 )
 from gm.campaigns.models import CampaignMember
-from gm.campaigns.campaign_tools.timeline.schemas import EraDate
 from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign
 from gm.campaigns.campaign_tools.npcs.models import NPC
-from gm.worlds.visibility import content_view
+# A module import, not names: visibility.py imports this package's models, so names would be a circular import.
+from gm.worlds import visibility as vis
 from gm.campaigns.campaign_tools.locations.models import Location
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from players.characters.models import Character
@@ -50,74 +50,98 @@ def _require_member(db: Session, campaign_id: int, user_id: int) -> CampaignMemb
     return member
 
 
+def _reader_role(db: Session, campaign_id: int, user_id: int) -> str:
+    """'gm' or 'player' for a member of this campaign (403 otherwise)."""
+    return "gm" if _require_member(db, campaign_id, user_id).role == "gm" else "player"
+
+
+def _require_readable(db: Session, campaign_id: int, session_id: int, user_id: int) -> Tuple[SessionNote, str]:
+    """The session and the reader's role; 403 for a player it is not shared with (gm/worlds/visibility.py)."""
+    role = _reader_role(db, campaign_id, user_id)
+    session = _get_session_or_404(db, campaign_id, session_id)
+    vis.content_view(db, user_id, world_of_campaign(db, campaign_id), "session", role).require(session.id)
+    return session, role
+
+
 # ── Response builder ──────────────────────────────────────────────────────────
 
-def _link_view(db: Session, campaign_id: int, user_id: Optional[int], is_player: bool, content_type: str = "npc"):
-    """Which NPCs / locations / timeline events a player may see named in a link (gm/worlds/visibility.py); None for the GM (all)."""
-    if not is_player:
-        return None
-    return content_view(db, user_id, world_of_campaign(db, campaign_id), content_type, role="player")
+def _session_dict(session: SessionNote, world_id: int, view, dating: EraDating, shared: Optional[set]) -> dict:
+    """A session's own fields as this reader may see them: unrevealed sections and gm_notes blanked (view.redact), a
+    hidden era never named, and the GM's shared marker. Built from the row — the row itself is never changed."""
+    data = {c.name: getattr(session, c.name) for c in SessionNote.__table__.columns}
+    data = view.redact(data, session.id)
+    data["world_id"] = world_id
+    data["era_id"] = dating.era_id(session.era_id)
+    data["era_dates"] = dating.dates(session.absolute_year, session.month_order, session.day)
+    data["is_shared"] = (session.id in shared) if shared is not None else None
+    return data
 
 
-def _session_to_response(db: Session, session: SessionNote, is_player: bool,
-                         user_id: Optional[int] = None) -> SessionNote:
-    """Attach era_dates and all link lists to a session for serialization. A player call passes `user_id`."""
+def _session_to_response(db: Session, session: SessionNote, user_id: int, role: str) -> dict:
+    """A session with its era dates and the NPC / location / event / character links this reader may see."""
     world_id = world_of_campaign(db, session.campaign_id)
-    dating = EraDating(db, world_id, user_id, "player" if is_player else "gm")
-    era_dates = dating.dates(session.absolute_year, session.month_order, session.day)
-    npc_view = _link_view(db, session.campaign_id, user_id, is_player)
-    location_view = _link_view(db, session.campaign_id, user_id, is_player, "location")
-    event_view = _link_view(db, session.campaign_id, user_id, is_player, "timeline_event")
-    session.era_dates = era_dates
+    view = vis.content_view(db, user_id, world_id, "session", role)
+    dating = EraDating(db, world_id, user_id, role)
+    shared = vis.shared_ids(db, world_id, "session", [session.id]) if view.is_gm else None
+    data = _session_dict(session, world_id, view, dating, shared)
+    data["npc_links"] = _npc_links(db, world_id, session.id, user_id, role)
+    data["location_links"] = _location_links(db, world_id, session.id, user_id, role)
+    data["event_links"] = _event_links(db, world_id, session.id, user_id, role)
+    data["character_links"] = _character_links(db, session.id, role)
+    return data
 
-    npc_links_raw = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session.id).all()
-    npc_links = []
-    for link in npc_links_raw:
+
+def _npc_links(db: Session, world_id: int, session_id: int, user_id: int, role: str) -> List[SessionNoteNPCResponse]:
+    npc_view = vis.content_view(db, user_id, world_id, "npc", role)
+    result = []
+    for link in db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session_id).all():
         npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (npc_view is None or npc_view.can_see(npc.id)):
-            npc_links.append(SessionNoteNPCResponse(
+        if npc and npc_view.can_see(npc.id):
+            result.append(SessionNoteNPCResponse(
                 id=link.id, session_id=link.session_id, npc_id=link.npc_id,
                 npc_name=npc.name, description=link.description, created_at=link.created_at,
             ))
-    session.npc_links = npc_links
+    return result
 
-    loc_links_raw = db.query(SessionNoteLocation).filter(SessionNoteLocation.session_id == session.id).all()
-    location_links = []
-    for link in loc_links_raw:
+
+def _location_links(db: Session, world_id: int, session_id: int, user_id: int,
+                    role: str) -> List[SessionNoteLocationResponse]:
+    location_view = vis.content_view(db, user_id, world_id, "location", role)
+    result = []
+    for link in db.query(SessionNoteLocation).filter(SessionNoteLocation.session_id == session_id).all():
         loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (location_view is None or location_view.can_see(loc.id)):
-            location_links.append(SessionNoteLocationResponse(
+        if loc and location_view.can_see(loc.id):
+            result.append(SessionNoteLocationResponse(
                 id=link.id, session_id=link.session_id, location_id=link.location_id,
                 location_name=loc.name, description=link.description, created_at=link.created_at,
             ))
-    session.location_links = location_links
+    return result
 
-    event_links_raw = db.query(SessionNoteTimelineEvent).filter(SessionNoteTimelineEvent.session_id == session.id).all()
-    event_links = []
-    for link in event_links_raw:
+
+def _event_links(db: Session, world_id: int, session_id: int, user_id: int, role: str) -> List[SessionNoteEventResponse]:
+    event_view = vis.content_view(db, user_id, world_id, "timeline_event", role)
+    result = []
+    for link in db.query(SessionNoteTimelineEvent).filter(SessionNoteTimelineEvent.session_id == session_id).all():
         event = db.query(TimelineEvent).filter(TimelineEvent.id == link.event_id).first()
-        if event and (event_view is None or event_view.can_see(event.id)):
-            event_links.append(SessionNoteEventResponse(
+        if event and event_view.can_see(event.id):
+            result.append(SessionNoteEventResponse(
                 id=link.id, session_id=link.session_id, event_id=link.event_id,
                 event_title=event.title, description=link.description, created_at=link.created_at,
             ))
-    session.event_links = event_links
+    return result
 
-    char_links_raw = db.query(SessionNoteCharacter).filter(SessionNoteCharacter.session_id == session.id).all()
-    character_links = []
-    for link in char_links_raw:
+
+def _character_links(db: Session, session_id: int, role: str) -> List[SessionNoteCharacterResponse]:
+    # Character visibility is still its own flag until T6 of docs/tickets/world-vs-campaign.md.
+    result = []
+    for link in db.query(SessionNoteCharacter).filter(SessionNoteCharacter.session_id == session_id).all():
         char = db.query(Character).filter(Character.id == link.character_id).first()
-        if char and (not is_player or char.is_visible_to_players):
-            character_links.append(SessionNoteCharacterResponse(
+        if char and (role == "gm" or char.is_visible_to_players):
+            result.append(SessionNoteCharacterResponse(
                 id=link.id, session_id=link.session_id, character_id=link.character_id,
                 character_name=char.name, description=link.description, created_at=link.created_at,
             ))
-    session.character_links = character_links
-
-    if is_player:
-        session.gm_notes = None
-
-    return session
+    return result
 
 
 # ── Session CRUD ──────────────────────────────────────────────────────────────
@@ -127,19 +151,21 @@ def list_sessions(
     npc_id: Optional[int] = None,
     location_id: Optional[int] = None,
     event_id: Optional[int] = None,
-) -> List[SessionNote]:
-    member = _require_member(db, campaign_id, user_id)
-    is_player = member.role != "gm"
+) -> List[dict]:
+    role = _reader_role(db, campaign_id, user_id)
+    world_id = world_of_campaign(db, campaign_id)
+    view = vis.content_view(db, user_id, world_id, "session", role)
 
-    # Filtering by an event the player cannot see would tell them which sessions link it (an oracle for a hidden
-    # id), so it finds nothing. (The same for ?npc_id= / ?location_id= is T5 of docs/tickets/world-vs-campaign.md.)
-    if event_id is not None and is_player and not _link_view(
-            db, campaign_id, user_id, is_player, "timeline_event").can_see(event_id):
-        return []
+    # Filtering by an NPC / location / event the player cannot see would tell them which sessions link it (an oracle
+    # for a hidden id), so it finds nothing.
+    for filter_id, content_type in ((npc_id, "npc"), (location_id, "location"), (event_id, "timeline_event")):
+        if filter_id is not None and not vis.content_view(db, user_id, world_id, content_type, role).can_see(filter_id):
+            return []
 
     query = db.query(SessionNote).filter(SessionNote.campaign_id == campaign_id)
-    if is_player:
-        query = query.filter(SessionNote.is_visible_to_players == True)
+    visible = view.visible_ids()
+    if visible is not None:
+        query = query.filter(SessionNote.id.in_(visible))
     if npc_id is not None:
         query = query.join(
             SessionNoteNPC,
@@ -165,27 +191,20 @@ def list_sessions(
         SessionNote.id.asc(),
     ).all()
 
-    dating = EraDating(db, world_of_campaign(db, campaign_id), user_id, "player" if is_player else "gm")
-    for s in sessions:
-        s.era_dates = dating.dates(s.absolute_year, s.month_order, s.day)
-        if is_player:
-            s.gm_notes = None
-
-    return sessions
+    dating = EraDating(db, world_id, user_id, role)
+    shared = vis.shared_ids(db, world_id, "session", [s.id for s in sessions]) if view.is_gm else None
+    return [_session_dict(s, world_id, view, dating, shared) for s in sessions]
 
 
-def get_session(db: Session, campaign_id: int, session_id: int, user_id: int) -> SessionNote:
-    member = _require_member(db, campaign_id, user_id)
-    is_player = member.role != "gm"
-    session = _get_session_or_404(db, campaign_id, session_id)
-    if is_player and not session.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
-    return _session_to_response(db, session, is_player, user_id)
+def get_session(db: Session, campaign_id: int, session_id: int, user_id: int) -> dict:
+    session, role = _require_readable(db, campaign_id, session_id, user_id)
+    return _session_to_response(db, session, user_id, role)
 
 
-def create_session(db: Session, campaign_id: int, data: SessionNoteCreate, user_id: int) -> SessionNote:
+def create_session(db: Session, campaign_id: int, data: SessionNoteCreate, user_id: int) -> dict:
     _require_gm(db, campaign_id, user_id)
-    absolute_year = _resolve_absolute_year(db, world_of_campaign(db, campaign_id), data.era_id, data.year)
+    world_id = world_of_campaign(db, campaign_id)
+    absolute_year = _resolve_absolute_year(db, world_id, data.era_id, data.year)
     session = SessionNote(
         campaign_id=campaign_id,
         session_number=data.session_number,
@@ -203,15 +222,18 @@ def create_session(db: Session, campaign_id: int, data: SessionNoteCreate, user_
         content=data.content,
         gm_notes=data.gm_notes,
         music_url=data.music_url,
-        is_visible_to_players=data.is_visible_to_players,
+        music_description=data.music_description,
     )
     db.add(session)
+    db.flush()
+    if data.share_with_campaign:
+        vis.grant_everything(db, world_id, "session", session.id, "campaign", campaign_id)
     db.commit()
     db.refresh(session)
-    return _session_to_response(db, session, is_player=False)
+    return _session_to_response(db, session, user_id, "gm")
 
 
-def update_session(db: Session, campaign_id: int, session_id: int, data: SessionNoteUpdate, user_id: int) -> SessionNote:
+def update_session(db: Session, campaign_id: int, session_id: int, data: SessionNoteUpdate, user_id: int) -> dict:
     _require_gm(db, campaign_id, user_id)
     session = _get_session_or_404(db, campaign_id, session_id)
 
@@ -223,26 +245,16 @@ def update_session(db: Session, campaign_id: int, session_id: int, data: Session
 
     db.commit()
     db.refresh(session)
-    return _session_to_response(db, session, is_player=False)
+    return _session_to_response(db, session, user_id, "gm")
 
 
 def delete_session(db: Session, campaign_id: int, session_id: int, user_id: int) -> None:
     _require_gm(db, campaign_id, user_id)
     session = _get_session_or_404(db, campaign_id, session_id)
     delete_upload_folder(SESSION_IMAGE, campaign_id, session_id)
+    vis.delete_grants(db, "session", session_id)
     db.delete(session)
     db.commit()
-
-
-def update_session_visibility(
-    db: Session, campaign_id: int, session_id: int, data: SessionNoteVisibilityUpdate, user_id: int
-) -> SessionNote:
-    _require_gm(db, campaign_id, user_id)
-    session = _get_session_or_404(db, campaign_id, session_id)
-    session.is_visible_to_players = data.is_visible_to_players
-    db.commit()
-    db.refresh(session)
-    return _session_to_response(db, session, is_player=False)
 
 
 # ── Image upload ──────────────────────────────────────────────────────────────
@@ -276,7 +288,7 @@ async def upload_music(
     session.music_url = await save_upload(file, MUSIC, "sessions", campaign_id, session_id)
     db.commit()
     db.refresh(session)
-    return _session_to_response(db, session, is_player=False)
+    return _session_to_response(db, session, user_id, "gm")
 
 
 def delete_music(
@@ -289,29 +301,14 @@ def delete_music(
         session.music_url = None
         db.commit()
         db.refresh(session)
-    return _session_to_response(db, session, is_player=False)
+    return _session_to_response(db, session, user_id, "gm")
 
 
 # ── NPC links ─────────────────────────────────────────────────────────────────
 
 def list_npc_links(db: Session, campaign_id: int, session_id: int, user_id: int) -> List[SessionNoteNPCResponse]:
-    member = _require_member(db, campaign_id, user_id)
-    is_player = member.role != "gm"
-    session = _get_session_or_404(db, campaign_id, session_id)
-    if is_player and not session.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
-
-    npc_view = _link_view(db, campaign_id, user_id, is_player)
-    links = db.query(SessionNoteNPC).filter(SessionNoteNPC.session_id == session_id).all()
-    result = []
-    for link in links:
-        npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if npc and (npc_view is None or npc_view.can_see(npc.id)):
-            result.append(SessionNoteNPCResponse(
-                id=link.id, session_id=link.session_id, npc_id=link.npc_id,
-                npc_name=npc.name, description=link.description, created_at=link.created_at,
-            ))
-    return result
+    _, role = _require_readable(db, campaign_id, session_id, user_id)
+    return _npc_links(db, world_of_campaign(db, campaign_id), session_id, user_id, role)
 
 
 def add_npc_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteNPCAdd, user_id: int) -> SessionNoteNPCResponse:
@@ -350,23 +347,8 @@ def remove_npc_link(db: Session, campaign_id: int, session_id: int, link_id: int
 # ── Location links ────────────────────────────────────────────────────────────
 
 def list_location_links(db: Session, campaign_id: int, session_id: int, user_id: int) -> List[SessionNoteLocationResponse]:
-    member = _require_member(db, campaign_id, user_id)
-    is_player = member.role != "gm"
-    session = _get_session_or_404(db, campaign_id, session_id)
-    if is_player and not session.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
-
-    location_view = _link_view(db, campaign_id, user_id, is_player, "location")
-    links = db.query(SessionNoteLocation).filter(SessionNoteLocation.session_id == session_id).all()
-    result = []
-    for link in links:
-        loc = db.query(Location).filter(Location.id == link.location_id).first()
-        if loc and (location_view is None or location_view.can_see(loc.id)):
-            result.append(SessionNoteLocationResponse(
-                id=link.id, session_id=link.session_id, location_id=link.location_id,
-                location_name=loc.name, description=link.description, created_at=link.created_at,
-            ))
-    return result
+    _, role = _require_readable(db, campaign_id, session_id, user_id)
+    return _location_links(db, world_of_campaign(db, campaign_id), session_id, user_id, role)
 
 
 def add_location_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteLocationAdd, user_id: int) -> SessionNoteLocationResponse:
@@ -405,23 +387,8 @@ def remove_location_link(db: Session, campaign_id: int, session_id: int, link_id
 # ── Timeline event links ──────────────────────────────────────────────────────
 
 def list_event_links(db: Session, campaign_id: int, session_id: int, user_id: int) -> List[SessionNoteEventResponse]:
-    member = _require_member(db, campaign_id, user_id)
-    is_player = member.role != "gm"
-    session = _get_session_or_404(db, campaign_id, session_id)
-    if is_player and not session.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
-
-    event_view = _link_view(db, campaign_id, user_id, is_player, "timeline_event")
-    links = db.query(SessionNoteTimelineEvent).filter(SessionNoteTimelineEvent.session_id == session_id).all()
-    result = []
-    for link in links:
-        event = db.query(TimelineEvent).filter(TimelineEvent.id == link.event_id).first()
-        if event and (event_view is None or event_view.can_see(event.id)):
-            result.append(SessionNoteEventResponse(
-                id=link.id, session_id=link.session_id, event_id=link.event_id,
-                event_title=event.title, description=link.description, created_at=link.created_at,
-            ))
-    return result
+    _, role = _require_readable(db, campaign_id, session_id, user_id)
+    return _event_links(db, world_of_campaign(db, campaign_id), session_id, user_id, role)
 
 
 def add_event_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteEventAdd, user_id: int) -> SessionNoteEventResponse:
@@ -460,22 +427,8 @@ def remove_event_link(db: Session, campaign_id: int, session_id: int, link_id: i
 # ── Character links ───────────────────────────────────────────────────────────
 
 def list_character_links(db: Session, campaign_id: int, session_id: int, user_id: int) -> List[SessionNoteCharacterResponse]:
-    member = _require_member(db, campaign_id, user_id)
-    is_player = member.role != "gm"
-    session = _get_session_or_404(db, campaign_id, session_id)
-    if is_player and not session.is_visible_to_players:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session not visible")
-
-    links = db.query(SessionNoteCharacter).filter(SessionNoteCharacter.session_id == session_id).all()
-    result = []
-    for link in links:
-        char = db.query(Character).filter(Character.id == link.character_id).first()
-        if char and (not is_player or char.is_visible_to_players):
-            result.append(SessionNoteCharacterResponse(
-                id=link.id, session_id=link.session_id, character_id=link.character_id,
-                character_name=char.name, description=link.description, created_at=link.created_at,
-            ))
-    return result
+    _, role = _require_readable(db, campaign_id, session_id, user_id)
+    return _character_links(db, session_id, role)
 
 
 def add_character_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteCharacterAdd, user_id: int) -> SessionNoteCharacterResponse:

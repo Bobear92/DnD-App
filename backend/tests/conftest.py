@@ -193,6 +193,7 @@ ALL_SECTIONS = {
     "pin": ["description"],
     "era": [],
     "timeline_event": ["description"],
+    "session": [],
 }
 
 

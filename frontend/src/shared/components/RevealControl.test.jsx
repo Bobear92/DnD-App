@@ -43,7 +43,7 @@ describe('RevealControl', () => {
     renderControl();
     expect(await screen.findByText('Not shared — only you can see this NPC.')).toBeTruthy();
     expect(revealService.getGrants).toHaveBeenCalledWith(5, 'npc', 9);
-    expect(revealService.getGrantees).toHaveBeenCalledWith(5);
+    expect(revealService.getGrantees).toHaveBeenCalledWith(5, 'npc', 9);
   });
 
   it('shows each grantee with the piece and its sections as pressed toggles', async () => {
@@ -128,7 +128,7 @@ describe('RevealControl', () => {
       await waitFor(() => expect(revealService.setGrant).toHaveBeenCalledWith(5, 'map', 30, {
         grantee_type: 'campaign', grantee_id: 3, piece: true, sections: [],
       }));
-      expect(onChildSharedChange).toHaveBeenCalledWith(MAP, true);
+      await waitFor(() => expect(onChildSharedChange).toHaveBeenCalledWith(MAP, true));
       await waitFor(() => expect(chip.getAttribute('aria-pressed')).toBe('true'));
     });
 
