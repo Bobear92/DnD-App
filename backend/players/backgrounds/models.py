@@ -1,9 +1,10 @@
 from sqlalchemy import Column, Integer, String, Text, JSON, Boolean, DateTime, Enum as SQLEnum
 from sqlalchemy.sql import func
 from shared.database import Base
+from shared.ownership import CampaignOwned  # owner_id: FK to campaigns, deleted with it
 from shared.enums import OwnerType
 
-class Background(Base):
+class Background(CampaignOwned, Base):
     __tablename__ = "backgrounds"
     
     id = Column(Integer, primary_key=True, index=True)
@@ -36,7 +37,6 @@ class Background(Base):
     
     # Ownership
     owner_type = Column(SQLEnum(OwnerType), nullable=False)
-    owner_id = Column(Integer, nullable=True)  # NULL for system, campaign_id for campaign
     
     # Metadata
     created_at = Column(DateTime(timezone=True), server_default=func.now())

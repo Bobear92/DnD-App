@@ -133,3 +133,14 @@ class CampaignInviteResponse(BaseModel):
 
 class RemovePlayerRequest(BaseModel):
     user_id: int
+
+
+class CampaignDeletePreview(BaseModel):
+    """What deleting a campaign takes with it (gm/campaigns/teardown.py) — shown before the GM types its name."""
+    name: str
+    characters: int
+    players: int
+    session_notes: int
+    encounters: int
+    homebrew: int
+    player_grants: int  # grants to players who would then be in no campaign of the world

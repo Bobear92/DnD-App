@@ -286,6 +286,23 @@ def grant_everything(db: Session, world_id: int, content_type: str, content_id: 
                             grantee_type=grantee_type, grantee_id=grantee_id))
 
 
+def drop_grants_of_departed_players(db: Session, world_id: int, user_ids: Iterable[int]) -> None:
+    """A player's own grants in a world go once they belong to NO campaign of it (Robert, 2026-12-10). Call it after
+    their membership is gone (a campaign deleted, the player removed). Such grants could never be seen — no campaign,
+    no way in — and the GM could not revoke them either (the picker lists only current players), yet a later invite
+    would silently switch every one of them back on."""
+    ids = set(user_ids)
+    if not ids:
+        return
+    still_in = {uid for (uid,) in db.query(CampaignMember.user_id).join(Campaign, Campaign.id == CampaignMember.campaign_id)
+                .filter(Campaign.world_id == world_id, CampaignMember.user_id.in_(ids))}
+    departed = ids - still_in
+    if departed:
+        db.query(ContentGrant).filter(
+            ContentGrant.world_id == world_id, ContentGrant.grantee_type == "user", ContentGrant.grantee_id.in_(departed)
+        ).delete(synchronize_session=False)
+
+
 def delete_grants(db: Session, content_type: str, content_id) -> None:
     """Called by a content type's delete: grants carry no FK to the content (it is polymorphic). `content_id` may be
     one id or a list of ids (a location's delete takes its maps' and pins' grants with it)."""

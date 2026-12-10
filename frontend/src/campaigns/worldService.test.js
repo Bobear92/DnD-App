@@ -42,10 +42,16 @@ describe('worldService', () => {
     expect(mockApi.put).toHaveBeenCalledWith('/2', { name: 'Yaara Prime' });
   });
 
-  it('deleteWorld deletes by id', async () => {
+  it('deleteWorld deletes by id and sends the typed name', async () => {
     mockApi.delete.mockResolvedValue({});
-    expect(await worldService.deleteWorld(2)).toEqual({ success: true });
-    expect(mockApi.delete).toHaveBeenCalledWith('/2');
+    expect(await worldService.deleteWorld(2, 'Yaara')).toEqual({ success: true });
+    expect(mockApi.delete).toHaveBeenCalledWith('/2', { params: { confirm_name: 'Yaara' } });
+  });
+
+  it('getDeletePreview reads the counts', async () => {
+    mockApi.get.mockResolvedValue({ data: { name: 'Yaara', campaigns: 1 } });
+    expect(await worldService.getDeletePreview(2)).toEqual({ success: true, data: { name: 'Yaara', campaigns: 1 } });
+    expect(mockApi.get).toHaveBeenCalledWith('/2/delete-preview');
   });
 
   it('surfaces the API detail on failure', async () => {

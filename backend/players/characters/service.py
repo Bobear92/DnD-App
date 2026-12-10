@@ -305,9 +305,14 @@ def delete_character(character_id: int, user_id: int, is_admin: bool, db: Sessio
     if not is_gm:
         _require_not_frozen(character)
 
+    # Imported here: the teardown module imports the campaign tools, which import this one (circular at load time).
+    from gm.campaigns.teardown import delete_character_files, rehome_shared_uploads
+
     delete_grants(db, "character", character.id)
+    rehome_shared_uploads(db, [character.id])  # a moved copy elsewhere may still use this one's portrait / music
     db.delete(character)
     db.commit()
+    delete_character_files([character.id])
 
 
 # ── Moving a character to another campaign of its world (T6) ──────────────────

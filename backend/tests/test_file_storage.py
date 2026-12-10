@@ -59,6 +59,10 @@ class FakeS3:
         for o in Delete["Objects"]:
             self.objects.pop(o["Key"], None)
 
+    def copy_object(self, Bucket, Key, CopySource, **extra):
+        self.objects[Key] = self.objects[CopySource["Key"]]
+        self.puts.append({"Bucket": Bucket, "Key": Key, **extra})
+
 
 @pytest.fixture
 def local(tmp_path, monkeypatch):
@@ -131,6 +135,28 @@ class TestLocalStorage:
     def test_key_cannot_escape_the_root(self, local):
         with pytest.raises(ValueError):
             local.delete("uploads/../../etc/passwd")
+
+
+class TestCopyUpload:
+    """copy_upload gives a row its own copy of a file it shares (a moved character's portrait), so deleting the
+    original's folder leaves the copy's file intact."""
+
+    def test_local_copy_lands_in_the_new_owners_folder(self, local):
+        key = _save(_upload(), fs.CHARACTER_IMAGE, 1)
+        new_key = fs.copy_upload(key, fs.CHARACTER_IMAGE, 2)
+        assert new_key.startswith("uploads/characters/2/") and new_key.endswith(".png")
+        fs.delete_upload_folder(fs.CHARACTER_IMAGE, 1)
+        assert (local.root / new_key[len("uploads/"):]).read_bytes() == b"x" * 10
+
+    def test_r2_copy_lands_in_the_new_owners_folder(self, r2):
+        key = _save(_upload(), fs.CHARACTER_IMAGE, 1)
+        new_key = fs.copy_upload(key, fs.CHARACTER_IMAGE, 2)
+        fs.delete_upload_folder(fs.CHARACTER_IMAGE, 1)
+        assert list(r2.client.objects) == [new_key]
+
+    @pytest.mark.parametrize("bad", [None, "", "https://youtu.be/abc", "uploads/../x.png", "uploads/characters/1/gone.png"])
+    def test_nothing_to_copy_returns_none(self, local, bad):
+        assert fs.copy_upload(bad, fs.CHARACTER_IMAGE, 2) is None
 
 
 class TestDeleteByFilename:

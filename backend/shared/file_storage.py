@@ -106,6 +106,14 @@ class LocalStorage:
             return True
         return False
 
+    def copy(self, src_key: str, dst_key: str) -> bool:
+        src, dst = self._path(src_key), self._path(dst_key)
+        if not src.is_file():
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        return True
+
     def delete_prefix(self, prefix: str) -> None:
         directory = self._path(prefix.rstrip("/"))
         if directory.is_dir():
@@ -137,6 +145,17 @@ class R2Storage:
                 return False
             raise
         self.client.delete_object(Bucket=self.bucket, Key=key)
+        return True
+
+    def copy(self, src_key: str, dst_key: str) -> bool:
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=src_key)
+        except Exception as exc:
+            if _is_not_found(exc):
+                return False
+            raise
+        self.client.copy_object(Bucket=self.bucket, Key=dst_key, CopySource={"Bucket": self.bucket, "Key": src_key},
+                                CacheControl="public, max-age=31536000, immutable", MetadataDirective="COPY")
         return True
 
     def delete_prefix(self, prefix: str) -> None:
@@ -248,6 +267,22 @@ def delete_upload_file(kind: UploadKind, *path_parts, filename: str) -> bool:
     if not filename or filename in {".", ".."} or "/" in filename or "\\" in filename:
         return False
     return delete_upload(KEY_PREFIX + "/".join([kind.folder, *(str(p) for p in path_parts), filename]))
+
+
+def copy_upload(key: str | None, kind: UploadKind, *path_parts) -> str | None:
+    """Copy a stored upload into ``uploads/<kind.folder>/<path_parts...>/`` under a new name; returns the new key, or
+    None when ``key`` is not an upload or the file is gone. Used to give a row its OWN copy of a file it shares with a
+    row about to be deleted (a moved character's portrait lives in its original's folder)."""
+    if not key or not key.startswith(KEY_PREFIX) or ".." in key or "\\" in key:
+        return None
+    ext = os.path.splitext(key)[1]
+    new_key = KEY_PREFIX + "/".join([kind.folder, *(str(p) for p in path_parts), f"{uuid.uuid4()}{ext}"])
+    return new_key if get_storage().copy(key, new_key) else None
+
+
+def upload_folder(kind: UploadKind, *path_parts) -> str:
+    """The key prefix ``uploads/<kind.folder>/<path_parts...>/`` a resource's own uploads are saved under."""
+    return KEY_PREFIX + "/".join([kind.folder, *(str(p) for p in path_parts)]) + "/"
 
 
 def delete_upload_folder(kind: UploadKind, *path_parts) -> None:

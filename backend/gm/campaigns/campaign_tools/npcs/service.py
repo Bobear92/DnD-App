@@ -9,7 +9,7 @@ from .schemas import (
     NPCRelationshipCreate, NPCRelationshipResponse,
     NPCPlayerRelationshipCreate, NPCPlayerRelationshipResponse,
 )
-from shared.file_storage import save_upload, delete_upload, delete_owned_upload, NPC_IMAGE, MUSIC
+from shared.file_storage import save_upload, delete_upload, delete_owned_upload, delete_upload_folder, NPC_IMAGE, MUSIC
 from gm.worlds.models import World
 from gm.worlds.access import require_world_access, require_world_gm, world_of_campaign, world_role
 from gm.worlds.visibility import ContentView, content_view, delete_grants, grant_everything, shared_ids
@@ -155,13 +155,12 @@ def delete_npc(db: Session, npc_id: int, current_user_id: int) -> dict:
     npc = _get_npc_or_404(db, npc_id)
     require_world_gm(db, npc.world_id, current_user_id)
 
-    if npc.image_path:
-        delete_upload(npc.image_path)
-
-    name = npc.name
+    name, world_id = npc.name, npc.world_id
     delete_grants(db, "npc", npc.id)
-    db.delete(npc)
+    db.delete(npc)  # location links to it go too (locations/links.py listener)
     db.commit()
+    delete_upload_folder(NPC_IMAGE, world_id, npc_id)
+    delete_upload_folder(MUSIC, "npcs", world_id, npc_id)
     return {"message": f"NPC '{name}' deleted successfully"}
 
 

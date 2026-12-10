@@ -165,3 +165,29 @@ to the campaign (`campaigns.current_era_id/current_year/current_month_order/curr
 `current_*` (null for a player who is not a member of it) and `PUT` writes it; on the world address there is no date
 (PUT with a date → 400, and the Calendar and Timeline pages show a note instead of the date editor). Everything else on
 the calendar (months, seasons, eras) is shared by every campaign of the world.
+
+## Deleting a campaign or a world
+
+**Nothing is left behind** (Robert, 2026-12-10). The whole teardown is `gm/campaigns/teardown.py`.
+
+- **The rule:** every row reaches its campaign or world through foreign keys the database follows (CASCADE / SET NULL).
+  The exceptions are handled in the teardown module: the three strict FKs kept on purpose (`STRICT_FKS`: a campaign's
+  characters and members, a world's campaigns), the polymorphic tables (`content_grants`, `location_links`) and the
+  uploaded files, which are deleted after the commit. `tests/test_teardown.py` fails on any new table that fits none of
+  these, and counts every table's rows before and after deleting a fully loaded campaign or world.
+- **Confirmation:** the GM types the exact name. `DELETE …?confirm_name=` checks the same name, trimmed, so a scripted
+  or stale request cannot skip it. `GET …/delete-preview` gives the dialog its counts. The frontend dialog is
+  `shared/components/TypeNameToConfirmDialog.jsx`, used by Campaign Settings › Danger zone and the world card's Delete World.
+- **A campaign** takes its characters, members, invites, session notes, encounters, homebrew (by FK cascade), the grants
+  of its campaign-scoped content and the grants made to it, location links to its homebrew, and every file. World
+  content stays. Ended campaigns can be deleted.
+- **Character versions:** only the version in the deleted campaign goes. A moved copy shares its original's portrait /
+  music key, so `rehome_shared_uploads` copies the file into the survivor's own folder first. The same runs on a single
+  character delete. The survivor's `superseded_by_id` is cleared and `is_frozen` is left as it was.
+- **A player's own grants** in a world are deleted once they are in no campaign of it, whether their last campaign was
+  deleted or they were removed from it (`visibility.drop_grants_of_departed_players`). Nobody could see such grants and the
+  GM could not revoke them, yet a later invite would have switched them all back on. There is deliberately no "world
+  member without a campaign" (see backlog).
+- **A world** can be deleted only with zero campaigns (each is deleted first). The database cascades its content.
+- **Location links** go with their target from every delete path: an ORM `before_delete` listener per linkable model
+  (`locations/links.py`), and `delete_links_to` for the teardown's bulk deletes.

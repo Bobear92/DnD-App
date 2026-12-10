@@ -45,7 +45,8 @@ They live on the world whichever address the content was opened from: the fronte
 | GET | /api/gm/worlds | Yes — worlds the caller runs or plays in, each with `campaigns` (GM: all; player: only their own) |
 | GET | /api/gm/worlds/{id} | Yes (GM, or member of any campaign in the world) |
 | PUT | /api/gm/worlds/{id} | Yes (GM of world) — `{name?, description?}` |
-| DELETE | /api/gm/worlds/{id} | Yes (GM of world) — 400 while it still has campaigns |
+| GET | /api/gm/worlds/{id}/delete-preview | Yes (GM of world) — `{name, campaigns, npcs, locations, maps, timeline_events}` for the confirm dialog; `campaigns` > 0 means the delete is blocked |
+| DELETE | /api/gm/worlds/{id}?confirm_name= | Yes (GM of world) — `confirm_name` (required, 422 without) must be the world's exact name (trimmed, else 400); 400 while it still has campaigns. Deletes all its content and uploaded files (`gm/campaigns/teardown.py`) |
 | GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email). `?content_type=&content_id=` names the piece: for campaign-scoped content (`session`) only its campaign and that campaign's players (a `character` is NOT campaign-scoped: its grants travel with it) |
 | GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections}]}` |
 | PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections}` REPLACES that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400 (for a `session`: any grantee but its own campaign or that campaign's players → 400); unknown section → 422. Returns the GET shape |
@@ -57,14 +58,15 @@ They live on the world whichever address the content was opened from: the fronte
 | GET | /api/gm/campaigns | Yes |
 | GET | /api/gm/campaigns/{id} | Yes (member) |
 | PUT | /api/gm/campaigns/{id} | Yes (GM of campaign) |
-| DELETE | /api/gm/campaigns/{id} | Yes (GM of campaign) |
+| GET | /api/gm/campaigns/{id}/delete-preview | Yes (GM of campaign) — `{name, characters, players, session_notes, encounters, homebrew, player_grants}` for the confirm dialog (`player_grants` = things shared directly with players who would be in no campaign of the world) |
+| DELETE | /api/gm/campaigns/{id}?confirm_name= | Yes (GM of campaign; ended campaigns too) — `confirm_name` (required, 422 without) must be the campaign's exact name (trimmed, else 400). Deletes its characters (only the versions in this campaign), members, invites, session notes, encounters, homebrew, their grants and the grants to it, the own grants of players now in no campaign of the world, and every uploaded file. World content stays (`gm/campaigns/teardown.py`) |
 | POST | /api/gm/campaigns/{id}/invites | Yes (GM of campaign) — body `{user_id}`; 400 if already a member or invited |
 | GET | /api/gm/campaigns/{id}/invites | Yes (GM of campaign) — pending invites |
 | DELETE | /api/gm/campaigns/{id}/invites/{invite_id} | Yes (GM of campaign) — withdraw |
 | GET | /api/gm/campaigns/invites/mine | Yes — the caller's pending invites (`campaign`, `inviter`) |
 | POST | /api/gm/campaigns/invites/{invite_id}/accept | Yes (the invitee only; anyone else 404) — joins as player, returns the campaign |
 | POST | /api/gm/campaigns/invites/{invite_id}/decline | Yes (the invitee only; anyone else 404) |
-| DELETE | /api/gm/campaigns/{id}/players/{user_id} | Yes (GM of campaign) |
+| DELETE | /api/gm/campaigns/{id}/players/{user_id} | Yes (GM of campaign) — when it was the player's last campaign in the world, their own grants there are deleted too |
 
 Campaign creation uses `get_current_user` (any authenticated user). `CampaignResponse` and `CampaignListItem` carry `world_id` + `world_name`. Member management uses `require_campaign_gm`.
 **Players join by invite + accept only** — there is no direct add-player route (removed in post-deploy T2). The
@@ -177,7 +179,7 @@ world: the new location is shared, all of it, with it — the session link card'
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/pins | Yes (member — 403 unless the map is visible; only shared pins / GM) |
 | PUT/DELETE | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/pins/{pin_id} | Yes (GM) |
-| GET/POST/DELETE | /api/gm/campaigns/{id}/locations/{lid}/links | Yes (GM only — links have no player visibility) |
+| GET/POST/DELETE | /api/gm/campaigns/{id}/locations/{lid}/links | Yes (GM only — links have no player visibility). POST `content_type` is one of `npc`, `loot_table`, `creature`, `weapon`, `armor`, `adventuring_gear`, `potion`, `magic_item`, `food_drink` (else 422 — no ambiguous `item`); the target must exist in this world (else 404). Deleting the target deletes its links |
 
 `gm_notes` is always stripped from location responses for players.
 
