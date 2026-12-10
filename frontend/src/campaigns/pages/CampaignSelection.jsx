@@ -22,17 +22,25 @@ import PendingInvitations from '../components/PendingInvitations';
  * World content (NPCs, locations, calendar, timeline) is shared by every campaign in a world.
  */
 
-/** Name + description form, used for both a new world and a new campaign. Module scope: never declare in-render. */
-function NameDescriptionDialog({ open, onOpenChange, title, description, nameLabel, namePlaceholder, submitLabel, onSubmit }) {
-  const [form, setForm] = useState({ name: '', description: '' });
+const EDITIONS = [{ value: '5e', label: '5e (2014)' }, { value: '5.5e', label: '5.5e (2024)' }];
+const EMPTY_FORM = { name: '', description: '', edition: '5e' };
+
+/** Name + description form, used for both a new world and a new campaign. Module scope: never declare in-render.
+ * `withEdition` adds the campaign's edition (5e / 5.5e) — it was missing, so every new campaign was 5e. */
+function NameDescriptionDialog({
+  open, onOpenChange, title, description, nameLabel, namePlaceholder, submitLabel, onSubmit, withEdition = false,
+}) {
+  const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) setForm({ name: '', description: '' }); }, [open]);
+  useEffect(() => { if (open) setForm(EMPTY_FORM); }, [open]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    await onSubmit({ name: form.name.trim(), description: form.description.trim() || null });
+    const data = { name: form.name.trim(), description: form.description.trim() || null };
+    if (withEdition) data.edition = form.edition;
+    await onSubmit(data);
     setSaving(false);
   };
 
@@ -64,6 +72,25 @@ function NameDescriptionDialog({ open, onOpenChange, title, description, nameLab
               rows={4}
             />
           </div>
+          {withEdition && (
+            <div className="space-y-2">
+              <Label>Edition</Label>
+              <div className="flex gap-2" role="group" aria-label="Edition">
+                {EDITIONS.map((ed) => (
+                  <Button
+                    key={ed.value}
+                    type="button"
+                    size="sm"
+                    variant={form.edition === ed.value ? 'default' : 'outline'}
+                    aria-pressed={form.edition === ed.value}
+                    onClick={() => setForm({ ...form, edition: ed.value })}
+                  >
+                    {ed.label}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={saving || !form.name.trim()}>{submitLabel}</Button>
@@ -259,6 +286,7 @@ const CampaignSelection = () => {
         nameLabel="Campaign Name"
         namePlaceholder="The Lost Mines of Phandelver"
         submitLabel="Create Campaign"
+        withEdition
         onSubmit={handleCreateCampaign}
       />
     </div>

@@ -13,7 +13,7 @@ vi.mock('../characterService', () => ({
     getCharacterById: vi.fn(),
     updateCharacter: vi.fn(),
     deleteCharacter: vi.fn(),
-    toggleVisibility: vi.fn(),
+    moveCharacter: vi.fn(),
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
     getTimelineEvents: vi.fn(),
@@ -51,6 +51,23 @@ vi.mock('@/encyclopedia/encyclopediaService', () => ({
 }));
 
 vi.mock('../../campaigns/CampaignContext', () => ({ useCampaign: vi.fn() }));
+// The grants picker and the move dialog have their own tests; here we only check what opens them.
+vi.mock('@/shared/components/RevealControl', () => ({
+  default: ({ contentType, contentId, worldId, onSharedChange }) => (
+    <div data-testid="reveal-control" data-type={contentType} data-id={contentId} data-world={worldId}>
+      <button type="button" onClick={() => onSharedChange(true)}>share-now</button>
+    </div>
+  ),
+}));
+vi.mock('@/characters/components/MoveCharacterDialog', () => ({
+  default: ({ character, onMoved }) => (
+    <div data-testid="move-dialog" data-id={character.id}>
+      <button type="button" onClick={() => onMoved({ moved: true, new_character_id: 41 }, { id: 9, name: 'Beta', created_by: 1 })}>
+        do-move
+      </button>
+    </div>
+  ),
+}));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 
 vi.mock('../../shared/components/layout/MainLayout', () => ({
@@ -122,7 +139,8 @@ const BASE_CHARACTER = {
   },
   user_id: 2,
   campaign_id: 1,
-  is_visible_to_players: false,
+  world_id: 50,
+  is_shared: false,
   notes: 'My fighter notes',
   gm_notes: null,
   backstory: null,
@@ -378,6 +396,13 @@ describe('CharacterDetail', () => {
     expect(screen.getByText('Extra Attacks')).toBeInTheDocument();
   });
 
+  it('a player gets no Visibility or Move control', async () => {
+    renderDetail();
+    await screen.findAllByText('Aldric');
+    expect(screen.queryByRole('button', { name: 'Visibility' })).toBeNull();
+    expect(screen.queryByTestId('move-character')).toBeNull();
+  });
+
   describe('GM view', () => {
     beforeEach(() => {
       useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'gm' } });
@@ -386,6 +411,49 @@ describe('CharacterDetail', () => {
         success: true,
         data: { ...BASE_CHARACTER, gm_notes: 'Secret GM info' },
       });
+    });
+
+    it('GM shares the character from a worded Visibility button (grants, T6)', async () => {
+      renderDetail();
+      fireEvent.click(await screen.findByRole('button', { name: 'Visibility' }));
+      const picker = await screen.findByTestId('reveal-control');
+      expect(picker).toHaveAttribute('data-type', 'character');
+      expect(picker).toHaveAttribute('data-id', '1');
+      expect(picker).toHaveAttribute('data-world', '50');
+    });
+
+    it('GM moves the character, enters the new campaign and opens the NEW copy there', async () => {
+      const enterCampaign = vi.fn();
+      useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'gm' }, enterCampaign });
+      renderDetail();
+      fireEvent.click(await screen.findByTestId('move-character'));
+      expect(await screen.findByTestId('move-dialog')).toHaveAttribute('data-id', '1');
+      fireEvent.click(screen.getByText('do-move'));
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/campaigns/9/characters/41'));
+      expect(enterCampaign).toHaveBeenCalledWith({ id: 9, name: 'Beta', created_by: 1, userRole: 'gm' });
+    });
+
+    it('an older, frozen version shows its banner, hides Move, and the GM can unfreeze it', async () => {
+      characterService.getCharacterById.mockResolvedValue({
+        success: true,
+        data: { ...BASE_CHARACTER, is_frozen: true, superseded_by_id: 41, superseded_at: '2026-12-09T12:00:00Z' },
+      });
+      characterService.updateCharacter.mockResolvedValue({ success: true, data: { ...BASE_CHARACTER, is_frozen: false } });
+      renderDetail();
+      const banner = await screen.findByTestId('older-version-banner');
+      expect(banner).toHaveTextContent('older version of Aldric');
+      expect(banner).toHaveTextContent('read-only until the GM unfreezes it');
+      expect(screen.queryByTestId('move-character')).toBeNull();
+      fireEvent.click(screen.getByTestId('toggle-frozen'));
+      await waitFor(() => expect(characterService.updateCharacter).toHaveBeenCalledWith('1', { is_frozen: false }));
+      expect(await screen.findByTestId('move-character')).toBeInTheDocument();
+      expect(screen.getByTestId('older-version-banner')).not.toHaveTextContent('read-only');
+    });
+
+    it('a live character has no banner and offers Freeze', async () => {
+      renderDetail();
+      expect(await screen.findByTestId('toggle-frozen')).toHaveTextContent('Freeze');
+      expect(screen.queryByTestId('older-version-banner')).toBeNull();
     });
 
     it('GM sees GM Notes section', async () => {
@@ -465,10 +533,12 @@ describe('CharacterDetail', () => {
       });
     });
 
-    it('GM sees visibility toggle and delete buttons', async () => {
+    it('GM sees the Visibility (not shared yet) and Move buttons', async () => {
       renderDetail();
       await waitFor(() => expect(screen.getByText('Aldric')).toBeInTheDocument());
-      expect(screen.getByTitle('Hidden from players')).toBeInTheDocument();
+      const visibility = screen.getByRole('button', { name: 'Visibility' });
+      expect(visibility.querySelector('.lucide-eye-off')).not.toBeNull();  // is_shared false → struck eye
+      expect(screen.getByTestId('move-character')).toBeInTheDocument();
     });
   });
 
@@ -1330,7 +1400,7 @@ describe('CharacterDetail', () => {
       useAuth.mockReturnValue({ user: { id: 3, username: 'other' } });
       characterService.getCharacterById.mockResolvedValue({
         success: true,
-        data: { ...BASE_CHARACTER, user_id: 2, is_visible_to_players: true, gm_notes: null },
+        data: { ...BASE_CHARACTER, user_id: 2, gm_notes: null },
       });
     });
 
@@ -1978,7 +2048,7 @@ describe('CharacterDetail', () => {
       useAuth.mockReturnValue({ user: { id: 3, username: 'other' } }); // not the owner
       characterService.getCharacterById.mockResolvedValue({
         success: true,
-        data: { ...BASE_CHARACTER, user_id: 2, is_visible_to_players: true },
+        data: { ...BASE_CHARACTER, user_id: 2 },
       });
       renderDetail();
       await openNarrativeSubTab('notes');
@@ -2014,7 +2084,7 @@ describe('CharacterDetail', () => {
       useAuth.mockReturnValue({ user: { id: 3, username: 'other' } });
       characterService.getCharacterById.mockResolvedValue({
         success: true,
-        data: { ...BASE_CHARACTER, user_id: 2, is_visible_to_players: true },
+        data: { ...BASE_CHARACTER, user_id: 2 },
       });
       renderDetail();
       await openNarrativeSubTab('backstory');
@@ -2108,7 +2178,7 @@ describe('CharacterDetail', () => {
       useAuth.mockReturnValue({ user: { id: 3, username: 'other' } });
       characterService.getCharacterById.mockResolvedValue({
         success: true,
-        data: { ...BASE_CHARACTER, user_id: 2, is_visible_to_players: true },
+        data: { ...BASE_CHARACTER, user_id: 2 },
       });
       renderDetail();
       await openNarrativeSubTab('backstory');

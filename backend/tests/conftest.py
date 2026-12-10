@@ -194,6 +194,7 @@ ALL_SECTIONS = {
     "era": [],
     "timeline_event": ["description"],
     "session": [],
+    "character": [],
 }
 
 

@@ -31,7 +31,7 @@ Create these 5 files following the project's exact patterns:
 - `delete_*` returns `{"message": "... deleted successfully"}`
 - Permission failures: raise `HTTPException(status_code=403)` directly — do not use `shared.exceptions` wrappers
 - GM-only fields (e.g. `gm_notes`): set to `None` on the ORM object before returning to players (do not commit)
-- Campaign-scoped reads: no `CampaignMember` row → 403; a `player` member gets only `is_visible_to_players == True` rows (world content: only what `gm/worlds/visibility.py` grants)
+- Campaign-scoped reads: no `CampaignMember` row → 403; a `player` member gets only what `gm/worlds/visibility.py` grants (no `is_visible_to_players` flags remain — never add one)
 - World content (owned by `world_id`) is shared by GRANTS instead: register the type in `gm/worlds/visibility.py`
   `REVEALABLE_TYPES` and read through `content_view` (see docs/systems/worlds-and-visibility.md) — never a new boolean
 - **Nested routes** (`/{parent_id}/children/{child_id}`) must first prove the PARENT belongs to the URL's campaign (see

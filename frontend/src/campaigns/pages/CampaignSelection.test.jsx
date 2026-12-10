@@ -199,9 +199,31 @@ describe('CampaignSelection — adding a campaign to a world', () => {
     fireEvent.change(screen.getByLabelText('Campaign Name'), { target: { value: 'Southern Seas' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Campaign' }));
     await waitFor(() => expect(campaignService.createCampaign).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Southern Seas', world_id: 10 }),
+      expect.objectContaining({ name: 'Southern Seas', world_id: 10, edition: '5e' }),
     ));
     await waitFor(() => expect(worldService.getWorlds).toHaveBeenCalledTimes(2));
+  });
+
+  it('the GM picks the campaign edition (it was always 5e — T6 QA)', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    campaignService.createCampaign.mockResolvedValue({ success: true, data: { id: 5 } });
+    renderPage();
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    fireEvent.click(within(yaara).getByRole('button', { name: /add campaign/i }));
+    fireEvent.change(screen.getByLabelText('Campaign Name'), { target: { value: 'New Rules' } });
+    fireEvent.click(screen.getByRole('button', { name: '5.5e (2024)' }));
+    expect(screen.getByRole('button', { name: '5.5e (2024)' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Create Campaign' }));
+    await waitFor(() => expect(campaignService.createCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'New Rules', edition: '5.5e' }),
+    ));
+  });
+
+  it('a new world has no edition choice (editions belong to campaigns)', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /create new world/i }));
+    expect(screen.queryByRole('group', { name: 'Edition' })).toBeNull();
   });
 });
 

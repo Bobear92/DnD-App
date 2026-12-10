@@ -8,7 +8,7 @@ Post-deploy T2 slice 2 — authorization rules.
   - TestCampaignClassWrites: a campaign-owned class (and its features) is writable by that campaign's GM only.
 """
 from shared.enums import OwnerType
-from tests.conftest import _SessionLocal, make_user, make_admin, make_campaign, invite_player
+from tests.conftest import _SessionLocal, make_user, make_admin, make_campaign, invite_player, share_with_campaign
 
 CAMPAIGNS = "/api/gm/campaigns"
 
@@ -170,16 +170,18 @@ class TestAdminIsNotGm:
         h_gm, h_admin, cid, char_id = self._setup(client)
         assert client.get(f"/api/characters/{char_id}", headers=h_admin).status_code == 403
         assert client.get(f"/api/characters/campaign/{cid}", headers=h_admin).json() == []
-        client.patch(f"/api/characters/{char_id}/visibility", json={"is_visible": True}, headers=h_gm)
+        share_with_campaign(client, h_gm, "character", char_id, cid)
         visible = client.get(f"/api/characters/{char_id}", headers=h_admin).json()
         assert visible["gm_notes"] is None
 
-    def test_admin_player_cannot_edit_delete_or_toggle_others_characters(self, client):
+    def test_admin_player_cannot_edit_delete_or_share_others_characters(self, client):
         h_gm, h_admin, cid, char_id = self._setup(client)
-        client.patch(f"/api/characters/{char_id}/visibility", json={"is_visible": True}, headers=h_gm)
+        share_with_campaign(client, h_gm, "character", char_id, cid)
         assert client.put(f"/api/characters/{char_id}", json={"name": "Hijacked"}, headers=h_admin).status_code == 403
-        assert client.patch(f"/api/characters/{char_id}/visibility", json={"is_visible": False},
-                            headers=h_admin).status_code == 403
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        assert client.put(f"/api/gm/worlds/{wid}/grants/character/{char_id}", headers=h_admin,
+                          json={"grantee_type": "campaign", "grantee_id": cid, "piece": False,
+                                "sections": []}).status_code == 403
         assert client.delete(f"/api/characters/{char_id}", headers=h_admin).status_code == 403
 
 

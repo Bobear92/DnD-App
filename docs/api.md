@@ -43,7 +43,7 @@ They live on the world whichever address the content was opened from: the fronte
 | GET | /api/gm/worlds/{id} | Yes (GM, or member of any campaign in the world) |
 | PUT | /api/gm/worlds/{id} | Yes (GM of world) — `{name?, description?}` |
 | DELETE | /api/gm/worlds/{id} | Yes (GM of world) — 400 while it still has campaigns |
-| GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email). `?content_type=&content_id=` names the piece: for campaign-scoped content (`session`) only its campaign and that campaign's players |
+| GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email). `?content_type=&content_id=` names the piece: for campaign-scoped content (`session`) only its campaign and that campaign's players (a `character` is NOT campaign-scoped: its grants travel with it) |
 | GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections}]}` |
 | PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections}` REPLACES that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400 (for a `session`: any grantee but its own campaign or that campaign's players → 400); unknown section → 422. Returns the GET shape |
 
@@ -72,11 +72,11 @@ Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/characters | Yes |
-| GET | /api/characters/campaign/{id} | Yes (member) |
-| GET | /api/characters/{id} | Yes (owner or GM) |
-| PUT | /api/characters/{id} | Yes (owner or GM); `character_data` is MERGED into the stored blob (top-level, shallow) — `character_data_remove: [keys]` deletes; accepts `appearance` (the physical-description JSONB; a write REPLACES the object, which is what lets a cleared field clear); uses `CharacterGmUpdate` — only GM can set `gm_notes`/`is_visible_to_players`; GM cannot overwrite `personal_notes`; `experience_points` is clamped to [0, 355_000] |
+| GET | /api/characters/campaign/{id} | Yes (member) — the characters IN this campaign: all for the GM; for a player their own plus those shared with them (grants). Items carry `world_id` and `is_shared` (GM only) |
+| GET | /api/characters/{id} | Yes (owner, GM of the world, or anyone it is shared with — through grants, from any campaign of the world, so a moved character is still seen by whoever saw it before) |
+| PUT | /api/characters/{id} | Yes (owner or GM); `character_data` is MERGED into the stored blob (top-level, shallow) — `character_data_remove: [keys]` deletes; accepts `appearance` (the physical-description JSONB; a write REPLACES the object, which is what lets a cleared field clear); uses `CharacterGmUpdate` — only GM can set `gm_notes` and `is_frozen` (who may see it is the grants API, content type `character`); a FROZEN character refuses every write (400) except the GM's `is_frozen` / `gm_notes`, and its uploads, NPC/timeline links and an owner's delete — rests skip it and encounters refuse it; GM cannot overwrite `personal_notes`; `experience_points` is clamped to [0, 355_000] |
 | DELETE | /api/characters/{id} | Yes (owner or GM) |
-| PATCH | /api/characters/{id}/visibility | Yes (GM of campaign) |
+| POST | /api/characters/{id}/move | Yes (GM of the world) — `{campaign_id, dry_run}` → `{character_id, from_campaign_id, to_campaign_id, blocked, warnings, moved, new_character_id}`. A move **COPIES** the character into the target (same owner, sheet and NPC/timeline links; shared with nobody) and **freezes** the original in place (`is_frozen`, `superseded_by_id`, its grants kept). Same world only (else 400). **Blocked** (400 when not a dry run): a frozen character, an ended target, a different edition. **Warnings** (moves anyway): the source campaign's homebrew the character uses (race, background, class, feats, spells, inventory items), an owner who is not a player in the target. (The old `PATCH …/visibility` is gone — T6) |
 | POST | /api/characters/{id}/image | Yes (owner or GM, multipart) |
 | DELETE | /api/characters/{id}/image | Yes (owner or GM) |
 | POST | /api/characters/{id}/music | Yes (owner or GM, multipart); stores uploaded audio path into `theme_music_url` |

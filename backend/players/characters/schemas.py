@@ -63,7 +63,7 @@ class CharacterUpdate(BaseModel):
 class CharacterGmUpdate(CharacterUpdate):
     """GM update — extends player update with gm_notes and GM-only fields."""
     gm_notes: Optional[str] = None
-    is_visible_to_players: Optional[bool] = None
+    is_frozen: Optional[bool] = None  # GM only: freeze / unfreeze (an older version left behind by a move is frozen)
 
 
 class CharacterResponse(BaseModel):
@@ -86,7 +86,11 @@ class CharacterResponse(BaseModel):
 
     user_id: int
     campaign_id: int
-    is_visible_to_players: bool
+    world_id: Optional[int] = None    # the grants' world — <RevealControl> is called with it
+    is_shared: Optional[bool] = None  # GM only: shared with anyone (None for players)
+    is_frozen: bool = False           # read-only until the GM unfreezes it
+    superseded_by_id: Optional[int] = None    # set on the older version a move leaves behind
+    superseded_at: Optional[datetime] = None
     experience_points: int
     level_up_pending: bool
 
@@ -116,7 +120,11 @@ class CharacterListItem(BaseModel):
     campaign_id: int
     user_id: int
     owner_username: Optional[str] = None  # who plays it (shown on the character cards)
-    is_visible_to_players: bool
+    world_id: Optional[int] = None
+    is_shared: Optional[bool] = None  # GM only: shared with anyone (None for players)
+    is_frozen: bool = False
+    superseded_by_id: Optional[int] = None
+    superseded_at: Optional[datetime] = None
     experience_points: int
     level_up_pending: bool
 
@@ -134,8 +142,21 @@ class CharacterListItem(BaseModel):
         from_attributes = True
 
 
-class ToggleVisibilityRequest(BaseModel):
-    is_visible: bool
+class CharacterMoveRequest(BaseModel):
+    """GM moves a character to another campaign of the same world. `dry_run` returns the preview without moving."""
+    campaign_id: int
+    dry_run: bool = False
+
+
+class CharacterMovePreview(BaseModel):
+    """What a move would do. `blocked` (a reason) refuses it; `warnings` are shown and the GM may move anyway."""
+    character_id: int
+    from_campaign_id: int
+    to_campaign_id: int
+    blocked: Optional[str] = None
+    warnings: List[str] = []
+    moved: bool = False
+    new_character_id: Optional[int] = None  # the copy in the target campaign (the original stays, frozen)
 
 
 # ── Rest ──────────────────────────────────────────────────────────────────────

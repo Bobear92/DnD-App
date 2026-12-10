@@ -24,6 +24,7 @@ from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.worlds.access import world_role
 from gm.worlds.models import ContentGrant
+from players.characters.models import Character
 
 GRANTEE_TYPES = ("campaign", "user")
 
@@ -149,6 +150,19 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
             .filter(SessionNote.id == session_id)
         ),
         campaign_query=lambda db, session_id: db.query(SessionNote.campaign_id).filter(SessionNote.id == session_id),
+    ),
+    # A character is all-or-nothing: whoever may see it sees the whole sheet (gm_notes never; personal_notes only its
+    # owner — the characters service strips that, it is not a grant). Its sharing belongs to the CHARACTER, not its
+    # campaign (Robert, 2026-12-09, T6): a character moved from campaign A to B keeps what it had in A plus whatever the
+    # GM adds in B, so — unlike a session — any campaign or player of the world can be a grantee.
+    "character": RevealableType(
+        model=Character,
+        label="character",
+        sections={},
+        world_query=lambda db, character_id: (
+            db.query(Campaign.world_id).join(Character, Character.campaign_id == Campaign.id)
+            .filter(Character.id == character_id)
+        ),
     ),
 }
 

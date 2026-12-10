@@ -50,7 +50,7 @@ On a world, campaign-only parts are hidden: session links, the Player Relationsh
 ## Visibility — grants (T2)
 
 What a player sees of world content is decided ONLY in `backend/gm/worlds/visibility.py`. NPCs (T2), locations, maps and
-pins (T3), eras and timeline events (T4) and session notes (T5) use it.
+pins (T3), eras and timeline events (T4), session notes (T5) and characters (T6) use it.
 
 - **A grant** (`content_grants`) shares a **piece** (`section` NULL) or one named **section** of it with a **campaign** or
   one **player**. A player sees a piece when a grant for it exists to them, or to any campaign of the world they are a
@@ -75,6 +75,23 @@ pins (T3), eras and timeline events (T4) and session notes (T5) use it.
   passes the piece, so world content still gets the whole world). Sessions are read only through their campaign's
   address, by its members. Deleting a session deletes its grants; deleting a campaign deletes its sessions' grants and
   the grants made to it.
+- **Characters (T6)** are all or nothing (whoever may see one sees the sheet; `gm_notes` only the GM, `personal_notes`
+  only the owner and the GM — the characters service strips those, they are not sections). Their sharing belongs to the
+  CHARACTER, not its campaign (Robert, 2026-12-09: "visibility is whatever they had in A plus what the GM sets in B"), so
+  unlike a session any campaign or player of the world is a grantee, and a character is read through the WORLD role
+  (`players/characters/service.py` `_resolve_character_and_access` + `_require_readable`): its GM, its owner, or anyone it
+  is shared with. A campaign's character list stays per campaign (its characters the caller may see — for a player their
+  own and "Other characters" shared with them); listing shared characters of other campaigns is the T7 player view. Responses are built as dicts (`_serialize`) — the row is never blanked.
+- **Moving a character (T6) COPIES it** (Robert, 2026-12-09 QA): `POST /api/characters/{id}/move` (GM; same world only;
+  `dry_run` previews). The copy is a new character in the target — same owner, sheet and NPC/timeline links — shared with
+  NOBODY ("like a new character"). The original stays in its campaign **frozen** (`is_frozen`: every write refused until the
+  GM unfreezes it; rests skip it, encounters refuse it), marked as an older version (`superseded_by_id`, `superseded_at`),
+  with the sharing it had. A frozen character, a different edition or an ended target BLOCKS; the source campaign's
+  homebrew the character uses (race, background, class, feats, spells, inventory items by `source_id`) and an owner who is
+  not a player in the target are WARNINGS — the GM may move anyway (frontend `MoveCharacterDialog`, which only shows the
+  backend's preview). The copy shares the original's portrait key, so a character's image is deleted only through
+  `delete_owned_upload` (its own folder). The player keeps everything shared with the old campaign because they stay its
+  member (an ended campaign included).
 - **Eras and dates:** a player sees a date only in the eras shared with them. `EraDating` (`timeline/service.py`) is THE
   one place `era_dates` are built — for events, sessions and character events — one calendar load and one grant query
   per request; it also blanks an event's `era_id` / `end_era_id` when that era is hidden. The calendar drops hidden eras

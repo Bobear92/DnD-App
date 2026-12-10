@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 6/8 done (T1, T1b, T2, T3, T4, T5). Next: T6 (moving characters).
+**Status:** 6/8 done (T1, T1b, T2, T3, T4, T5); T6 built, awaiting QA. Next: T7.
 
 ## Decisions (settled — do not re-litigate)
 
@@ -209,12 +209,39 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - guard: `TestLeakSession` (+ TestLeakEra's session `era_id`), `TestSessionSharing`; SessionList/SessionDetail/
   revealService/RevealControl/NPCDetail/LocationDetail tests.
 
-## T6 — Moving characters between campaigns  ⬜
+## T6 — Moving characters between campaigns  🔶 built, awaiting Robert's QA
 - deps: T1
 - scope: a GM-only move endpoint; the edition / campaign-homebrew compatibility check (block or warn — decide at the
   start of the ticket); character visibility moves to grants; CharacterList/CharacterDetail.
 - guard: tests for the move, the compatibility check, and that the player's personal grants are unaffected.
 - done: end campaign A, move a character into campaign B, and the player still sees everything they knew.
+- decided (Robert, 2026-12-09): a different edition BLOCKS, campaign homebrew WARNS (move anyway); a character is all or
+  nothing (no sections); its sharing is per CHARACTER — "whatever they had in A plus what the GM sets in B", so grants are
+  untouched by a move and any campaign/player of the world is a grantee (not campaign-scoped like a session). Owner not a
+  player in B: one GM per world, so the move is allowed with a warning (not refused).
+- shipped (branch feature/world-vs-campaign-t6):
+  - Registry: `character` (no sections, `world_query` through its campaign, no `campaign_query`).
+  - Migration `a2c4e6f8b0d1` drops `characters.is_visible_to_players`, shares nothing. `PATCH …/visibility` gone.
+  - Service: reads through the world role + grants (`_resolve_character_and_access` / `_require_readable`), so a moved
+    character is still seen by whoever saw it; responses built as dicts (`_serialize` — the ORM row is no longer blanked
+    by `_strip_private_fields`); `is_shared` + `world_id` on responses; delete takes its grants.
+  - `POST /api/characters/{id}/move` with `dry_run`: blocks an ended target / other edition; warns on the source
+    campaign's homebrew (race, background, class, feats, spells, inventory items by `source_id`), an owner not in the
+    target, and the source encounters it is taken out of (the move removes those combatants).
+  - Session character links read through the grants view.
+  - Frontend: CharacterList + CharacterDetail `VisibilityButton` → `<RevealControl contentType="character">`; "Not shared"
+    badge; CharacterDetail **Move** → `MoveCharacterDialog` (backend dry run, Move / Move anyway / blocked), then enters
+    the target campaign and opens the sheet there.
+- guard: `test_character_move.py` (incl. the done scenario), `TestLeakCharacter`, `TestCharacterVisibility` /
+  list round-trip updates; MoveCharacterDialog / CharacterList / CharacterDetail / characterService tests.
+- QA round 1 (Robert, 2026-12-09) changed: a move now COPIES the character — the copy in B starts unshared ("like a new
+  character"), the original stays in A FROZEN until the GM unfreezes it, marked "older version", keeping its sharing.
+  Fixed: a player's character list filtered on the GM-only `is_shared` and hid every shared character (steps 7/16);
+  players now get "Your characters" + "Other characters"; the GM's list has sub-tabs per player; Add Campaign had no
+  edition choice (every campaign was 5e, so the edition block never fired). Checked: a player cannot add a campaign to the
+  GM's world (button hidden; API 403).
+- passed to T7: a campaign's character list shows only characters IN it — a player of A who is not in B never sees the
+  copy in B. The cross-campaign player view should decide whether shared characters of other campaigns are listed.
 
 ## T7 — Cross-campaign player view, docs, security review  ⬜
 - deps: T3, T4, T5, T6

@@ -71,12 +71,16 @@ const characterService = {
     }
   },
 
-  toggleVisibility: async (characterId, isVisible) => {
+  // Who else may see a character is grants (revealService, content type 'character') — the old toggle is gone.
+
+  // GM only: move a character to another campaign of the same world. `dryRun` returns the preview
+  // ({ blocked, warnings }) without moving.
+  moveCharacter: async (characterId, campaignId, { dryRun = false } = {}) => {
     try {
-      const response = await api.patch(`/${characterId}/visibility`, { is_visible: isVisible });
+      const response = await api.post(`/${characterId}/move`, { campaign_id: campaignId, dry_run: dryRun });
       return { success: true, data: response.data };
     } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to toggle visibility' };
+      return { success: false, error: error.response?.data?.detail || 'Failed to move character' };
     }
   },
 
