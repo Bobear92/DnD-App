@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // axios.create() is called at import, so the mock must exist before characterService loads.
 const put = vi.fn();
+const post = vi.fn();
 vi.mock('axios', () => ({
-  default: { create: () => ({ put, interceptors: { request: { use: () => {} }, response: { use: () => {} } } }) },
+  default: { create: () => ({ put, post, interceptors: { request: { use: () => {} }, response: { use: () => {} } } }) },
 }));
 
 const { default: characterService, toUpdatePayload } = await import('./characterService');
@@ -27,7 +28,7 @@ describe('toUpdatePayload', () => {
     expect(out).toEqual({ character_data: { subclass: null } });
   });
 
-  it('leaves nested undefined alone — nested values are replaced whole by the backend', () => {
+  it('leaves nested undefined alone â€” nested values are replaced whole by the backend', () => {
     const inv = [{ uid: 'a', hand: undefined }];
     const out = toUpdatePayload({ character_data: { inventory: inv } });
     expect(out.character_data.inventory).toBe(inv);
@@ -58,3 +59,22 @@ describe('characterService.updateCharacter', () => {
     expect(put).toHaveBeenCalledWith('/7', { level: 2 });
   });
 });
+
+// World vs campaign T6: the GM moves a character to another campaign of its world.
+describe('characterService.moveCharacter', () => {
+  beforeEach(() => post.mockReset());
+
+  it('posts the target campaign, not a dry run by default', async () => {
+    post.mockResolvedValue({ data: { moved: true, warnings: [] } });
+    const result = await characterService.moveCharacter(7, 12);
+    expect(post).toHaveBeenCalledWith('/7/move', { campaign_id: 12, dry_run: false });
+    expect(result).toEqual({ success: true, data: { moved: true, warnings: [] } });
+  });
+
+  it('asks for a preview with dryRun', async () => {
+    post.mockResolvedValue({ data: { moved: false, blocked: null, warnings: ['x'] } });
+    await characterService.moveCharacter(7, 12, { dryRun: true });
+    expect(post).toHaveBeenCalledWith('/7/move', { campaign_id: 12, dry_run: true });
+  });
+});
+

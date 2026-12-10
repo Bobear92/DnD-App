@@ -230,7 +230,7 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 ### Characters
 - **Characters belong to ONE campaign** — no many-to-many
 - **A player can have multiple characters per campaign**
-- **Players see:** own characters + characters where `is_visible_to_players = true`
+- **Players see:** own characters + characters shared with them by grants (any campaign of the world). **The GM can move a character** to another campaign of its world (`POST /api/characters/{id}/move`; edition must match) — it is COPIED (unshared); the original stays frozen as an older version
 - **GM sees:** ALL characters in their campaign; can edit, delete, and write private `gm_notes`
 - **`gm_notes`** is always stripped from responses returned to players and character owners
 - **`personal_notes`** is visible only to the character owner and the GM; stripped from all other player responses; GM cannot overwrite the owner's personal notes (service pops the field if `is_gm and not is_owner`)
@@ -316,9 +316,9 @@ Route prefixes: `/api/auth`, `/api/gm/worlds`, `/api/characters`, `/races` `/bac
 
 Conventions every route follows:
 - **GM-private fields are stripped for players.** `gm_notes` is always removed from character, NPC, location, timeline
-  and session responses. A player gets only `is_visible_to_players` rows and is blocked from a hidden row's detail.
+  and session responses. A player gets only rows granted to them (`gm/worlds/visibility.py`) and is blocked from a hidden row's detail.
 - **Character PUT** uses `CharacterGmUpdate`:
-  - only the GM sets `gm_notes` and `is_visible_to_players`;
+  - only the GM sets `gm_notes`;
   - the GM cannot overwrite `personal_notes`;
   - `character_data` is merged (see Schema);
   - an `appearance` write replaces the whole object.

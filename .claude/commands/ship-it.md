@@ -26,7 +26,7 @@ For every new backend module (`routes.py` / `service.py`), confirm `backend/test
 - GM can create / update / delete
 - Player gets 403 on write operations
 - Non-member gets 403
-- Visibility gating (GM sees all; player sees `is_visible_to_players=True` only — or, for grant-based world content, only what `gm/worlds/visibility.py` resolves)
+- Visibility gating (GM sees all; player sees only what `gm/worlds/visibility.py` grants)
 - `gm_notes` stripped from player responses (if applicable)
 
 If any test file is missing, write it now before continuing.

@@ -38,8 +38,14 @@ class Character(Base):
     experience_points = Column(Integer, default=0, nullable=False)
     level_up_pending = Column(Boolean, default=False, nullable=False)
 
-    # Visibility (GM controls)
-    is_visible_to_players = Column(Boolean, default=False, nullable=False)
+    # Moving a character COPIES it (Robert, 2026-12-09, T6): the new copy lives in the target campaign and the old one
+    # stays where it was, frozen and marked as an older version. Frozen = read-only until the GM unfreezes it.
+    is_frozen = Column(Boolean, default=False, server_default="false", nullable=False)
+    superseded_by_id = Column(Integer, ForeignKey("characters.id", ondelete="SET NULL"), nullable=True)
+    superseded_at = Column(DateTime(timezone=True), nullable=True)
+
+    # Who else may see it: grants (content type 'character', gm/worlds/visibility.py), not a column — World vs
+    # campaign T6. The grants belong to the character, so they survive a move to another campaign of the world.
 
     # Notes
     notes = Column(Text, nullable=True)          # public — visible to all members

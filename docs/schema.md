@@ -81,7 +81,14 @@ characters
   experience_points (integer, default 0),    ← CLAMPED to [0, 355_000] in the SERVICE (MAX_EXPERIENCE_POINTS); frontend mirrors it as MAX_XP
   level_up_pending (boolean, default false), ← XP campaigns RE-DERIVE it on level-up (one award can bank several levels); milestone campaigns clear it
   user_id (FK→users), campaign_id (FK→campaigns),
-  is_visible_to_players (boolean), notes,          ← "public notes" shown to all campaign members
+  notes,                                           ← "public notes" shown to whoever may see the character
+  -- no visibility column: who else sees a character is grants (content type 'character', any campaign or player of
+  --   its world — they belong to the character and survive a move); `is_visible_to_players` dropped in a2c4e6f8b0d1
+  --   (World vs campaign T6)
+  is_frozen (boolean, default false),             ← read-only until the GM unfreezes it (b3d5f7a9c1e2, T6)
+  superseded_by_id (FK→characters SET NULL, nullable), superseded_at (DateTime tz, nullable)
+                                                  ← a MOVE copies the character: the original stays in its campaign,
+                                                    frozen, pointing at its newer copy ("older version")
   gm_notes (Text, nullable),                       ← GM only; always stripped from player/owner responses
   backstory (Text, nullable),                      ← markdown prose; owner + all members (read)
   personal_notes (Text, nullable),                 ← owner + GM only; stripped from other player responses

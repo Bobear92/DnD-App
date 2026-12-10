@@ -18,8 +18,8 @@ A user can be GM of campaign A and a player in campaign B simultaneously. Never 
 ### What Must NEVER Reach Players
 - `gm_notes` on any model (NPCs, locations, characters, session notes, timeline events)
 - `character_data` GM-private sub-fields (none currently, but watch for additions)
-- Hidden entities (`is_visible_to_players=False` where the flag remains) — must be filtered at the DB query level, not just the response schema
-- **World content shared by grants** (NPCs, locations, maps, pins today; timeline/sessions in T4–T5 of docs/tickets/world-vs-campaign.md):
+- Hidden entities — must be filtered at the DB query level, not just the response schema. No `is_visible_to_players` flag remains (T6 dropped the last, on characters)
+- **Content shared by grants** (NPCs, locations, maps, pins, eras, timeline events, session notes, characters):
   every read must go through `gm/worlds/visibility.py` (`content_view` → `visible_ids()` to filter the query, `require()`,
   `redact()` for sections). Check every OTHER surface that names the content (relationships, junction links, cards) uses
   it too, and that a grant to campaign A never reaches campaign B's players. Nested pieces: a map shows only while its
@@ -76,17 +76,18 @@ return item  # without explicit None assignment
 ```
 
 ### 3. Visibility Filtering at the DB Level
-- Hidden content must be excluded by a `.filter()` on the DB query (`is_visible_to_players`, or for grant-based content `visible_ids()` from `gm/worlds/visibility.py`), not post-processed in Python
+- Hidden content must be excluded by a `.filter()` on the DB query (`visible_ids()` from `gm/worlds/visibility.py`), not post-processed in Python
 - A player must not be able to infer hidden content exists by probing IDs
 
 ```python
 # GOOD
-if member.role == "player":
-    query = query.filter(MyModel.is_visible_to_players == True)
+visible = content_view(db, user_id, world_id, "npc", role).visible_ids()  # None for the GM
+if visible is not None:
+    query = query.filter(MyModel.id.in_(visible))
 
 # BAD — filters after fetch, leaks count or allows timing inference
 items = db.query(MyModel).all()
-return [i for i in items if i.is_visible_to_players or member.role == "gm"]
+return [i for i in items if view.can_see(i.id)]
 ```
 
 ### 4. Role Escalation / Privilege Confusion

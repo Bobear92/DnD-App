@@ -1,4 +1,4 @@
-from tests.conftest import make_user, make_campaign, invite_player
+from tests.conftest import make_user, make_campaign, invite_player, share_with_campaign, world_of
 
 CHAR_PAYLOAD = {
     "name": "Aldric",
@@ -31,7 +31,8 @@ class TestCreateCharacter:
             headers=h_player,
         )
         assert resp.status_code == 201
-        assert resp.json()["is_visible_to_players"] is False
+        # Everything starts hidden; the creating player is not the GM, so no is_shared marker
+        assert resp.json()["is_shared"] is None and "is_visible_to_players" not in resp.json()
 
     def test_gm_can_also_create_character(self, client):
         h_gm, _ = make_user(client, 1)
@@ -83,12 +84,8 @@ class TestListCharacters:
         char_p2 = make_character(client, h_p2, campaign_id, name="P2HiddenChar")
         char_p2_vis = make_character(client, h_p2, campaign_id, name="P2VisibleChar")
 
-        # GM makes char_p2_vis visible
-        client.patch(
-            f"/api/characters/{char_p2_vis}/visibility",
-            json={"is_visible": True},
-            headers=h_gm,
-        )
+        # GM shares char_p2_vis with the campaign
+        share_with_campaign(client, h_gm, "character", char_p2_vis, campaign_id)
 
         resp = client.get(f"/api/characters/campaign/{campaign_id}", headers=h_p1)
         names = [c["name"] for c in resp.json()]
@@ -200,35 +197,42 @@ class TestDeleteCharacter:
 
 
 class TestCharacterVisibility:
-    def test_gm_can_toggle_visibility(self, client):
+    """Who else sees a character is grants (content type 'character', World vs campaign T6) — the old
+    PATCH …/visibility toggle is gone."""
+
+    def test_gm_shares_and_the_marker_follows(self, client):
+        h_gm, _ = make_user(client, 1)
+        h_player, uid_player = make_user(client, 2)
+        h_other, uid_other = make_user(client, 3)
+        campaign_id = make_campaign(client, h_gm)
+        invite_player(client, h_gm, campaign_id, uid_player)
+        invite_player(client, h_gm, campaign_id, uid_other)
+        char_id = make_character(client, h_player, campaign_id)
+
+        assert client.get(f"/api/characters/{char_id}", headers=h_other).status_code == 403
+        assert client.get(f"/api/characters/{char_id}", headers=h_gm).json()["is_shared"] is False
+        share_with_campaign(client, h_gm, "character", char_id, campaign_id)
+        assert client.get(f"/api/characters/{char_id}", headers=h_other).status_code == 200
+        assert client.get(f"/api/characters/{char_id}", headers=h_gm).json()["is_shared"] is True
+
+    def test_the_toggle_route_is_gone(self, client):
         h_gm, _ = make_user(client, 1)
         h_player, uid_player = make_user(client, 2)
         campaign_id = make_campaign(client, h_gm)
         invite_player(client, h_gm, campaign_id, uid_player)
         char_id = make_character(client, h_player, campaign_id)
+        resp = client.patch(f"/api/characters/{char_id}/visibility", json={"is_visible": True}, headers=h_gm)
+        assert resp.status_code in (404, 405)
 
-        resp = client.patch(
-            f"/api/characters/{char_id}/visibility",
-            json={"is_visible": True},
-            headers=h_gm,
-        )
-        assert resp.status_code == 200
-
-        resp = client.get(f"/api/characters/{char_id}", headers=h_player)
-        assert resp.json()["is_visible_to_players"] is True
-
-    def test_player_cannot_toggle_visibility(self, client):
+    def test_player_cannot_share(self, client):
         h_gm, _ = make_user(client, 1)
         h_player, uid_player = make_user(client, 2)
         campaign_id = make_campaign(client, h_gm)
         invite_player(client, h_gm, campaign_id, uid_player)
         char_id = make_character(client, h_player, campaign_id)
-
-        resp = client.patch(
-            f"/api/characters/{char_id}/visibility",
-            json={"is_visible": True},
-            headers=h_player,
-        )
+        wid = world_of(client, h_gm, campaign_id)
+        resp = client.put(f"/api/gm/worlds/{wid}/grants/character/{char_id}", headers=h_player,
+                          json={"grantee_type": "campaign", "grantee_id": campaign_id, "piece": True, "sections": []})
         assert resp.status_code == 403
 
 
@@ -319,12 +323,16 @@ class TestCharacterListFieldRoundTrip:
         assert item["wisdom"] == 12
         assert item["charisma"] == 8
 
-    def test_visibility_in_list(self, client):
+    def test_sharing_marker_and_world_in_list(self, client):
         h_gm, h_player, cid = self._setup(client)
         char_id = self._create(client, h_player, cid)
-        client.patch(f"{self.CHAR_URL}/{char_id}/visibility", json={"is_visible": True}, headers=h_gm)
         item = next(c for c in self._list(client, cid, h_gm) if c["id"] == char_id)
-        assert item["is_visible_to_players"] is True
+        assert item["is_shared"] is False and item["world_id"] == world_of(client, h_gm, cid)
+        share_with_campaign(client, h_gm, "character", char_id, cid)
+        item = next(c for c in self._list(client, cid, h_gm) if c["id"] == char_id)
+        assert item["is_shared"] is True
+        # A player never gets the marker
+        assert all(c["is_shared"] is None for c in self._list(client, cid, h_player))
 
     def test_character_data_in_list(self, client):
         h_gm, h_player, cid = self._setup(client)
@@ -2435,7 +2443,7 @@ class TestCharacterAppearance:
         invite_player(client, h_gm, campaign_id, uid_owner)
         cid = make_character(client, h_owner, campaign_id)
         client.put(f"/api/characters/{cid}", json={"appearance": self.APPEARANCE}, headers=h_owner)
-        client.patch(f"/api/characters/{cid}/visibility", json={"is_visible": True}, headers=h_gm)
+        share_with_campaign(client, h_gm, "character", cid, campaign_id)
 
         h_other, uid_other = make_user(client, 3)
         invite_player(client, h_gm, campaign_id, uid_other)

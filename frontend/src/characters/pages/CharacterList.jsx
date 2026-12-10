@@ -10,7 +10,10 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import MainLayout from '../../shared/components/layout/MainLayout';
+import RevealControl from '@/shared/components/RevealControl';
+import VisibilityButton from '@/shared/components/VisibilityButton';
 import characterService from '../characterService';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useAuth } from '../../auth/AuthContext';
@@ -40,6 +43,8 @@ const CharacterList = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  // The character whose "Shared with" picker is open (grants, World vs campaign T6)
+  const [sharingTarget, setSharingTarget] = useState(null);
   const [playerView, setPlayerView] = useState(false);
 
   // Rest state
@@ -69,10 +74,9 @@ const CharacterList = () => {
     setLoading(false);
   };
 
-  const handleToggleVisibility = async (char) => {
-    const result = await characterService.toggleVisibility(char.id, !char.is_visible_to_players);
-    if (result.success) loadCharacters();
-    else setError(result.error);
+  // RevealControl saves the grants itself; this only keeps the card's shared marker in step.
+  const handleSharedChange = (charId, shared) => {
+    setCharacters(prev => prev.map(c => (c.id === charId ? { ...c, is_shared: shared } : c)));
   };
 
   const handleDelete = async () => {
@@ -140,9 +144,47 @@ const CharacterList = () => {
     }
   };
 
-  const visibleCharacters = displayAsPlayer
-    ? characters.filter(c => c.user_id === user?.id || c.is_visible_to_players)
+  // A real player's list is already filtered by the backend (their own + those shared with them; `is_shared` is a
+  // GM-only marker, so filtering on it hid every shared character — T6 QA). Only the GM's Player View filters here.
+  const visibleCharacters = isGm && playerView
+    ? characters.filter(c => c.user_id === user?.id || c.is_shared)
     : characters;
+
+  const mine = visibleCharacters.filter(c => c.user_id === user?.id);
+  const others = visibleCharacters.filter(c => c.user_id !== user?.id);
+  // GM: one sub-tab per player, so you can tell whose character is whose (T6 QA)
+  const byPlayer = [];
+  for (const c of others) {
+    let group = byPlayer.find(g => g.userId === c.user_id);
+    if (!group) {
+      group = { userId: c.user_id, name: c.owner_username || `Player ${c.user_id}`, characters: [] };
+      byPlayer.push(group);
+    }
+    group.characters.push(c);
+  }
+  byPlayer.sort((a, b) => a.name.localeCompare(b.name));
+
+  const renderGrid = (list, emptyText) => (list.length === 0 ? (
+    <p className="text-sm text-muted-foreground py-6">{emptyText}</p>
+  ) : (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {list.map((char) => (
+        <CharacterCard
+          key={char.id}
+          character={char}
+          isGm={isGm}
+          isOwner={char.user_id === user?.id}
+          displayAsPlayer={displayAsPlayer}
+          showCheckbox={isGm && !displayAsPlayer && !char.is_frozen}
+          isSelected={selectedIds.has(char.id)}
+          onToggleSelect={() => handleToggleSelect(char.id)}
+          onView={() => navigate(`/campaigns/${campaignId}/characters/${char.id}`)}
+          onOpenSharing={() => setSharingTarget(char)}
+          onDelete={() => setDeleteTarget(char)}
+        />
+      ))}
+    </div>
+  ));
 
   const selectedChars = visibleCharacters.filter(c => selectedIds.has(c.id));
   const allSelected = visibleCharacters.length > 0 && selectedIds.size === visibleCharacters.length;
@@ -164,7 +206,7 @@ const CharacterList = () => {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold">{isGm ? 'All Characters' : 'My Characters'}</h1>
+            <h1 className="text-2xl font-bold">{isGm ? 'All Characters' : 'Characters'}</h1>
             <p className="text-muted-foreground text-sm mt-1">
               {isGm ? 'Manage all player characters in your campaign' : 'Create and manage your adventurers'}
             </p>
@@ -249,26 +291,49 @@ const CharacterList = () => {
             <Swords className="h-16 w-16 opacity-20" />
             <p className="text-sm">No players have created characters yet.</p>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleCharacters.map((char) => (
-              <CharacterCard
-                key={char.id}
-                character={char}
-                isGm={isGm}
-                isOwner={char.user_id === user?.id}
-                displayAsPlayer={displayAsPlayer}
-                showCheckbox={isGm && !displayAsPlayer}
-                isSelected={selectedIds.has(char.id)}
-                onToggleSelect={() => handleToggleSelect(char.id)}
-                onView={() => navigate(`/campaigns/${campaignId}/characters/${char.id}`)}
-                onToggleVisibility={() => handleToggleVisibility(char)}
-                onDelete={() => setDeleteTarget(char)}
-              />
+        ) : !displayAsPlayer ? (
+          <Tabs defaultValue="all" className="space-y-4">
+            <TabsList className="flex-wrap h-auto">
+              <TabsTrigger value="all">All ({visibleCharacters.length})</TabsTrigger>
+              <TabsTrigger value="mine">Yours ({mine.length})</TabsTrigger>
+              {byPlayer.map(g => (
+                <TabsTrigger key={g.userId} value={`player-${g.userId}`}>{g.name} ({g.characters.length})</TabsTrigger>
+              ))}
+            </TabsList>
+            <TabsContent value="all">{renderGrid(visibleCharacters, 'No characters yet.')}</TabsContent>
+            <TabsContent value="mine">{renderGrid(mine, 'You have no characters in this campaign.')}</TabsContent>
+            {byPlayer.map(g => (
+              <TabsContent key={g.userId} value={`player-${g.userId}`}>{renderGrid(g.characters, '')}</TabsContent>
             ))}
+          </Tabs>
+        ) : (
+          <div className="space-y-6">
+            <section aria-label="Your characters" className="space-y-3">
+              <h2 className="text-lg font-semibold">Your characters</h2>
+              {renderGrid(mine, 'You have no characters in this campaign yet.')}
+            </section>
+            <section aria-label="Other characters" className="space-y-3">
+              <h2 className="text-lg font-semibold">Other characters</h2>
+              {renderGrid(others, 'No one has shared another character with you yet.')}
+            </section>
           </div>
         )}
       </div>
+
+      {sharingTarget && (
+        <Dialog open onOpenChange={open => { if (!open) setSharingTarget(null); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader><DialogTitle>Sharing — {sharingTarget.name}</DialogTitle></DialogHeader>
+            <RevealControl
+              worldId={sharingTarget.world_id}
+              contentType="character"
+              contentId={sharingTarget.id}
+              label="this character"
+              onSharedChange={shared => handleSharedChange(sharingTarget.id, shared)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* Delete confirmation dialog */}
       <Dialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
@@ -345,7 +410,7 @@ const CharacterList = () => {
   );
 };
 
-function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox, isSelected, onToggleSelect, onView, onToggleVisibility, onDelete }) {
+function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox, isSelected, onToggleSelect, onView, onOpenSharing, onDelete }) {
   return (
     <div
       className={cn(
@@ -374,15 +439,7 @@ function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox
       {/* GM controls */}
       {isGm && !displayAsPlayer && (
         <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
-          <button
-            className="p-1 rounded hover:bg-muted"
-            title={character.is_visible_to_players ? 'Visible to players' : 'Hidden from players'}
-            onClick={onToggleVisibility}
-          >
-            {character.is_visible_to_players
-              ? <Eye className="h-4 w-4 text-green-600" />
-              : <EyeOff className="h-4 w-4 text-muted-foreground" />}
-          </button>
+          <VisibilityButton onClick={onOpenSharing} shared={character.is_shared} name={character.name} size="xs" />
           <button
             className="p-1 rounded hover:bg-muted"
             title="Delete character"
@@ -394,7 +451,7 @@ function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox
       )}
 
       {/* Header */}
-      <div className={cn('flex items-start gap-2 pr-14', showCheckbox && 'pl-7')}>
+      <div className={cn('flex items-start gap-2', isGm && !displayAsPlayer ? 'pr-32' : 'pr-14', showCheckbox && 'pl-7')}>
         <div className="flex-1 min-w-0">
           <h3 className="font-semibold truncate">{character.name}</h3>
           <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -402,8 +459,12 @@ function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox
               {character.char_class}
             </span>
             <span className="text-xs text-muted-foreground">Level {character.level}</span>
-            {isGm && !displayAsPlayer && !character.is_visible_to_players && (
-              <Badge variant="secondary" className="text-xs">Hidden</Badge>
+            {character.superseded_by_id && (
+              <Badge variant="outline" className="text-xs">Older version</Badge>
+            )}
+            {character.is_frozen && <Badge variant="outline" className="text-xs">Frozen</Badge>}
+            {isGm && !displayAsPlayer && character.is_shared === false && (
+              <Badge variant="secondary" className="text-xs">Not shared</Badge>
             )}
           </div>
         </div>

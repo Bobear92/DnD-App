@@ -87,7 +87,7 @@ def _session_to_response(db: Session, session: SessionNote, user_id: int, role: 
     data["npc_links"] = _npc_links(db, world_id, session.id, user_id, role)
     data["location_links"] = _location_links(db, world_id, session.id, user_id, role)
     data["event_links"] = _event_links(db, world_id, session.id, user_id, role)
-    data["character_links"] = _character_links(db, session.id, role)
+    data["character_links"] = _character_links(db, world_id, session.id, user_id, role)
     return data
 
 
@@ -131,12 +131,14 @@ def _event_links(db: Session, world_id: int, session_id: int, user_id: int, role
     return result
 
 
-def _character_links(db: Session, session_id: int, role: str) -> List[SessionNoteCharacterResponse]:
-    # Character visibility is still its own flag until T6 of docs/tickets/world-vs-campaign.md.
+def _character_links(db: Session, world_id: int, session_id: int, user_id: int,
+                     role: str) -> List[SessionNoteCharacterResponse]:
+    # A character shows when the player may see it: their own, or shared with them (grants, T6).
+    char_view = vis.content_view(db, user_id, world_id, "character", role)
     result = []
     for link in db.query(SessionNoteCharacter).filter(SessionNoteCharacter.session_id == session_id).all():
         char = db.query(Character).filter(Character.id == link.character_id).first()
-        if char and (role == "gm" or char.is_visible_to_players):
+        if char and (char_view.can_see(char.id) or char.user_id == user_id):
             result.append(SessionNoteCharacterResponse(
                 id=link.id, session_id=link.session_id, character_id=link.character_id,
                 character_name=char.name, description=link.description, created_at=link.created_at,
@@ -428,7 +430,7 @@ def remove_event_link(db: Session, campaign_id: int, session_id: int, link_id: i
 
 def list_character_links(db: Session, campaign_id: int, session_id: int, user_id: int) -> List[SessionNoteCharacterResponse]:
     _, role = _require_readable(db, campaign_id, session_id, user_id)
-    return _character_links(db, session_id, role)
+    return _character_links(db, world_of_campaign(db, campaign_id), session_id, user_id, role)
 
 
 def add_character_link(db: Session, campaign_id: int, session_id: int, data: SessionNoteCharacterAdd, user_id: int) -> SessionNoteCharacterResponse:

@@ -1,5 +1,6 @@
 import re
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import func
 from fastapi import HTTPException, UploadFile, status
 from typing import List
 
@@ -7,17 +8,30 @@ from players.characters.models import Character, CharacterTimelineEvent, Charact
 from players.characters.schemas import (
     CharacterCreate, CharacterUpdate, CharacterGmUpdate,
     CharacterTimelineEventCreate, CharacterTimelineEventResponse,
-    CharacterNpcCreate, CharacterNpcResponse,
+    CharacterNpcCreate, CharacterNpcResponse, CharacterResponse,
+    CharacterMoveRequest, CharacterMovePreview,
     RestRequest, RestResponse, RestResultItem, InitiativeOption, InitiativeOptionsItem,
 )
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, CHARACTER_IMAGE, MUSIC
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_absolute_year
-from gm.worlds.access import world_of_campaign
+from gm.worlds.access import world_of_campaign, world_role
 from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
 from gm.campaigns.service import require_campaign_active
-from gm.worlds.visibility import content_view, grant_everything
+from gm.worlds.visibility import content_view, delete_grants, grant_everything, shared_ids
+from shared.enums import OwnerType
+from players.races.models import Race
+from players.backgrounds.models import Background
+from players.feats.models import Feat
+from players.classes.models import CharacterClass
+from shared.encyclopedia.spells.models import Spell
+from shared.encyclopedia.items.weapons.models import Weapon
+from shared.encyclopedia.items.armor.models import Armor
+from shared.encyclopedia.items.adventuring_gear.models import AdventuringGear
+from shared.encyclopedia.items.potions.models import Potion
+from shared.encyclopedia.items.food_drink.models import FoodDrink
+from shared.encyclopedia.items.magic_items.models import MagicItem
 
 
 # The top of the 5e XP table — the level-20 threshold. XP past it buys nothing (there is no
@@ -27,6 +41,10 @@ MAX_EXPERIENCE_POINTS = 355_000
 
 
 # ── Auth helpers ──────────────────────────────────────────────────────────────
+#
+# Who may see a character is decided in the WORLD, not the campaign (World vs campaign T6): its GM, its owner, and
+# anyone it is shared with through grants (content type 'character', gm/worlds/visibility.py). The grants belong to
+# the character, so a character moved from campaign A to B is still seen by whoever saw it in A.
 
 def _get_membership(db: Session, campaign_id: int, user_id: int) -> CampaignMember | None:
     return db.query(CampaignMember).filter(
@@ -35,37 +53,66 @@ def _get_membership(db: Session, campaign_id: int, user_id: int) -> CampaignMemb
     ).first()
 
 
-def _resolve_character_and_access(
-    db: Session, character_id: int, user_id: int, is_admin: bool
-) -> tuple[Character, CampaignMember | None, bool, bool]:
-    """Return (character, membership, is_gm, is_owner). Raises 404/403 as needed.
-
-    `is_admin` is deliberately NOT part of is_gm: an admin manages the base compendium and is not the GM of a campaign
-    they merely play in (security follow-up, post-deploy T2). The parameter stays only so callers are unchanged.
-    """
+def _get_character(db: Session, character_id: int) -> Character:
     character = db.query(Character).filter(Character.id == character_id).first()
     if not character:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Character not found")
-    membership = _get_membership(db, character.campaign_id, user_id)
-    if not membership:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
-    is_gm = membership.role == "gm"
-    is_owner = character.user_id == user_id
-    return character, membership, is_gm, is_owner
-
-
-def _strip_private_fields(character: Character, is_gm: bool, is_owner: bool) -> Character:
-    """Strip gm_notes and personal_notes based on caller's role."""
-    if not is_gm:
-        character.gm_notes = None
-    if not is_gm and not is_owner:
-        character.personal_notes = None
     return character
+
+
+def _resolve_character_and_access(
+    db: Session, character_id: int, user_id: int, is_admin: bool
+) -> tuple[Character, int, bool, bool]:
+    """Return (character, world_id, is_gm, is_owner). 404 when missing; 403 for anyone with no place in its world.
+
+    This does NOT say the caller may READ it — a player of the world needs a grant too (`_require_readable`).
+    `is_admin` is deliberately NOT part of is_gm: an admin manages the base compendium and is not the GM of a campaign
+    they merely play in (security follow-up, post-deploy T2). The parameter stays only so callers are unchanged.
+    """
+    character = _get_character(db, character_id)
+    world_id = world_of_campaign(db, character.campaign_id)
+    role = world_role(db, world_id, user_id)
+    if role is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
+    return character, world_id, role == "gm", character.user_id == user_id
+
+
+def _require_readable(db: Session, character: Character, world_id: int, user_id: int, is_gm: bool,
+                      is_owner: bool) -> None:
+    if not (is_gm or is_owner):
+        content_view(db, user_id, world_id, "character", "player").require(character.id)
+
+
+def _serialize(character: Character, world_id: int, is_gm: bool, is_owner: bool, shared: bool | None = None) -> dict:
+    """The response for one caller. Built as a dict: the ORM row is never blanked (one autoflush away from erasing
+    gm_notes — the T5 lesson). gm_notes is the GM's; personal_notes its owner's and the GM's."""
+    data = CharacterResponse.model_validate(character).model_dump()
+    data["world_id"] = world_id
+    data["owner_username"] = character.owner_username
+    data["is_shared"] = shared if is_gm else None
+    if not is_gm:
+        data["gm_notes"] = None
+    if not is_gm and not is_owner:
+        data["personal_notes"] = None
+    return data
+
+
+def _is_shared(db: Session, world_id: int, character_id: int) -> bool:
+    return character_id in shared_ids(db, world_id, "character", [character_id])
+
+
+FROZEN_DETAIL = "This character is frozen (an older version); the GM must unfreeze it first"
+
+
+def _require_not_frozen(character: Character) -> None:
+    """A frozen character — the older version a move leaves behind — is read-only until the GM unfreezes it."""
+    if character.is_frozen:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=FROZEN_DETAIL)
 
 
 # ── Character CRUD ────────────────────────────────────────────────────────────
 
-def create_character(character_data: CharacterCreate, user_id: int, db: Session) -> Character:
+def create_character(character_data: CharacterCreate, user_id: int, db: Session) -> dict:
     membership = _get_membership(db, character_data.campaign_id, user_id)
     if not membership:
         raise HTTPException(
@@ -96,16 +143,19 @@ def create_character(character_data: CharacterCreate, user_id: int, db: Session)
         experience_points=min(MAX_EXPERIENCE_POINTS, max(0, character_data.experience_points or 0)),
         user_id=user_id,
         campaign_id=character_data.campaign_id,
-        is_visible_to_players=False,
     )
 
     db.add(new_character)
     db.commit()
     db.refresh(new_character)
-    return new_character
+    # A new character is shared with nobody (everything starts hidden).
+    return _serialize(new_character, world_of_campaign(db, new_character.campaign_id), membership.role == "gm",
+                      True, shared=False)
 
 
-def get_characters_for_user(user_id: int, campaign_id: int, is_admin: bool, db: Session) -> list[Character]:
+def get_characters_for_user(user_id: int, campaign_id: int, is_admin: bool, db: Session) -> list[dict]:
+    """The characters IN this campaign that the caller may see: all of them for the GM; for a player their own plus
+    those shared with them (or with any campaign of the world they are in)."""
     membership = _get_membership(db, campaign_id, user_id)
     if not membership:
         raise HTTPException(
@@ -114,55 +164,36 @@ def get_characters_for_user(user_id: int, campaign_id: int, is_admin: bool, db: 
         )
 
     is_gm = membership.role == "gm"
-
-    if is_gm:
-        return db.query(Character).filter(Character.campaign_id == campaign_id).all()
-
-    characters = db.query(Character).filter(
-        Character.campaign_id == campaign_id,
-        (Character.user_id == user_id) | (Character.is_visible_to_players == True)
-    ).all()
-    for c in characters:
-        is_owner = c.user_id == user_id
-        _strip_private_fields(c, is_gm=False, is_owner=is_owner)
-    return characters
+    world_id = world_of_campaign(db, campaign_id)
+    query = db.query(Character).filter(Character.campaign_id == campaign_id)
+    if not is_gm:
+        visible = content_view(db, user_id, world_id, "character", "player").visible_ids()
+        query = query.filter((Character.user_id == user_id) | (Character.id.in_(visible)))
+    characters = query.order_by(Character.id).all()
+    shared = shared_ids(db, world_id, "character", [c.id for c in characters]) if is_gm else set()
+    return [_serialize(c, world_id, is_gm, c.user_id == user_id, shared=c.id in shared) for c in characters]
 
 
-def get_character_by_id(character_id: int, user_id: int, is_admin: bool, db: Session) -> Character:
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Character not found")
-
-    membership = _get_membership(db, character.campaign_id, user_id)
-    if not membership:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
-
-    is_gm = membership.role == "gm"
-    is_owner = character.user_id == user_id
-
-    if not (is_gm or is_owner or character.is_visible_to_players):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
-
-    return _strip_private_fields(character, is_gm, is_owner)
+def get_character_by_id(character_id: int, user_id: int, is_admin: bool, db: Session) -> dict:
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    _require_readable(db, character, world_id, user_id, is_gm, is_owner)
+    return _serialize(character, world_id, is_gm, is_owner,
+                      shared=_is_shared(db, world_id, character.id) if is_gm else None)
 
 
-def update_character(character_id: int, character_data: CharacterUpdate | CharacterGmUpdate, user_id: int, is_admin: bool, db: Session) -> Character:
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Character not found")
-
-    membership = _get_membership(db, character.campaign_id, user_id)
-    if not membership:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
-
-    is_gm = membership.role == "gm"
-    is_owner = character.user_id == user_id
+def update_character(character_id: int, character_data: CharacterUpdate | CharacterGmUpdate, user_id: int, is_admin: bool, db: Session) -> dict:
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only update your own characters")
     require_campaign_active(db, character.campaign_id)
 
     update_fields = character_data.model_dump(exclude_unset=True)
+    # Only the GM freezes / unfreezes. While frozen, the GM may change only that (and their own notes).
+    if not is_gm:
+        update_fields.pop("is_frozen", None)
+    if character.is_frozen and (not is_gm or set(update_fields) - {"is_frozen", "gm_notes"}):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=FROZEN_DETAIL)
 
     # character_data is MERGED into what is stored, never replaced. The sheet sends the whole blob,
     # so under replace semantics a frontend bug that dropped a key (inventory, feats, spell_slots…)
@@ -184,10 +215,9 @@ def update_character(character_id: int, character_data: CharacterUpdate | Charac
     if update_fields.get("experience_points") is not None:
         update_fields["experience_points"] = min(MAX_EXPERIENCE_POINTS, max(0, update_fields["experience_points"]))
 
-    # Only GM may set gm_notes or is_visible_to_players
+    # Only the GM may set gm_notes (who may SEE the character is the grants API, not this route)
     if not is_gm:
         update_fields.pop("gm_notes", None)
-        update_fields.pop("is_visible_to_players", None)
 
     # Only the owner (or GM with same account) should set personal_notes;
     # a non-owner GM may read personal_notes but shouldn't overwrite them.
@@ -199,115 +229,237 @@ def update_character(character_id: int, character_data: CharacterUpdate | Charac
 
     db.commit()
     db.refresh(character)
-    return _strip_private_fields(character, is_gm, is_owner)
+    return _serialize(character, world_id, is_gm, is_owner,
+                      shared=_is_shared(db, world_id, character.id) if is_gm else None)
 
 
 def delete_character(character_id: int, user_id: int, is_admin: bool, db: Session):
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Character not found")
-
-    membership = _get_membership(db, character.campaign_id, user_id)
-    if not membership:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
-
-    is_gm = membership.role == "gm"
+    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
     require_campaign_active(db, character.campaign_id)
-    is_owner = character.user_id == user_id
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only delete your own characters")
+    if not is_gm:
+        _require_not_frozen(character)
 
+    delete_grants(db, "character", character.id)
     db.delete(character)
     db.commit()
 
 
-def toggle_character_visibility(character_id: int, is_visible: bool, user_id: int, is_admin: bool, db: Session):
-    character = db.query(Character).filter(Character.id == character_id).first()
-    if not character:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Character not found")
+# ── Moving a character to another campaign of its world (T6) ──────────────────
 
-    membership = _get_membership(db, character.campaign_id, user_id)
-    is_gm = membership is not None and membership.role == "gm"
+# Campaign homebrew a character can name. Each row: (model, label, the names this character uses). Feats and items are
+# SNAPSHOTS on the sheet, so they keep working after a move — the warning says the new campaign reads them differently.
+def _names(values) -> list[str]:
+    out = []
+    for v in values or []:
+        name = v.get("name") if isinstance(v, dict) else v
+        if isinstance(name, str) and name.strip():
+            out.append(name)
+    return out
 
-    if not is_gm:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only GMs can change character visibility")
 
-    character.is_visible_to_players = is_visible
+_SPELL_LISTS = ("cantrips", "known_spells", "prepared_spells", "spellbook", "subclass_cantrips")
+
+_HOMEBREW_BY_NAME = (
+    (Race, "Race", lambda c, cd: _names([c.race])),
+    (Background, "Background", lambda c, cd: _names([c.background])),
+    (CharacterClass, "Class", lambda c, cd: _names([c.char_class])),
+    (Feat, "Feat", lambda c, cd: _names(cd.get("feats"))),
+    (Spell, "Spell", lambda c, cd: sorted({n for key in _SPELL_LISTS for n in _names(cd.get(key))})),
+)
+
+# Inventory entries point at their encyclopedia row by `category` slug + `source_id`.
+_ITEM_MODELS = {
+    "weapons": Weapon, "armor": Armor, "adventuring-gear": AdventuringGear, "potions": Potion,
+    "magic-items": MagicItem, "food-drink": FoodDrink,
+}
+
+
+def _campaign_row_names(db: Session, model, campaign_id: int, names) -> set[str]:
+    if not names:
+        return set()
+    rows = db.query(model.name).filter(model.owner_type == OwnerType.campaign, model.owner_id == campaign_id,
+                                       model.name.in_(list(names))).all()
+    return {n for (n,) in rows}
+
+
+def _homebrew_warnings(db: Session, character: Character, source: Campaign, target: Campaign) -> list[str]:
+    """One warning per piece of the SOURCE campaign's homebrew (or override) that this character uses, saying what the
+    target campaign has under that name instead."""
+    cd = character.character_data or {}
+    found: list[tuple[str, str, object]] = []
+    for model, label, names_of in _HOMEBREW_BY_NAME:
+        for name in sorted(_campaign_row_names(db, model, source.id, names_of(character, cd))):
+            found.append((label, name, model))
+    by_category: dict[str, set] = {}
+    for entry in cd.get("inventory") or []:
+        if isinstance(entry, dict) and entry.get("category") in _ITEM_MODELS and isinstance(entry.get("source_id"), int):
+            by_category.setdefault(entry["category"], set()).add(entry["source_id"])
+    for category, ids in by_category.items():
+        model = _ITEM_MODELS[category]
+        rows = db.query(model.name).filter(model.id.in_(ids), model.owner_type == OwnerType.campaign,
+                                           model.owner_id == source.id).all()
+        for name in sorted({n for (n,) in rows}):
+            found.append(("Item", name, model))
+
+    warnings = []
+    for label, name, model in found:
+        if _campaign_row_names(db, model, target.id, [name]):
+            instead = f"{target.name} has its own version"
+        elif db.query(model.id).filter(model.owner_type == OwnerType.system, model.name == name).first():
+            instead = f"{target.name} uses the base rules version"
+        else:
+            instead = f"{target.name} has nothing by that name"
+        keeps = " (the sheet keeps its saved copy)" if label in ("Feat", "Item") else ""
+        warnings.append(f"{label} '{name}' is {source.name} homebrew; {instead}{keeps}.")
+    return warnings
+
+
+_NOT_COPIED = {"id", "campaign_id", "created_at", "updated_at", "is_frozen", "superseded_by_id", "superseded_at"}
+
+
+def move_character(db: Session, character_id: int, data: CharacterMoveRequest, user_id: int) -> CharacterMovePreview:
+    """GM only. "Move" a character to another campaign of the SAME world by COPYING it (Robert, 2026-12-09).
+
+    The copy is a new character in the target campaign — same owner, sheet, story links (NPCs, timeline events) — and
+    is shared with NOBODY: like any new character it starts hidden. The original stays in its campaign, FROZEN (read-
+    only until the GM unfreezes it) and pointing at the copy (`superseded_by_id`); it keeps its own sharing.
+
+    Blocked: an ended target, a different edition (the sheet's mechanics are edition-specific), or a frozen character
+    (move its newer version). Warned, and the GM may move anyway: campaign homebrew the character uses, and an owner who
+    is not a player in the target campaign. `dry_run` returns the preview and changes nothing.
+    """
+    character = _get_character(db, character_id)
+    world_id = world_of_campaign(db, character.campaign_id)
+    if world_role(db, world_id, user_id) != "gm":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the GM can move a character")
+    target = db.query(Campaign).filter(Campaign.id == data.campaign_id).first()
+    if target is None or target.world_id != world_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="A character can only move to another campaign of the same world")
+    if target.id == character.campaign_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The character is already in that campaign")
+    source = db.query(Campaign).filter(Campaign.id == character.campaign_id).first()
+
+    blocked = None
+    if character.is_frozen:
+        blocked = f"{character.name} is a frozen older version; move its newer version instead (or unfreeze it first)."
+    elif target.status == "ended":
+        blocked = f"{target.name} has ended; reopen it before moving a character into it."
+    elif (source.edition or "5e") != (target.edition or "5e"):
+        blocked = (f"{target.name} plays {target.edition or '5e'} and {character.name} was built for "
+                   f"{source.edition or '5e'}; a character cannot change edition.")
+
+    warnings = _homebrew_warnings(db, character, source, target)
+    if not _get_membership(db, target.id, character.user_id):
+        warnings.append(f"{character.owner_username or 'Its player'} is not a player in {target.name}: until they "
+                        f"accept an invite they cannot open that campaign, so they will not find this character.")
+
+    preview = CharacterMovePreview(character_id=character.id, from_campaign_id=source.id, to_campaign_id=target.id,
+                                   blocked=blocked, warnings=warnings)
+    if data.dry_run:
+        return preview
+    if blocked:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=blocked)
+
+    fields = {c.name: getattr(character, c.name) for c in Character.__table__.columns if c.name not in _NOT_COPIED}
+    fields["character_data"] = dict(character.character_data or {})
+    if character.appearance is not None:
+        fields["appearance"] = dict(character.appearance)
+    copy = Character(**fields, campaign_id=target.id)
+    db.add(copy)
+    db.flush()
+    for link in db.query(CharacterNpc).filter(CharacterNpc.character_id == character.id).all():
+        db.add(CharacterNpc(character_id=copy.id, npc_id=link.npc_id, description=link.description))
+    for link in db.query(CharacterTimelineEvent).filter(CharacterTimelineEvent.character_id == character.id).all():
+        db.add(CharacterTimelineEvent(character_id=copy.id, event_id=link.event_id, description=link.description))
+    character.is_frozen = True
+    character.superseded_by_id = copy.id
+    character.superseded_at = func.now()
     db.commit()
+    preview.moved = True
+    preview.new_character_id = copy.id
+    return preview
 
 
 # ── Character image ───────────────────────────────────────────────────────────
 
 async def upload_character_image(db: Session, character_id: int, file: UploadFile, user_id: int, is_admin: bool) -> Character:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can upload an image")
+    _require_not_frozen(character)
 
-    if character.image_path:
-        delete_upload(character.image_path)
+    # Only a file this character uploaded is deleted: a moved copy shares its original's portrait key.
+    delete_owned_upload(character.image_path, CHARACTER_IMAGE, character_id)
 
     image_path = await save_upload(file, CHARACTER_IMAGE, character_id)
     character.image_path = image_path
     db.commit()
     db.refresh(character)
-    return _strip_private_fields(character, is_gm, is_owner)
+    return _serialize(character, world_id, is_gm, is_owner,
+                      shared=_is_shared(db, world_id, character.id) if is_gm else None)
 
 
 def delete_character_image(db: Session, character_id: int, user_id: int, is_admin: bool) -> Character:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can delete the image")
+    _require_not_frozen(character)
 
     if character.image_path:
-        delete_upload(character.image_path)
+        delete_owned_upload(character.image_path, CHARACTER_IMAGE, character_id)
         character.image_path = None
         db.commit()
         db.refresh(character)
-    return _strip_private_fields(character, is_gm, is_owner)
+    return _serialize(character, world_id, is_gm, is_owner,
+                      shared=_is_shared(db, world_id, character.id) if is_gm else None)
 
 
 # ── Character theme music ─────────────────────────────────────────────────────
 
 async def upload_character_music(db: Session, character_id: int, file: UploadFile, user_id: int, is_admin: bool) -> Character:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can upload music")
+    _require_not_frozen(character)
 
     delete_owned_upload(character.theme_music_url, MUSIC, "characters", character_id)
 
     character.theme_music_url = await save_upload(file, MUSIC, "characters", character_id)
     db.commit()
     db.refresh(character)
-    return _strip_private_fields(character, is_gm, is_owner)
+    return _serialize(character, world_id, is_gm, is_owner,
+                      shared=_is_shared(db, world_id, character.id) if is_gm else None)
 
 
 def delete_character_music(db: Session, character_id: int, user_id: int, is_admin: bool) -> Character:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can delete music")
+    _require_not_frozen(character)
 
     if character.theme_music_url:
         delete_owned_upload(character.theme_music_url, MUSIC, "characters", character_id)
         character.theme_music_url = None
         db.commit()
         db.refresh(character)
-    return _strip_private_fields(character, is_gm, is_owner)
+    return _serialize(character, world_id, is_gm, is_owner,
+                      shared=_is_shared(db, world_id, character.id) if is_gm else None)
 
 
 # ── Character timeline events ─────────────────────────────────────────────────
 
 def get_character_timeline_events(db: Session, character_id: int, user_id: int, is_admin: bool) -> List[CharacterTimelineEventResponse]:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    _require_readable(db, character, world_id, user_id, is_gm, is_owner)
 
-    if not (is_gm or is_owner or character.is_visible_to_players):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
-
-    world_id = world_of_campaign(db, character.campaign_id)
     role = "gm" if is_gm else "player"
     event_view = content_view(db, user_id, world_id, "timeline_event", role)
     dating = EraDating(db, world_id, user_id, role)
@@ -340,6 +492,7 @@ def create_character_timeline_event(
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can add timeline events")
+    _require_not_frozen(character)
 
     world_id = world_of_campaign(db, character.campaign_id)
     absolute_year = _resolve_absolute_year(db, world_id, data.era_id, data.year)
@@ -391,6 +544,7 @@ def remove_character_timeline_event(db: Session, character_id: int, link_id: int
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can remove timeline events")
+    _require_not_frozen(character)
 
     link = db.query(CharacterTimelineEvent).filter(
         CharacterTimelineEvent.id == link_id,
@@ -406,17 +560,15 @@ def remove_character_timeline_event(db: Session, character_id: int, link_id: int
 # ── Character NPCs ────────────────────────────────────────────────────────────
 
 def get_character_npcs(db: Session, character_id: int, user_id: int, is_admin: bool) -> List[CharacterNpcResponse]:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-
-    if not (is_gm or is_owner or character.is_visible_to_players):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this character")
+    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
+    _require_readable(db, character, world_id, user_id, is_gm, is_owner)
 
     links = db.query(CharacterNpc).filter(
         CharacterNpc.character_id == character_id
     ).all()
 
     # NPCs are world content: a player sees one (and its sections) only as the GM has shared it.
-    npc_view = content_view(db, user_id, world_of_campaign(db, character.campaign_id), "npc",
+    npc_view = content_view(db, user_id, world_id, "npc",
                             role="gm" if is_gm else "player")
     result = []
     for link in links:
@@ -446,6 +598,7 @@ def create_character_npc(
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can add NPCs")
+    _require_not_frozen(character)
 
     try:
         npc_status = NPCStatus(data.status) if data.status else NPCStatus.alive
@@ -500,6 +653,7 @@ def remove_character_npc(db: Session, character_id: int, link_id: int, user_id: 
 
     if not (is_gm or is_owner):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can remove NPCs")
+    _require_not_frozen(character)
 
     link = db.query(CharacterNpc).filter(
         CharacterNpc.id == link_id,
@@ -730,6 +884,7 @@ def get_initiative_options(
     characters = db.query(Character).filter(
         Character.id.in_(character_ids),
         Character.campaign_id == campaign_id,
+        Character.is_frozen.is_(False),  # a frozen older version neither rests nor rolls initiative
     ).all()
 
     results = []
@@ -1203,6 +1358,7 @@ def apply_rest(
     characters = db.query(Character).filter(
         Character.id.in_(rest_data.character_ids),
         Character.campaign_id == campaign_id,
+        Character.is_frozen.is_(False),  # a frozen older version neither rests nor rolls initiative
     ).all()
 
     applied_to = []

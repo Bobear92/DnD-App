@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
   ChevronLeft, Eye, EyeOff, Trash2, Save, RotateCcw, TrendingUp, Star, Plus, Wand2, Shield,
-  Sword, Swords, Zap, BookOpen, Music, User, X, Upload, Clock, ArrowUpRight,
+  Sword, Swords, Zap, BookOpen, Music, User, X, Upload, Clock, ArrowUpRight, ArrowRightLeft, Lock, Unlock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +18,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import MainLayout from '../../shared/components/layout/MainLayout';
+import RevealControl from '@/shared/components/RevealControl';
+import VisibilityButton from '@/shared/components/VisibilityButton';
+import MoveCharacterDialog from '@/characters/components/MoveCharacterDialog';
 import MusicPlayer from '../../shared/components/MusicPlayer';
 import AppearanceCard from '../components/appearance/AppearanceCard';
 import { cleanAppearance } from '../components/appearance/appearanceData';
@@ -190,13 +193,16 @@ function useSection(initial) {
 export default function CharacterDetail() {
   const navigate = useNavigate();
   const { campaignId, characterId } = useParams();
-  const { campaign } = useCampaign();
+  const { campaign, enterCampaign } = useCampaign();
   const { user } = useAuth();
 
   const [character, setCharacter] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // GM: the "Shared with" picker (grants) and the move-to-another-campaign dialog (World vs campaign T6)
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [playerView, setPlayerView] = useState(false);
   const [gmEdit, setGmEdit] = useState(false); // GM Edit toggle: unlocks permanent choices (Epic 1)
   const [featuresSubTab, setFeaturesSubTab] = useState('class'); // 'class' | 'feats'
@@ -264,9 +270,11 @@ export default function CharacterDetail() {
 
   const isGm = campaign?.userRole === 'gm';
   const isOwner = character?.user_id === user?.id;
-  const canEdit = isOwner || isGm;
+  // A frozen character (the older version a move leaves behind) is read-only until the GM unfreezes it (T6).
+  const frozen = !!character?.is_frozen;
+  const canEdit = !frozen && (isOwner || isGm);
   const displayAsPlayer = !isGm || playerView;
-  const showEditable = isOwner || (isGm && !playerView);
+  const showEditable = !frozen && (isOwner || (isGm && !playerView));
   const showPersonalNotes = isOwner || (isGm && !playerView);
 
   useEffect(() => { load(); }, [characterId]);
@@ -438,9 +446,17 @@ export default function CharacterDetail() {
     );
   };
 
-  const handleToggleVisibility = async () => {
-    const result = await characterService.toggleVisibility(character.id, !character.is_visible_to_players);
-    if (result.success) load();
+  // A move COPIES the character: enter the target campaign (the GM is the GM of every campaign in the world) and
+  // open the new copy there. This one stays behind, frozen, as the older version.
+  const handleMoved = (preview, target) => {
+    setMoveOpen(false);
+    if (target) enterCampaign?.({ ...target, userRole: 'gm' });
+    navigate(`/campaigns/${target?.id ?? campaignId}/characters/${preview?.new_character_id ?? character.id}`);
+  };
+
+  const handleToggleFrozen = async () => {
+    const result = await characterService.updateCharacter(characterId, { is_frozen: !frozen });
+    if (result.success) setCharacter(prev => ({ ...prev, is_frozen: result.data.is_frozen }));
     else setError(result.error);
   };
 
@@ -806,15 +822,16 @@ export default function CharacterDetail() {
             )}
             {isGm && !displayAsPlayer && (
               <>
-                <button
-                  onClick={handleToggleVisibility}
-                  title={character.is_visible_to_players ? 'Visible to players' : 'Hidden from players'}
-                  className="p-2 rounded hover:bg-muted"
-                >
-                  {character.is_visible_to_players
-                    ? <Eye className="h-4 w-4 text-green-600" />
-                    : <EyeOff className="h-4 w-4 text-muted-foreground" />}
-                </button>
+                <VisibilityButton onClick={() => setSharingOpen(true)} shared={character.is_shared} />
+                {!frozen && (
+                  <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)} data-testid="move-character">
+                    <ArrowRightLeft className="h-4 w-4 mr-1" /> Move
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={handleToggleFrozen} data-testid="toggle-frozen">
+                  {frozen ? <Unlock className="h-4 w-4 mr-1" /> : <Lock className="h-4 w-4 mr-1" />}
+                  {frozen ? 'Unfreeze' : 'Freeze'}
+                </Button>
                 <button onClick={() => setDeleteOpen(true)} className="p-2 rounded hover:bg-muted">
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </button>
@@ -822,6 +839,20 @@ export default function CharacterDetail() {
             )}
           </div>
         </div>
+
+        {(character.superseded_by_id || frozen) && (
+          <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm"
+            data-testid="older-version-banner">
+            <Lock className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
+            <span>
+              {character.superseded_by_id
+                ? `This is an older version of ${character.name}: they moved to another campaign${
+                  character.superseded_at ? ` on ${new Date(character.superseded_at).toLocaleDateString()}` : ''}.`
+                : `${character.name} is frozen.`}
+              {frozen ? ' It is read-only until the GM unfreezes it.' : ''}
+            </span>
+          </div>
+        )}
 
         {error && (
           <div className="rounded-md bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 text-sm">
@@ -2389,6 +2420,25 @@ export default function CharacterDetail() {
           </SpellFocusProvider>
         )}
       </div>
+
+      {sharingOpen && (
+        <Dialog open onOpenChange={open => { if (!open) setSharingOpen(false); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader><DialogTitle>Sharing — {character.name}</DialogTitle></DialogHeader>
+            <RevealControl
+              worldId={character.world_id}
+              contentType="character"
+              contentId={character.id}
+              label="this character"
+              onSharedChange={shared => setCharacter(prev => ({ ...prev, is_shared: shared }))}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {moveOpen && (
+        <MoveCharacterDialog character={character} onClose={() => setMoveOpen(false)} onMoved={handleMoved} />
+      )}
 
       {/* Delete dialog */}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>

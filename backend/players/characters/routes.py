@@ -4,14 +4,14 @@ from typing import List
 
 from players.characters.schemas import (
     CharacterCreate, CharacterGmUpdate, CharacterResponse,
-    CharacterListItem, ToggleVisibilityRequest,
+    CharacterListItem, CharacterMoveRequest, CharacterMovePreview,
     CharacterTimelineEventCreate, CharacterTimelineEventResponse,
     CharacterNpcCreate, CharacterNpcResponse,
     RestRequest, RestResponse, InitiativeOptionsItem,
 )
 from players.characters.service import (
     create_character, get_characters_for_user, get_character_by_id,
-    update_character, delete_character, toggle_character_visibility,
+    update_character, delete_character, move_character,
     upload_character_image, delete_character_image,
     upload_character_music, delete_character_music,
     get_character_timeline_events, create_character_timeline_event, remove_character_timeline_event,
@@ -88,7 +88,7 @@ def update_character_endpoint(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Update a character. Players may update their own fields; GMs may also update gm_notes and visibility."""
+    """Update a character. Players may update their own fields; GMs may also update gm_notes."""
     return update_character(character_id, character_data, current_user.id, current_user.is_admin, db)
 
 
@@ -101,16 +101,16 @@ def delete_character_endpoint(
     delete_character(character_id, current_user.id, current_user.is_admin, db)
 
 
-@router.patch("/{character_id}/visibility", status_code=status.HTTP_200_OK)
-def toggle_visibility(
+@router.post("/{character_id}/move", response_model=CharacterMovePreview)
+def move_character_endpoint(
     character_id: int,
-    visibility_data: ToggleVisibilityRequest,
+    move: CharacterMoveRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Toggle character visibility to other players (GM only)."""
-    toggle_character_visibility(character_id, visibility_data.is_visible, current_user.id, current_user.is_admin, db)
-    return {"message": "Character visibility updated"}
+    """GM only: move a character to another campaign of the same world. `dry_run` previews (blocked reason +
+    warnings) without moving. Who may see the character is the world's grants API (content type 'character')."""
+    return move_character(db, character_id, move, current_user.id)
 
 
 # ── Character image ───────────────────────────────────────────────────────────

@@ -834,3 +834,102 @@ class TestLeakSession:
                 | ((ContentGrant.grantee_type == "campaign") & (ContentGrant.grantee_id == cid))).count() == 0
         finally:
             db.close()
+
+
+class TestLeakCharacter:
+    """A character is shared through grants (T6), all or nothing. An unshared character is never listed or read —
+    nor its NPCs and timeline events — nor named as a session's character link. Its owner always sees it; gm_notes go
+    to no one but the GM, personal_notes to no one but the owner and the GM."""
+
+    def _character(self, client, h, cid, name, **fields):
+        r = client.post("/api/characters", headers=h, json={"name": name, "race": "Human", "char_class": "Fighter",
+                                                            "campaign_id": cid, **fields})
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def _two_players(self, client):
+        h_gm, h_p, uid_p, cid = _player_setup(client)
+        h_o, uid_o = make_user(client, 3)
+        invite_player(client, h_gm, cid, uid_o)
+        return h_gm, h_p, uid_p, h_o, uid_o, cid
+
+    def test_unshared_character_never_listed_or_read(self, client):
+        h_gm, h_p, _, h_o, _, cid = self._two_players(client)
+        secret = self._character(client, h_o, cid, "Shadow Vex")
+        assert "Shadow Vex" not in client.get(f"/api/characters/campaign/{cid}", headers=h_p).text
+        for path in ("", "/npcs", "/timeline-events"):
+            assert client.get(f"/api/characters/{secret}{path}", headers=h_p).status_code == 403
+        # The owner and the GM always see it
+        assert client.get(f"/api/characters/{secret}", headers=h_o).status_code == 200
+        assert client.get(f"/api/characters/{secret}", headers=h_gm).status_code == 200
+
+    def test_all_or_nothing_private_notes_never(self, client):
+        h_gm, h_p, _, h_o, _, cid = self._two_players(client)
+        char = self._character(client, h_o, cid, "Shadow Vex", backstory="Raised by wolves",
+                               personal_notes="I am the heir")
+        client.put(f"/api/characters/{char}", json={"gm_notes": "doomed"}, headers=h_gm)
+        share_with_campaign(client, h_gm, "character", char, cid)
+        got = client.get(f"/api/characters/{char}", headers=h_p)
+        assert got.status_code == 200
+        data = got.json()
+        assert data["backstory"] == "Raised by wolves"
+        assert data["gm_notes"] is None and data["personal_notes"] is None and data["is_shared"] is None
+        assert "doomed" not in got.text and "heir" not in got.text
+        listed = client.get(f"/api/characters/campaign/{cid}", headers=h_p)
+        assert "doomed" not in listed.text and "heir" not in listed.text
+        # The redaction never touched the row: the owner and the GM still read their notes
+        assert client.get(f"/api/characters/{char}", headers=h_o).json()["personal_notes"] == "I am the heir"
+        gm = client.get(f"/api/characters/{char}", headers=h_gm).json()
+        assert gm["gm_notes"] == "doomed" and gm["personal_notes"] == "I am the heir"
+        wid = gm["world_id"]
+        r = client.put(f"/api/gm/worlds/{wid}/grants/character/{char}", headers=h_gm,
+                       json={"grantee_type": "campaign", "grantee_id": cid, "piece": True, "sections": ["stats"]})
+        assert r.status_code == 422  # a character has no sections
+
+    def test_shared_with_one_player_only(self, client):
+        h_gm, h_p, uid_p, h_o, uid_o, cid = self._two_players(client)
+        h_t, uid_t = make_user(client, 4)
+        invite_player(client, h_gm, cid, uid_t)
+        char = self._character(client, h_o, cid, "Shadow Vex")
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        share(client, h_gm, wid, "character", char, user_id=uid_p)
+        assert client.get(f"/api/characters/{char}", headers=h_p).status_code == 200
+        assert client.get(f"/api/characters/{char}", headers=h_t).status_code == 403
+        assert "Shadow Vex" not in client.get(f"/api/characters/campaign/{cid}", headers=h_t).text
+
+    def test_another_worlds_player_gets_nothing(self, client):
+        h_gm, _, _, h_o, _, cid = self._two_players(client)
+        char = self._character(client, h_o, cid, "Shadow Vex")
+        share_with_campaign(client, h_gm, "character", char, cid)
+        h_x, _ = make_user(client, 5)
+        make_campaign(client, h_x, name="Elsewhere")
+        assert client.get(f"/api/characters/{char}", headers=h_x).status_code == 403
+
+    def test_session_never_names_a_hidden_character(self, client):
+        h_gm, h_p, _, h_o, _, cid = self._two_players(client)
+        hidden = self._character(client, h_o, cid, "Shadow Vex")
+        mine = self._character(client, h_p, cid, "My Hero")
+        s = client.post(f"/api/gm/campaigns/{cid}/sessions", json={"title": "S1", "share_with_campaign": True},
+                        headers=h_gm).json()["id"]
+        for char in (hidden, mine):
+            r = client.post(f"/api/gm/campaigns/{cid}/sessions/{s}/characters", json={"character_id": char},
+                            headers=h_gm)
+            assert r.status_code == 201, r.text
+        base = f"/api/gm/campaigns/{cid}/sessions/{s}"
+        got = client.get(base, headers=h_p)
+        assert "Shadow Vex" not in got.text
+        assert [c["character_name"] for c in got.json()["character_links"]] == ["My Hero"]
+        assert [c["character_name"] for c in client.get(f"{base}/characters", headers=h_p).json()] == ["My Hero"]
+        share_with_campaign(client, h_gm, "character", hidden, cid)
+        assert len(client.get(base, headers=h_p).json()["character_links"]) == 2
+        assert len(client.get(base, headers=h_gm).json()["character_links"]) == 2
+
+    def test_delete_takes_its_grants(self, client):
+        h_gm, _, _, h_o, _, cid = self._two_players(client)
+        char = self._character(client, h_o, cid, "Shadow Vex")
+        share_with_campaign(client, h_gm, "character", char, cid)
+        assert client.delete(f"/api/characters/{char}", headers=h_o).status_code == 204
+        from gm.worlds.models import ContentGrant
+        with _SessionLocal() as db:
+            assert db.query(ContentGrant).filter(ContentGrant.content_type == "character",
+                                                 ContentGrant.content_id == char).count() == 0

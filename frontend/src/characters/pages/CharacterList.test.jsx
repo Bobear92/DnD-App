@@ -12,10 +12,17 @@ vi.mock('react-router-dom', async () => ({
   useParams: () => ({ campaignId: '5' }),
   useNavigate: () => mockNavigate,
 }));
+// The real picker has its own tests (RevealControl.test.jsx); here we only check what opens it.
+vi.mock('@/shared/components/RevealControl', () => ({
+  default: ({ contentType, contentId, worldId, onSharedChange }) => (
+    <div data-testid="reveal-control" data-type={contentType} data-id={contentId} data-world={worldId}>
+      <button type="button" onClick={() => onSharedChange(true)}>share-now</button>
+    </div>
+  ),
+}));
 vi.mock('../characterService', () => ({
   default: {
     getCharactersByCampaign: vi.fn(),
-    toggleVisibility: vi.fn(),
     deleteCharacter: vi.fn(),
     applyRest: vi.fn(),
     previewRest: vi.fn(),
@@ -36,12 +43,12 @@ const CHARACTERS = [
   {
     id: 1, name: 'Arathorn', race: 'Human', char_class: 'Fighter', level: 5,
     strength: 16, dexterity: 12, constitution: 14, intelligence: 10, wisdom: 10, charisma: 8,
-    is_visible_to_players: true, user_id: 2, owner_username: 'alice',
+    is_shared: true, world_id: 50, user_id: 2, owner_username: 'alice',
   },
   {
     id: 2, name: 'Mia Silverleaf', race: 'Elf', char_class: 'Wizard', level: 3,
     strength: 8, dexterity: 16, constitution: 12, intelligence: 18, wisdom: 12, charisma: 14,
-    is_visible_to_players: false, user_id: 3, owner_username: 'bob',
+    is_shared: false, world_id: 50, user_id: 3, owner_username: 'bob',
   },
 ];
 
@@ -145,37 +152,89 @@ describe('CharacterList — GM view', () => {
     await waitFor(() => expect(screen.getByText('All Characters')).toBeTruthy());
   });
 
-  it('renders visibility toggle buttons for each character (GM only)', async () => {
+  it('renders a worded Visibility button for each character (GM only)', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
     renderList();
-    await waitFor(() => screen.getByText('Arathorn'));
-    // One toggle per character
-    const toggles = screen.getAllByTitle(/Visible to players|Hidden from players/);
-    expect(toggles).toHaveLength(2);
+    await screen.findByText('Arathorn');
+    expect(screen.getByRole('button', { name: 'Visibility: Arathorn' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Visibility: Mia Silverleaf' })).toBeInTheDocument();
   });
 
-  it('toggling visibility calls toggleVisibility then reloads the list', async () => {
+  it('marks only the unshared character "Not shared"', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
-    characterService.toggleVisibility.mockResolvedValue({ success: true });
     renderList();
-    await waitFor(() => screen.getByText('Arathorn'));
-    fireEvent.click(screen.getAllByTitle(/Visible to players|Hidden from players/)[0]);
-    await waitFor(() => expect(characterService.toggleVisibility).toHaveBeenCalledWith(1, false));
-    // reload: getCharactersByCampaign called a second time
-    await waitFor(() =>
-      expect(characterService.getCharactersByCampaign).toHaveBeenCalledTimes(2)
-    );
+    await screen.findByText('Arathorn');
+    expect(screen.getAllByText('Not shared')).toHaveLength(1);
+  });
+
+  it('Visibility opens the grants picker for that character, and sharing clears the marker', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
+    renderList();
+    await screen.findByText('Mia Silverleaf');
+    fireEvent.click(screen.getByRole('button', { name: 'Visibility: Mia Silverleaf' }));
+    const picker = await screen.findByTestId('reveal-control');
+    expect(picker).toHaveAttribute('data-type', 'character');
+    expect(picker).toHaveAttribute('data-id', '2');
+    expect(picker).toHaveAttribute('data-world', '50');
+    fireEvent.click(screen.getByText('share-now'));
+    await waitFor(() => expect(screen.queryByText('Not shared')).toBeNull());
+    // The picker saves grants itself — the list is not reloaded
+    expect(characterService.getCharactersByCampaign).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CharacterList — GM sub-tabs by player (T6 QA)', () => {
+  it('has All, Yours and one tab per player', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    useAuth.mockReturnValue({ user: { id: 99 } });
+    const gmOwn = { ...CHARACTERS[0], id: 3, name: 'GM Hero', user_id: 99, owner_username: 'gm_user' };
+    characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: [...CHARACTERS, gmOwn] });
+    renderList();
+    expect(await screen.findByRole('tab', { name: 'All (3)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Yours (1)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'alice (1)' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'bob (1)' })).toBeTruthy();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'bob (1)' }));
+    const panel = await screen.findByRole('tabpanel');
+    expect(within(panel).getByText('Mia Silverleaf')).toBeTruthy();
+    expect(within(panel).queryByText('Arathorn')).toBeNull();
+  });
+
+  it('marks an older version and a frozen character', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    const old = { ...CHARACTERS[0], is_frozen: true, superseded_by_id: 40 };
+    characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: [old] });
+    renderList();
+    expect(await screen.findByText('Older version')).toBeTruthy();
+    expect(screen.getByText('Frozen')).toBeTruthy();
+    // A frozen character cannot be picked for a rest
+    expect(screen.queryByTestId('char-checkbox-1')).toBeNull();
   });
 });
 
 describe('CharacterList — player view', () => {
-  it('shows "My Characters" title for player', async () => {
+  it('shows a "Characters" title for player', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
     renderList();
-    await waitFor(() => expect(screen.getByText('My Characters')).toBeTruthy());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Characters' })).toBeTruthy();
+  });
+
+  it('a player sees what the backend returned: their own, and others shared with them (T6 QA)', async () => {
+    // A player's rows never carry is_shared (a GM-only marker) — filtering on it hid every shared character
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    useAuth.mockReturnValue({ user: { id: 2 } });
+    const asPlayer = CHARACTERS.map(({ is_shared, ...c }) => ({ ...c, is_shared: null }));
+    characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: asPlayer });
+    renderList();
+    const mineSection = await screen.findByRole('region', { name: 'Your characters' });
+    expect(within(mineSection).getByText('Arathorn')).toBeTruthy();
+    const others = screen.getByRole('region', { name: 'Other characters' });
+    expect(within(others).getByText('Mia Silverleaf')).toBeTruthy();
+    expect(within(others).getByTestId('char-owner-2')).toHaveTextContent('bob');
   });
 
   it('player sees no visibility toggle buttons', async () => {
@@ -183,7 +242,8 @@ describe('CharacterList — player view', () => {
     characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
     renderList();
     await waitFor(() => screen.getByText('Arathorn'));
-    expect(screen.queryByTitle(/Visible to players|Hidden from players/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Visibility/ })).toBeNull();
+    expect(screen.queryByText('Not shared')).toBeNull();
   });
 });
 

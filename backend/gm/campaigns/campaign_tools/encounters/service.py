@@ -160,6 +160,9 @@ def _validate_character(db: Session, campaign_id: int, character_id: int) -> Cha
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Character not found in this campaign",
         )
+    if char.is_frozen:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="A frozen character (an older version) cannot join an encounter")
     return char
 
 
