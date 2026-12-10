@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // axios.create() is called at import, so the mock must exist before characterService loads.
 const put = vi.fn();
 const post = vi.fn();
+const get = vi.fn();
 vi.mock('axios', () => ({
-  default: { create: () => ({ put, post, interceptors: { request: { use: () => {} }, response: { use: () => {} } } }) },
+  default: { create: () => ({ get, put, post, interceptors: { request: { use: () => {} }, response: { use: () => {} } } }) },
 }));
 
 const { default: characterService, toUpdatePayload } = await import('./characterService');
@@ -78,3 +79,19 @@ describe('characterService.moveCharacter', () => {
   });
 });
 
+
+// T7: a player sees the world's characters across its campaigns, with those campaigns' settings.
+describe('getWorldCharacters', () => {
+  it('reads the world list', async () => {
+    get.mockResolvedValue({ data: { characters: [{ id: 1 }], campaigns: [{ id: 2 }] } });
+    const result = await characterService.getWorldCharacters(5);
+    expect(get).toHaveBeenCalledWith('/world/5');
+    expect(result).toEqual({ success: true, data: { characters: [{ id: 1 }], campaigns: [{ id: 2 }] } });
+  });
+
+  it('returns the backend detail on failure', async () => {
+    get.mockRejectedValue({ response: { data: { detail: "You don't have access to this world" } } });
+    expect(await characterService.getWorldCharacters(5))
+      .toEqual({ success: false, error: "You don't have access to this world" });
+  });
+});

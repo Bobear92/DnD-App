@@ -410,7 +410,7 @@ const CharacterList = () => {
   );
 };
 
-function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox, isSelected, onToggleSelect, onView, onOpenSharing, onDelete }) {
+export function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox, isSelected, onToggleSelect, onView, onOpenSharing, onDelete }) {
   return (
     <div
       className={cn(

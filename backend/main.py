@@ -70,7 +70,8 @@ for _router, _segment in WORLD_CONTENT_ROUTERS:
 app.include_router(session_notes_router)
 app.include_router(encounters_router)
 
-# Compendium routers: `?campaign_id=N` merges campaign N's homebrew into a list, so only N's members may pass it.
+# Compendium routers: `?campaign_id=N` merges campaign N's homebrew into a list, so only N's members may pass it — and
+# (T7) anyone who can see one of N's characters, so a character shared across campaigns renders its sheet.
 # (Detail routes check the row's owner with check_content_read.) Tested in tests/test_security_leaks.py.
 COMPENDIUM_ROUTERS = [
     races_router, backgrounds_router, feats_router, classes_router,

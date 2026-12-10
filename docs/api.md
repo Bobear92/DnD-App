@@ -11,7 +11,10 @@ Base URL: `http://localhost:8000` | Docs: `http://localhost:8000/docs` (only wit
 **Compendium reads are member-scoped** (races, backgrounds, feats, classes, bestiary, spells, the six item types): a
 `?campaign_id=N` list returns 403 unless you are a member of N (`require_campaign_query_member`, attached once to
 `COMPENDIUM_ROUTERS` in `main.py`), and a get-by-id of a campaign-owned row returns 403 to non-members
-(`check_content_read` in each detail route). System rows stay readable by any logged-in user. Campaign member payloads
+(`check_content_read` in each detail route). **One widening (World vs campaign T7):** a user with a character of
+campaign N SHARED with them (owning one is not enough) may READ N's homebrew too — that character's sheet needs its own
+campaign's rules. Both checks go through `_can_read_campaign_content` in `shared/dependencies.py`; revoking the share
+closes it again. Writes are unchanged (GM only). System rows stay readable by any logged-in user. Campaign member payloads
 (`UserInfo`) carry `{id, username}`, no email.
 
 ## Auth
@@ -73,6 +76,7 @@ Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method
 |--------|----------|---------------|
 | POST | /api/characters | Yes |
 | GET | /api/characters/campaign/{id} | Yes (member) — the characters IN this campaign: all for the GM; for a player their own plus those shared with them (grants). Items carry `world_id` and `is_shared` (GM only) |
+| GET | /api/characters/world/{world_id} | Yes (anyone with a role in the world, else 403; 404 for no such world) — World vs campaign T7: `{characters: CharacterListItem[], campaigns: CampaignListItem[]}` — every character of the world the caller may read, across its campaigns (GM: all; player: own + shared with them or any campaign of the world they are in), ordered by campaign; `campaigns` are only the campaigns those characters live in, with the settings a sheet needs (`description` blanked for a campaign the caller is not a member of) |
 | GET | /api/characters/{id} | Yes (owner, GM of the world, or anyone it is shared with — through grants, from any campaign of the world, so a moved character is still seen by whoever saw it before) |
 | PUT | /api/characters/{id} | Yes (owner or GM); `character_data` is MERGED into the stored blob (top-level, shallow) — `character_data_remove: [keys]` deletes; accepts `appearance` (the physical-description JSONB; a write REPLACES the object, which is what lets a cleared field clear); uses `CharacterGmUpdate` — only GM can set `gm_notes` and `is_frozen` (who may see it is the grants API, content type `character`); a FROZEN character refuses every write (400) except the GM's `is_frozen` / `gm_notes`, and its uploads, NPC/timeline links and an owner's delete — rests skip it and encounters refuse it; GM cannot overwrite `personal_notes`; `experience_points` is clamped to [0, 355_000] |
 | DELETE | /api/characters/{id} | Yes (owner or GM) |

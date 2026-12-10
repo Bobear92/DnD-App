@@ -160,22 +160,18 @@ A full-stack D&D campaign organizer and compendium. Users create campaigns, invi
 
 ```
 Base Compendium (admin-managed, system-owned, D&D rules as written)
-    └── Campaign Layer (GM-managed, campaign-scoped)
-            ├── Overrides: GM modifies a system entry for this campaign
-            │   (e.g. Fireball does different damage, Goblin has extra traits)
-            ├── Homebrew additions: new spells/items/races that don't exist in base
-            └── Campaign tools: NPCs, loot tables, locations, session notes
-                    └── Players consume the merged view (campaign overrides + base)
+World (its GM's): NPCs, locations + maps/pins, the calendar, the one timeline — shared by grants
+    └── Campaign (one table of players): members, characters, session notes, encounters, its own date,
+        edition/rules, and campaign homebrew/overrides layered over the base compendium
 ```
 
-**Override pattern:** For each content type, `owner_type='campaign'` entries shadow
-`owner_type='system'` entries of the same name within that campaign's context.
-When a campaign queries spells (for example), the service returns campaign overrides
-first, falling back to system entries for anything not overridden.
+**Override pattern:** `owner_type='campaign'` rows shadow `owner_type='system'` rows of the same name (+ edition) in
+that campaign's context; a query returns campaign overrides first, then system rows. Copying content between a GM's
+campaigns always makes independent copies.
 
-**Content portability:** A GM can copy any of their campaign's custom/override content
-into another campaign they own. These are always copies — no shared references between
-campaigns.
+**A player sees the WORLD, not a campaign** (Robert, 2026-12-09): campaigns only decide what of it they may see — the
+union of grants to them and to every campaign of the world they are or were in. Only characters and session notes
+belong to a campaign. → [worlds-and-visibility](docs/systems/worlds-and-visibility.md)
 
 ---
 
@@ -223,14 +219,14 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 ### Campaigns
 - **Any authenticated user can create a world or a campaign** — they become the GM (`campaign_members` role `'gm'`). A campaign lives in a world (created alongside it when no `world_id` is given); the world's creator is GM of all its campaigns. World content (NPCs, locations, calendar, timeline) is keyed by `world_id`; roles in a world come ONLY from `gm/worlds/access.py`
 - **The GM invites; the player must accept** (`campaign_invites`) — no direct add, no self-service join
-- **Players see ONLY campaigns they are assigned to**
+- **Players see ONLY campaigns they are assigned to** — and the worlds those are in (Explore World); what they see of world content and of other campaigns' characters comes ONLY from grants (`gm/worlds/visibility.py`)
 - **Each campaign has exactly ONE GM** — the user who created it
 - **A user can be GM of multiple campaigns** and/or a player in others simultaneously
 
 ### Characters
 - **Characters belong to ONE campaign** — no many-to-many
 - **A player can have multiple characters per campaign**
-- **Players see:** own characters + characters shared with them by grants (any campaign of the world). **The GM can move a character** to another campaign of its world (`POST /api/characters/{id}/move`; edition must match) — it is COPIED (unshared); the original stays frozen as an older version
+- **Players see:** own characters + characters shared with them by grants (any campaign of the world; all of them on the world's Characters page). Seeing a character of campaign N lets them READ N's homebrew (its sheet needs it), nothing more. **The GM can move a character** to another campaign of its world (`POST /api/characters/{id}/move`; edition must match) — it is COPIED (unshared); the original stays frozen as an older version
 - **GM sees:** ALL characters in their campaign; can edit, delete, and write private `gm_notes`
 - **`gm_notes`** is always stripped from responses returned to players and character owners
 - **`personal_notes`** is visible only to the character owner and the GM; stripped from all other player responses; GM cannot overwrite the owner's personal notes (service pops the field if `is_gm and not is_owner`)
@@ -295,10 +291,9 @@ The constraints that change how code is written:
 - User info is eagerly loaded with member relationships
 
 ### GM Authorization
-- A user is "GM of campaign X" if they have a `campaign_members` row with `role='gm'` for that campaign
-- Checked two ways: the campaign routes use the `require_campaign_gm` dependency (`shared/dependencies.py`); the campaign-tool
-  modules (calendar, encounters, locations, npcs, session_notes, timeline) call their own `_require_gm` in `service.py`.
-  Either is correct — never `require_admin` for GM actions
+- The world's creator is GM of every campaign in it (a `campaign_members` row with `role='gm'`). World roles come ONLY
+  from `gm/worlds/access.py` (`world_role`, `require_world_gm`); campaign routes use `require_campaign_gm`; the tool
+  services' `_require_gm` wrap those. Never `require_admin` for GM actions
 
 ### Calendar
 One calendar per world, each campaign's own current date (`campaigns.current_*`) and hidden absolute-year era math — read

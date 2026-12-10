@@ -68,6 +68,13 @@ backend/tests/
                                     #   unknown type 404, content of another world 404, NPC delete deletes grants. Player-created NPC
                                     #   (creator sees it; share_with_campaign), NPC created shared. Guards: every REVEALABLE_TYPES type
                                     #   has a TestLeak<Type> in test_security_leaks.py; no field in two sections; gm_notes in none
+├── test_world_player_view.py       # World vs campaign T7 — a player sees the WORLD: GET /api/characters/world/{id} (GM all
+                                    #   + campaigns; player own + shared across campaigns, a campaign grant reaches its players
+                                    #   wherever the character lives, private notes never listed, ended campaign still counts,
+                                    #   stranger 403 / missing 404, other world never listed); reading another campaign's
+                                    #   homebrew opens only while one of its characters is SHARED (revoke → 403; writes stay
+                                    #   403; stranger 403; a removed owner → 403 until shared); description only to members; the world address serves a player the union (NPCs by world incl. an
+                                    #   ended campaign's grants and a personal one; locations, timeline; stranger 403) (14 tests)
 ├── test_character_move.py          # World vs campaign T6 — POST /api/characters/{id}/move COPIES: the original stays in A
                                     #   frozen + superseded_by_id, the copy in B (same owner/sheet/story links, live, edits don't
                                     #   touch the original); dry run changes nothing; only the GM; same world only; stranger GM 403;

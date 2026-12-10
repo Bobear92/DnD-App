@@ -5,7 +5,7 @@ contains several **Campaigns** (a player group plus table rules). Players see wo
 section-level grants that survive the end of a campaign.
 **Source list:** the `/grill` GO of 2026-12-08 (decisions below). There is no coverage report for this; the unit list is
 the content types in `REVEALABLE_TYPES` (T2 onwards).
-**Status:** 6/8 done (T1, T1b, T2, T3, T4, T5); T6 built, awaiting QA. Next: T7.
+**Status:** ✅ All done (T1–T7; T7 QA'd by Robert 2026-12-09).
 
 ## Decisions (settled — do not re-litigate)
 
@@ -209,7 +209,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - guard: `TestLeakSession` (+ TestLeakEra's session `era_id`), `TestSessionSharing`; SessionList/SessionDetail/
   revealService/RevealControl/NPCDetail/LocationDetail tests.
 
-## T6 — Moving characters between campaigns  🔶 built, awaiting Robert's QA
+## T6 — Moving characters between campaigns  ✅ (Robert QA'd in the app 2026-12-09)
 - deps: T1
 - scope: a GM-only move endpoint; the edition / campaign-homebrew compatibility check (block or warn — decide at the
   start of the ticket); character visibility moves to grants; CharacterList/CharacterDetail.
@@ -243,7 +243,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
 - passed to T7: a campaign's character list shows only characters IN it — a player of A who is not in B never sees the
   copy in B. The cross-campaign player view should decide whether shared characters of other campaigns are listed.
 
-## T7 — Cross-campaign player view, docs, security review  ⬜
+## T7 — Cross-campaign player view, docs, security review  ✅ (Robert QA'd in the app 2026-12-09)
 - deps: T3, T4, T5, T6
 - scope: the player's World view across all their campaigns; `docs/schema.md`, `docs/api.md`, `docs/frontend-map.md`,
   a new `docs/systems/worlds-and-visibility.md` (+ its row in CLAUDE.md's docs index), CLAUDE.md's Content Hierarchy,
@@ -251,3 +251,26 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
   grants.
 - guard: the `security-reviewer` agent run over the whole branch; `claudeMdBudget.test.js` still green.
 - done: a full QA pass by Robert across two campaigns and one ended campaign.
+- decided (Robert, 2026-12-09): "The player should always have access to see the world they are in. The different
+  campaigns just help give permissions for the visibility of the world. They don't see the world through a campaign."
+  The world tools stay in every sidebar (they already show the grant union); only a campaign's characters (and session
+  notes) change with the campaign. A character shared from a campaign the player is NOT in opens as a full read-only
+  sheet (not a summary card).
+- shipped (branch feature/world-vs-campaign-t7):
+  - `GET /api/characters/world/{world_id}` → `{characters, campaigns}`; `_readable_characters_query` is now the one
+    filter for both character lists.
+  - `shared/dependencies.py` `_can_read_campaign_content` (was `_is_campaign_member`): a member, or anyone who can see a
+    character of that campaign, READS its homebrew (`can_see_character_in_campaign`). Writes unchanged.
+  - Frontend: Explore World for players on Your Worlds; world sidebar gains Characters; `WorldCharacters` page;
+    `WorldCharacterSheet` (`/worlds/:worldId/campaigns/:campaignId/characters/:id`) renders CharacterDetail inside
+    `CampaignOverride`; CharacterDetail's back button / NPC links follow `useContentScope().basePath`.
+  - Docs: worlds-and-visibility ("The player sees the world"), api, frontend-map, backend-tests, backlog (the world
+    sheet's Encyclopedia links for a non-member); CLAUDE.md Content Hierarchy / Business Rules / GM Authorization;
+    security-reviewer agent.
+- security review (2026-12-09): no HIGH. Fixed the MEDIUM — owning a character no longer opens its campaign's
+  homebrew (a removed player kept it); and a non-member's world list blanks campaign descriptions. Accepted as LOW:
+  `/world/{id}` 404 vs 403 (same as `scope_world_id`); the bestiary is in the widening (documented).
+- QA (Robert, 2026-12-09): everything passed; the GM's world Characters page got a tab per campaign, then a sub-tab per
+  player ("could get messy with a lot of characters").
+- guard: `test_world_player_view.py` (14); `WorldCharacters.test.jsx` (10), characterService / CampaignSelection /
+  worldPages additions.

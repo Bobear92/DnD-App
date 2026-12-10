@@ -76,6 +76,7 @@ import { getSubclassGrantedSpells } from '@/characters/components/classData/subc
 import InspirationCard from '@/characters/components/combat/InspirationCard';
 import settingsService from '../../settings/settingsService';
 import { useCampaign } from '../../campaigns/CampaignContext';
+import { useContentScope } from '@/shared/contentScope';
 import { useAuth } from '../../auth/AuthContext';
 import {
   ArtificerSheet,
@@ -195,6 +196,10 @@ export default function CharacterDetail() {
   const { campaignId, characterId } = useParams();
   const { campaign, enterCampaign } = useCampaign();
   const { user } = useAuth();
+  // On the world's sheet (/worlds/:worldId/campaigns/:campaignId/characters/:id, T7) links and "back" stay in the
+  // world: a player may be reading a character of a campaign they are not in.
+  const { isWorld, basePath } = useContentScope();
+  const listPath = isWorld ? `${basePath}/characters` : `/campaigns/${campaignId}/characters`;
 
   const [character, setCharacter] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -462,7 +467,7 @@ export default function CharacterDetail() {
 
   const handleDelete = async () => {
     const result = await characterService.deleteCharacter(characterId);
-    if (result.success) navigate(`/campaigns/${campaignId}/characters`);
+    if (result.success) navigate(listPath);
     else setError(result.error);
   };
 
@@ -790,7 +795,7 @@ export default function CharacterDetail() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <button onClick={() => navigate(`/campaigns/${campaignId}/characters`)} className="p-2 rounded hover:bg-muted">
+            <button onClick={() => navigate(listPath)} className="p-2 rounded hover:bg-muted" aria-label="Back to characters">
               <ChevronLeft className="h-5 w-5" />
             </button>
             <div>
@@ -1208,7 +1213,7 @@ export default function CharacterDetail() {
                           </div>
                         )}
                         <div className="flex-1 min-w-0">
-                          <Link to={`/campaigns/${campaignId}/npcs/${link.npc_id}`} className="font-medium text-sm hover:underline">
+                          <Link to={`${basePath}/npcs/${link.npc_id}`} className="font-medium text-sm hover:underline">
                             {link.npc_name}
                           </Link>
                           {(link.npc_race || link.npc_occupation) && (
