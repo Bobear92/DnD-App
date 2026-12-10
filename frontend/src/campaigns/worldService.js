@@ -44,9 +44,20 @@ const worldService = {
     }
   },
 
-  deleteWorld: async (worldId) => {
+  // What deleting a world would take with it; `campaigns` > 0 means it cannot be deleted yet (GM only).
+  getDeletePreview: async (worldId) => {
     try {
-      await api.delete(`/${worldId}`);
+      const response = await api.get(`/${worldId}/delete-preview`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      return fail(error, 'Failed to load what would be deleted');
+    }
+  },
+
+  // Delete an empty world (GM only). The server checks the typed name too.
+  deleteWorld: async (worldId, confirmName) => {
+    try {
+      await api.delete(`/${worldId}`, { params: { confirm_name: confirmName } });
       return { success: true };
     } catch (error) {
       return fail(error, 'Failed to delete world');

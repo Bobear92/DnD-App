@@ -223,7 +223,9 @@ map_pins
   created_at, updated_at                 ← who sees it: content_grants ('pin'), and only while its map is visible
 
 location_links                       ← polymorphic: links a location to any other content type
-  id, location_id (FK→locations), content_type (string), content_id, notes, created_at
+  id, location_id (FK→locations), content_type (string: npc | loot_table | creature | weapon | armor |
+  adventuring_gear | potion | magic_item | food_drink — locations/links.py), content_id, notes, created_at
+  ← no FK to the target: an ORM delete listener per linkable model deletes the links with it
 
 -- GM Campaign Calendar System
 campaign_calendars                    ← one per WORLD (the table name predates worlds)
@@ -389,6 +391,12 @@ food_drink
 
   Item tables are seeded via seed_items.py (idempotent). Row counts and seeding history: docs/schema-notes.md
 ```
+
+**Campaign homebrew `owner_id`** (races, backgrounds, feats, character_classes, spells, creatures, the six item tables,
+loot_tables — every model using `shared/ownership.py CampaignOwned`) is a nullable **FK→campaigns ON DELETE CASCADE**
+(`fk_<table>_owner_campaign`, indexed; migration `2d13cfb80752`): NULL for system rows, and a campaign's homebrew is
+deleted with it. **Deleting a campaign or world leaves no orphans** — see `gm/campaigns/teardown.py` and
+[systems/worlds-and-visibility.md](systems/worlds-and-visibility.md#deleting-a-campaign-or-a-world).
 
 **Note:** Encyclopedia tables (spells, creatures, all item tables) DO have `owner_type`/`owner_id` and
 carry **no DB-level `UNIQUE(name)`** constraint (verified against `dnd_app_dev` July 2026 — an earlier

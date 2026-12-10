@@ -1,16 +1,17 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from typing import List
 from gm.campaigns.schemas import (
     CampaignCreate, CampaignUpdate, CampaignResponse,
-    CampaignListItem, InvitePlayerRequest, CampaignInviteResponse
+    CampaignListItem, InvitePlayerRequest, CampaignInviteResponse, CampaignDeletePreview,
 )
 from gm.campaigns.service import (
     create_campaign, get_campaigns_for_user, get_campaign_by_id,
-    update_campaign, delete_campaign, remove_player_from_campaign,
+    update_campaign, remove_player_from_campaign,
     invite_player, get_campaign_invites, cancel_invite,
     get_my_invites, accept_invite, decline_invite,
 )
+from gm.campaigns import teardown
 from shared.database import get_db
 from shared.dependencies import get_current_user, require_campaign_gm
 from auth.models import User
@@ -81,14 +82,24 @@ def update_campaign_endpoint(
     """Update a campaign (GM only)"""
     return update_campaign(campaign_id, campaign_data, db)
 
-@router.delete("/{campaign_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_campaign_endpoint(
+@router.get("/{campaign_id}/delete-preview", response_model=CampaignDeletePreview)
+def campaign_delete_preview(
     campaign_id: int,
     current_user: User = Depends(require_campaign_gm),
     db: Session = Depends(get_db)
 ):
-    """Delete a campaign (GM only)"""
-    delete_campaign(campaign_id, db)
+    """What deleting this campaign would take with it — the confirm dialog's counts (GM only)."""
+    return teardown.campaign_delete_preview(db, campaign_id)
+
+@router.delete("/{campaign_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_campaign_endpoint(
+    campaign_id: int,
+    confirm_name: str = Query(..., description="The campaign's exact name, typed by the GM"),
+    current_user: User = Depends(require_campaign_gm),
+    db: Session = Depends(get_db)
+):
+    """Delete a campaign and everything that is its own (GM only; gm/campaigns/teardown.py)."""
+    teardown.delete_campaign(db, campaign_id, confirm_name)
 
 # Players join by invite + accept (consent step, post-deploy T2). There is deliberately no direct "add player" route.
 

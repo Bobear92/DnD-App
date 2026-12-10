@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from auth.models import User
+from gm.campaigns import teardown
 from gm.worlds import service
 from gm.worlds.schemas import (
-    ContentGrantsResponse, GranteesResponse, GrantSet, WorldCreate, WorldListItem, WorldResponse, WorldUpdate,
+    ContentGrantsResponse, GranteesResponse, GrantSet, WorldCreate, WorldDeletePreview, WorldListItem, WorldResponse,
+    WorldUpdate,
 )
 from shared.database import get_db
 from shared.dependencies import get_current_user
@@ -39,10 +41,17 @@ def update_world(world_id: int, data: WorldUpdate, current_user: User = Depends(
     return service.update_world(db, world_id, data, current_user.id)
 
 
+@router.get("/{world_id}/delete-preview", response_model=WorldDeletePreview)
+def world_delete_preview(world_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """What deleting this world would take with it, and how many campaigns still block it (GM only)."""
+    return teardown.world_delete_preview(db, world_id, current_user.id)
+
+
 @router.delete("/{world_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_world(world_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Delete an empty world (GM only); 400 while it still has campaigns."""
-    service.delete_world(db, world_id, current_user.id)
+def delete_world(world_id: int, confirm_name: str = Query(..., description="The world's exact name, typed by the GM"),
+                 current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Delete an empty world (GM only); 400 while it still has campaigns or when the name does not match."""
+    teardown.delete_world(db, world_id, current_user.id, confirm_name)
 
 
 # ── Grants (docs/systems/worlds-and-visibility.md) ───────────────────────────

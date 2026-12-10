@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Settings, Users,
-  ToggleLeft, ToggleRight, Save, ChevronDown,
+  ToggleLeft, ToggleRight, Save, ChevronDown, Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,71 @@ import campaignService from '../campaignService';
 import { useCampaign } from '../CampaignContext';
 import { campaignFeatures } from '../campaignFeatures';
 import MembersPanel from '../components/MembersPanel';
+import TypeNameToConfirmDialog, { describeCounts } from '@/shared/components/TypeNameToConfirmDialog';
+
+// ─── Danger zone: delete the campaign ────────────────────────────────────────
+
+/** GM only. The dialog loads what would go (characters, notes, homebrew…) and asks for the campaign's exact name.
+ * Afterwards the GM leaves the campaign and lands on the worlds list. Module scope: never declare in-render. */
+function DangerZone({ campaignId, campaign }) {
+  const navigate = useNavigate();
+  const { leaveCampaign } = useCampaign();
+  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState('');
+
+  const handleOpen = async () => {
+    setOpen(true);
+    setPreview(null);
+    setError('');
+    const result = await campaignService.getDeletePreview(campaignId);
+    if (result.success) setPreview(result.data);
+    else setError(result.error);
+  };
+
+  const handleConfirm = async (typedName) => {
+    const result = await campaignService.deleteCampaign(campaignId, typedName);
+    if (result.success) {
+      setOpen(false);
+      leaveCampaign();
+      navigate('/campaigns');
+    }
+    return result;
+  };
+
+  return (
+    <div className="space-y-3 rounded-lg border border-destructive/50 p-4" data-testid="danger-zone">
+      <h2 className="font-semibold text-sm uppercase tracking-wide text-destructive">Danger zone</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground max-w-md">
+          Delete this campaign with its characters, session notes, encounters and homebrew. The world it belongs to
+          (NPCs, locations, the timeline) stays.
+        </p>
+        <Button variant="destructive" onClick={handleOpen} data-testid="delete-campaign" className="gap-2">
+          <Trash2 className="h-4 w-4" /> Delete campaign
+        </Button>
+      </div>
+      <TypeNameToConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Delete campaign"
+        kind="campaign"
+        name={campaign?.name}
+        loading={!preview && !error}
+        blockedReason={error || null}
+        consequences={preview ? describeCounts([
+          [preview.characters, "character (every player's sheet in this campaign)", "characters (every player's sheet in this campaign)"],
+          [preview.session_notes, 'session note', 'session notes'],
+          [preview.encounters, 'encounter', 'encounters'],
+          [preview.homebrew, 'piece of homebrew', 'pieces of homebrew'],
+          [preview.players, 'player removed from the campaign', 'players removed from the campaign'],
+          [preview.player_grants, "thing shared directly with a player who is in no other campaign here", "things shared directly with players who are in no other campaign here"],
+        ]) : []}
+        onConfirm={handleConfirm}
+      />
+    </div>
+  );
+}
 
 // ─── General Tab ─────────────────────────────────────────────────────────────
 
@@ -375,6 +440,8 @@ function GeneralTab({ campaignId }) {
         <p className="text-sm text-green-600">Settings saved.</p>
       )}
       {error && <p className="text-sm text-destructive">{error}</p>}
+
+      <DangerZone campaignId={campaignId} campaign={campaign} />
     </div>
   );
 }

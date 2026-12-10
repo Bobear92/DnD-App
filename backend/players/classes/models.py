@@ -2,10 +2,11 @@ from sqlalchemy import Column, Integer, String, Text, JSON, DateTime, Enum as SQ
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from shared.database import Base
+from shared.ownership import CampaignOwned  # owner_id: FK to campaigns, deleted with it
 from shared.enums import OwnerType
 
 
-class CharacterClass(Base):
+class CharacterClass(CampaignOwned, Base):
     __tablename__ = "character_classes"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -23,7 +24,6 @@ class CharacterClass(Base):
     skills_available = Column(JSON, nullable=False)
 
     owner_type = Column(SQLEnum(OwnerType), nullable=False)
-    owner_id = Column(Integer, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

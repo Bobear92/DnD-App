@@ -73,14 +73,14 @@ class TestWorldCRUD:
     def test_gm_can_delete_an_empty_world(self, client):
         h, _ = make_user(client, 1)
         wid = make_world(client, h)
-        assert client.delete(f"{WORLDS}/{wid}", headers=h).status_code == 204
+        assert client.delete(f"{WORLDS}/{wid}", params={"confirm_name": "Yaara"}, headers=h).status_code == 204
         assert client.get(f"{WORLDS}/{wid}", headers=h).status_code == 404
 
     def test_world_with_campaigns_cannot_be_deleted(self, client):
         h, _ = make_user(client, 1)
         wid = make_world(client, h)
         make_campaign_in_world(client, h, wid)
-        assert client.delete(f"{WORLDS}/{wid}", headers=h).status_code == 400
+        assert client.delete(f"{WORLDS}/{wid}", params={"confirm_name": "Yaara"}, headers=h).status_code == 400
 
     def test_player_cannot_delete_world(self, client):
         h_gm, _ = make_user(client, 1)
@@ -88,7 +88,7 @@ class TestWorldCRUD:
         wid = make_world(client, h_gm)
         cid = make_campaign_in_world(client, h_gm, wid)
         invite_player(client, h_gm, cid, uid_p)
-        assert client.delete(f"{WORLDS}/{wid}", headers=h_p).status_code == 403
+        assert client.delete(f"{WORLDS}/{wid}", params={"confirm_name": "Yaara"}, headers=h_p).status_code == 403
 
 
 # ── Campaigns inside worlds ───────────────────────────────────────────────────
@@ -129,7 +129,7 @@ class TestCampaignsInWorlds:
         wid = make_world(client, h)
         cid = make_campaign_in_world(client, h, wid)
         _npc(client, h, cid, "Keeper")
-        assert client.delete(f"/api/gm/campaigns/{cid}", headers=h).status_code == 204
+        assert client.delete(f"/api/gm/campaigns/{cid}", params={"confirm_name": "Second Campaign"}, headers=h).status_code == 204
         c2 = make_campaign_in_world(client, h, wid, name="Next")
         assert _npc_names(client, h, c2) == ["Keeper"]
 

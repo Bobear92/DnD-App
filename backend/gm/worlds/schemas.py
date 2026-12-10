@@ -85,3 +85,13 @@ class GranteePlayer(BaseModel):
 class GranteesResponse(BaseModel):
     campaigns: List[GranteeCampaign]
     players: List[GranteePlayer]
+
+
+class WorldDeletePreview(BaseModel):
+    """What deleting a world takes with it. `campaigns` > 0 blocks the delete: each campaign is deleted first."""
+    name: str
+    campaigns: int
+    npcs: int
+    locations: int
+    maps: int
+    timeline_events: int

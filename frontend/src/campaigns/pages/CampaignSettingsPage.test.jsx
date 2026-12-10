@@ -11,6 +11,8 @@ vi.mock('../campaignService', () => ({
     invitePlayer: vi.fn(),
     cancelInvite: vi.fn(),
     removePlayer: vi.fn(),
+    getDeletePreview: vi.fn(),
+    deleteCampaign: vi.fn(),
   },
 }));
 
@@ -24,7 +26,11 @@ vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 1 } }) 
 vi.mock('react-router-dom', async () => ({
   ...await vi.importActual('react-router-dom'),
   useParams: () => ({ campaignId: '1' }),
+  useNavigate: () => mockNavigate,
 }));
+
+const mockNavigate = vi.fn();
+const mockLeaveCampaign = vi.fn();
 
 import { useCampaign } from '../CampaignContext';
 import campaignService from '../campaignService';
@@ -38,6 +44,7 @@ function setCampaign(overrides = {}) {
       currency_type: 'standard', userRole: 'gm', ...overrides,
     },
     enterCampaign: vi.fn(),
+    leaveCampaign: mockLeaveCampaign,
   });
 }
 
@@ -184,5 +191,62 @@ describe('CampaignSettingsPage — status (active | ended)', () => {
     render(<CampaignSettingsPage />);
     expect(screen.getByTestId('campaign-status-readonly')).toHaveTextContent('Ended (read-only)');
     expect(screen.queryByTestId('campaign-status-select')).not.toBeInTheDocument();
+  });
+});
+
+describe('CampaignSettingsPage — delete campaign (danger zone)', () => {
+  const PREVIEW = {
+    name: 'Test', characters: 2, players: 1, session_notes: 3, encounters: 0, homebrew: 1, player_grants: 0,
+  };
+
+  it('is shown to the GM and not to a player', () => {
+    setCampaign({ userRole: 'gm' });
+    const { unmount } = render(<CampaignSettingsPage />);
+    expect(screen.getByTestId('danger-zone')).toBeInTheDocument();
+    unmount();
+    setCampaign({ userRole: 'player' });
+    render(<CampaignSettingsPage />);
+    expect(screen.queryByTestId('danger-zone')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-campaign')).not.toBeInTheDocument();
+  });
+
+  it('lists what goes with it, only the non-zero counts', async () => {
+    setCampaign({ userRole: 'gm' });
+    campaignService.getDeletePreview.mockResolvedValue({ success: true, data: PREVIEW });
+    render(<CampaignSettingsPage />);
+    fireEvent.click(screen.getByTestId('delete-campaign'));
+    const list = await screen.findByTestId('delete-consequences');
+    expect(list).toHaveTextContent('2 characters');
+    expect(list).toHaveTextContent('3 session notes');
+    expect(list).toHaveTextContent('1 piece of homebrew');
+    expect(list).not.toHaveTextContent('encounter');
+    expect(campaignService.getDeletePreview).toHaveBeenCalledWith('1');
+  });
+
+  it('deletes with the typed name, leaves the campaign and goes to the worlds list', async () => {
+    setCampaign({ userRole: 'gm' });
+    campaignService.getDeletePreview.mockResolvedValue({ success: true, data: PREVIEW });
+    campaignService.deleteCampaign.mockResolvedValue({ success: true });
+    render(<CampaignSettingsPage />);
+    fireEvent.click(screen.getByTestId('delete-campaign'));
+    const input = await screen.findByTestId('confirm-delete-name');
+    fireEvent.change(input, { target: { value: 'Test' } });
+    fireEvent.click(screen.getByTestId('confirm-delete'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/campaigns'));
+    expect(campaignService.deleteCampaign).toHaveBeenCalledWith('1', 'Test');
+    expect(mockLeaveCampaign).toHaveBeenCalled();
+  });
+
+  it('stays on the page and shows the error when the delete fails', async () => {
+    setCampaign({ userRole: 'gm' });
+    campaignService.getDeletePreview.mockResolvedValue({ success: true, data: PREVIEW });
+    campaignService.deleteCampaign.mockResolvedValue({ success: false, error: 'Something went wrong' });
+    render(<CampaignSettingsPage />);
+    fireEvent.click(screen.getByTestId('delete-campaign'));
+    fireEvent.change(await screen.findByTestId('confirm-delete-name'), { target: { value: 'Test' } });
+    fireEvent.click(screen.getByTestId('confirm-delete'));
+    expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockLeaveCampaign).not.toHaveBeenCalled();
   });
 });

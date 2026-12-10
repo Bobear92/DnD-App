@@ -427,3 +427,18 @@ carry **no DB-level `UNIQUE(name)`** constraint (verified against `dnd_app_dev` 
 note here claiming otherwise was stale). Campaign overrides work today. Uniqueness is enforced in each
 module's `service.py` (spells: name + edition + owner scope), which is what lets one spell exist once
 per edition.
+
+## Campaign homebrew `owner_id` became a foreign key (2026-12-10)
+
+It was a bare integer (polymorphic with `owner_type`), so the old campaign delete left a campaign's homebrew in 13 tables
+with nothing pointing at it. A nullable FK works for both kinds of row — NULL for system, the campaign id for homebrew —
+so the database now deletes homebrew with its campaign. It is declared once, in `shared/ownership.py CampaignOwned`;
+the 13 models inherit it, and the teardown registry and `tests/test_teardown.py` find homebrew tables from there.
+
+The opposite choice was made for `characters.campaign_id`, `campaign_members.campaign_id` and `campaigns.world_id`:
+they stay **strict (no ON DELETE)** on purpose, so a delete path that forgets players' characters fails loudly instead
+of silently taking them. `gm/campaigns/teardown.py` deletes them explicitly (`STRICT_FKS`).
+
+`location_links.content_type` used to be free text, and its `"item"` could mean any of six item tables whose ids overlap,
+so no cleanup could tell which link to delete. Each type now names exactly one table. Migration `2d13cfb80752` deleted
+the unknown-type and dangling links and swept existing orphaned grants.

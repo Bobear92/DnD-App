@@ -92,7 +92,7 @@ class TestInviteFlow:
         h_p, uid_p = make_user(client, 2)
         cid = make_campaign(client, h_gm)
         _invite(client, h_gm, cid, uid_p)
-        assert client.delete(f"{CAMPAIGNS}/{cid}", headers=h_gm).status_code == 204
+        assert client.delete(f"{CAMPAIGNS}/{cid}", params={"confirm_name": "Test Campaign"}, headers=h_gm).status_code == 204
         assert client.get(f"{CAMPAIGNS}/invites/mine", headers=h_p).json() == []
 
     def test_helper_still_produces_a_member(self, client):

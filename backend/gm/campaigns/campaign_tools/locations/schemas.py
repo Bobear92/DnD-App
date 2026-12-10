@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Literal, Optional, List
 from datetime import datetime
 from enum import Enum
 
@@ -227,8 +227,15 @@ class MapPinResponse(BaseModel):
 
 # ── LocationLink ──────────────────────────────────────────────────────────────
 
+LinkContentType = Literal[
+    "npc", "loot_table", "creature", "weapon", "armor", "adventuring_gear", "potion", "magic_item", "food_drink",
+]
+
+
 class LocationLinkCreate(BaseModel):
-    content_type: str = Field(..., max_length=100, description="e.g. 'npc', 'loot_table', 'creature', 'item'")
+    # Each type names exactly one table (locations/links.py LINKABLE_TYPES, which a test keeps equal to this list); an
+    # unknown type is 422. The old ambiguous "item" is gone: say which item table.
+    content_type: LinkContentType
     content_id: int
     notes: Optional[str] = None
 

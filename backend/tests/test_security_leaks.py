@@ -225,8 +225,12 @@ class TestLocationLinksAreGmOnly:
         cid = make_campaign(client, h_gm)
         invite_player(client, h_gm, cid, uid_p)
         shown = _location(client, h_gm, cid, "Town", visible=True)
+        loot = client.post("/api/gm/tools/loot-tables", json={
+            "name": "Hoard", "owner_type": "campaign", "owner_id": cid, "loot_items": {}}, headers=h_gm)
+        assert loot.status_code == 201, loot.text
         r = client.post(f"{LOC(cid)}/{shown}/links",
-                        json={"content_type": "loot_table", "content_id": 7, "notes": "the real treasure"}, headers=h_gm)
+                        json={"content_type": "loot_table", "content_id": loot.json()["id"], "notes": "the real treasure"},
+                        headers=h_gm)
         assert r.status_code == 201, r.text
         resp = client.get(f"{LOC(cid)}/{shown}/links", headers=h_p)
         assert resp.status_code == 403
@@ -825,7 +829,8 @@ class TestLeakSession:
     def test_deleting_a_campaign_deletes_its_session_grants(self, client):
         h_gm, _, _, cid = _player_setup(client)
         s = self._session(client, h_gm, cid, share_with_campaign=True)
-        assert client.delete(f"/api/gm/campaigns/{cid}", headers=h_gm).status_code == 204
+        assert client.delete(f"/api/gm/campaigns/{cid}", params={"confirm_name": "Test Campaign"},
+                             headers=h_gm).status_code == 204
         db = _SessionLocal()
         try:
             from gm.worlds.models import ContentGrant

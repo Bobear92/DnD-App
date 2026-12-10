@@ -4,8 +4,7 @@ from gm.campaigns.models import Campaign, CampaignMember, CampaignInvite
 from gm.campaigns.schemas import CampaignCreate, CampaignUpdate
 from auth.models import User
 from gm.worlds.access import require_world_gm
-from gm.worlds.models import ContentGrant, World
-from gm.campaigns.campaign_tools.session_notes.models import SessionNote
+from gm.worlds.models import World
 
 def _world_for_new_campaign(campaign_data: CampaignCreate, creator_id: int, db: Session) -> int:
     """The given world (its GM only), or a new world named after the campaign."""
@@ -99,23 +98,6 @@ def update_campaign(campaign_id: int, campaign_data: CampaignUpdate, db: Session
     db.commit()
     db.refresh(campaign)
     return campaign
-
-def delete_campaign(campaign_id: int, db: Session):
-    campaign = db.query(Campaign).filter(Campaign.id == campaign_id).first()
-    if not campaign:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
-
-    db.query(CampaignMember).filter(CampaignMember.campaign_id == campaign_id).delete()
-    db.query(CampaignInvite).filter(CampaignInvite.campaign_id == campaign_id).delete()
-    # Grants carry no FK (they are polymorphic): take the grants of this campaign's session notes (which cascade away)
-    # and the grants made to this campaign.
-    session_ids = db.query(SessionNote.id).filter(SessionNote.campaign_id == campaign_id)
-    db.query(ContentGrant).filter(
-        ((ContentGrant.content_type == "session") & ContentGrant.content_id.in_(session_ids))
-        | ((ContentGrant.grantee_type == "campaign") & (ContentGrant.grantee_id == campaign_id))
-    ).delete(synchronize_session=False)
-    db.delete(campaign)
-    db.commit()
 
 # ── Invites (consent step: a GM invites, the player accepts) ─────────────────
 
@@ -216,5 +198,11 @@ def remove_player_from_campaign(campaign_id: int, player_user_id: int, db: Sessi
     if not member:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found in this campaign")
 
+    # Imported here: visibility imports the campaign tools, which import this package (a circular import at load time).
+    from gm.worlds.visibility import drop_grants_of_departed_players
+
+    world_id = db.query(Campaign.world_id).filter(Campaign.id == campaign_id).scalar()
     db.delete(member)
+    db.flush()
+    drop_grants_of_departed_players(db, world_id, [player_user_id])
     db.commit()

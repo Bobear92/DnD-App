@@ -16,6 +16,7 @@ from gm.worlds.access import require_world_access, require_world_gm
 from gm.campaigns.campaign_tools.npcs.models import NPC
 from gm.campaigns.models import Campaign
 from gm.worlds import visibility as vis  # a module import: visibility imports this package's models
+from .links import require_linkable  # also registers the delete listeners that take links along with their target
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -557,6 +558,7 @@ def create_link(
     loc = _get_location_or_404(db, location_id)
     if loc.world_id != world_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Location {location_id} not found")
+    require_linkable(db, world_id, data.content_type, data.content_id)
     link = LocationLink(location_id=location_id, **data.model_dump())
     db.add(link)
     db.commit()

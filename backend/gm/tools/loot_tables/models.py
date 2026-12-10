@@ -2,9 +2,10 @@ from sqlalchemy import Column, Integer, String, Text, DateTime
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from shared.database import Base
+from shared.ownership import CampaignOwned  # owner_id: FK to campaigns, deleted with it
 
 
-class LootTable(Base):
+class LootTable(CampaignOwned, Base):
     """
     D&D 2024 Loot Table - hybrid model for both system and campaign-specific tables.
     
@@ -21,7 +22,6 @@ class LootTable(Base):
     description = Column(Text)
     
     owner_type = Column(String(20), nullable=False, index=True)
-    owner_id = Column(Integer, nullable=True, index=True)
     
     loot_items = Column(JSONB, nullable=False)
     

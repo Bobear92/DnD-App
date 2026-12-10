@@ -343,7 +343,7 @@ class TestDeleteCampaign:
     def test_gm_can_delete(self, client):
         headers, _ = make_user(client, 1)
         campaign_id = create_campaign(client, headers).json()["id"]
-        resp = client.delete(f"/api/gm/campaigns/{campaign_id}", headers=headers)
+        resp = client.delete(f"/api/gm/campaigns/{campaign_id}", params={"confirm_name": "Test Campaign"}, headers=headers)
         assert resp.status_code == 204
 
         # Confirm it's gone
@@ -354,7 +354,7 @@ class TestDeleteCampaign:
         h1, _ = make_user(client, 1)
         h2, _ = make_user(client, 2)
         campaign_id = create_campaign(client, h1).json()["id"]
-        resp = client.delete(f"/api/gm/campaigns/{campaign_id}", headers=h2)
+        resp = client.delete(f"/api/gm/campaigns/{campaign_id}", params={"confirm_name": "Test Campaign"}, headers=h2)
         assert resp.status_code == 403
 
 

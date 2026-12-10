@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Compass, Globe, Hammer, LogOut, Plus } from 'lucide-react';
+import { ChevronRight, Compass, Globe, Hammer, LogOut, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,6 +15,7 @@ import worldService from '../worldService';
 import { useAuth } from '../../auth/AuthContext';
 import { useCampaign } from '../CampaignContext';
 import PendingInvitations from '../components/PendingInvitations';
+import TypeNameToConfirmDialog, { describeCounts } from '@/shared/components/TypeNameToConfirmDialog';
 
 /**
  * The entry page: the user's worlds, each with the campaigns they can enter. Any user can start a world (they become
@@ -120,7 +121,57 @@ function CampaignCard({ campaign, onEnter }) {
   );
 }
 
-function WorldSection({ world, isGm, onEnter, onAddCampaign, onBuild }) {
+/** Delete a world: its counts load when it opens; while it still has campaigns it only says so (each campaign is
+ * deleted first, from its own Campaign Settings). Module scope: never declare in-render. */
+function DeleteWorldDialog({ world, onClose, onDeleted }) {
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!world) return;
+    setPreview(null);
+    setError('');
+    worldService.getDeletePreview(world.id).then((result) => {
+      if (result.success) setPreview(result.data);
+      else setError(result.error);
+    });
+  }, [world]);
+
+  const handleConfirm = async (typedName) => {
+    const result = await worldService.deleteWorld(world.id, typedName);
+    if (result.success) onDeleted();
+    return result;
+  };
+
+  const campaigns = preview?.campaigns ?? 0;
+  const blockedReason = error || (campaigns > 0
+    ? `This world still has ${campaigns} ${campaigns === 1 ? 'campaign' : 'campaigns'}. Delete each campaign first (Campaign Settings › Delete campaign), then delete the world.`
+    : null);
+
+  return (
+    <TypeNameToConfirmDialog
+      open={world !== null}
+      onOpenChange={(open) => { if (!open) onClose(); }}
+      title="Delete world"
+      kind="world"
+      name={world?.name}
+      loading={!preview && !error}
+      blockedReason={blockedReason}
+      consequences={preview ? [
+        ...describeCounts([
+          [preview.npcs, 'NPC', 'NPCs'],
+          [preview.locations, 'location', 'locations'],
+          [preview.maps, 'map', 'maps'],
+          [preview.timeline_events, 'timeline event', 'timeline events'],
+        ]),
+        'its calendar and everything shared from it',
+      ] : []}
+      onConfirm={handleConfirm}
+    />
+  );
+}
+
+function WorldSection({ world, isGm, onEnter, onAddCampaign, onBuild, onDelete }) {
   return (
     <section aria-label={world.name} className="space-y-4 rounded-lg border border-border bg-card/40 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -141,6 +192,15 @@ function WorldSection({ world, isGm, onEnter, onAddCampaign, onBuild }) {
               </Button>
               <Button variant="outline" size="sm" onClick={() => onAddCampaign(world)}>
                 <Plus className="mr-1 h-4 w-4" /> Add Campaign
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                data-testid={`delete-world-${world.id}`}
+                onClick={() => onDelete(world)}
+              >
+                <Trash2 className="mr-1 h-4 w-4" /> Delete World
               </Button>
             </>
           ) : (
@@ -172,6 +232,7 @@ const CampaignSelection = () => {
   const [error, setError] = useState('');
   const [creatingWorld, setCreatingWorld] = useState(false);
   const [campaignWorld, setCampaignWorld] = useState(null); // the world a new campaign goes into
+  const [deletingWorld, setDeletingWorld] = useState(null);
 
   const loadWorlds = useCallback(async () => {
     setLoading(true);
@@ -269,6 +330,7 @@ const CampaignSelection = () => {
                 onEnter={handleEnterCampaign}
                 onAddCampaign={setCampaignWorld}
                 onBuild={(world) => navigate(`/worlds/${world.id}/locations`)}
+                onDelete={setDeletingWorld}
               />
             ))}
           </div>
@@ -295,6 +357,11 @@ const CampaignSelection = () => {
         submitLabel="Create Campaign"
         withEdition
         onSubmit={handleCreateCampaign}
+      />
+      <DeleteWorldDialog
+        world={deletingWorld}
+        onClose={() => setDeletingWorld(null)}
+        onDeleted={() => { setDeletingWorld(null); loadWorlds(); }}
       />
     </div>
   );

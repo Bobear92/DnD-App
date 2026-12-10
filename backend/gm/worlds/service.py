@@ -82,17 +82,6 @@ def update_world(db: Session, world_id: int, data: WorldUpdate, user_id: int) ->
     return _to_dict(db, world, user_id)
 
 
-def delete_world(db: Session, world_id: int, user_id: int) -> None:
-    """Only an empty world can be deleted: its campaigns hold players' characters, so they go first, one by one."""
-    world = _get_world_or_404(db, world_id)
-    require_world_gm(db, world_id, user_id)
-    if db.query(Campaign.id).filter(Campaign.world_id == world_id).first():
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Delete this world's campaigns before deleting the world")
-    db.delete(world)
-    db.commit()
-
-
 # ── Grants: the GM shares world content with campaigns and players ───────────
 
 def get_grantees(db: Session, world_id: int, user_id: int, content_type: Optional[str] = None,

@@ -267,6 +267,10 @@ The constraints that change how code is written:
 - **`campaigns.campaign_mode`:** read it ONLY via `campaigns/campaignFeatures.js`.
 - **`weapons.range_normal`/`range_long` are two integers**, never a "150/600" string. They are NULL for a pure melee
   weapon, whose 5 ft is reach.
+- **Nothing is ever orphaned.** Every row reaches its campaign or world through a cascading FK, or is handled in
+  `gm/campaigns/teardown.py` (strict FKs, polymorphic tables, upload files); `tests/test_teardown.py` fails a new table
+  that does neither. A new homebrew table inherits `shared/ownership.py CampaignOwned`. Deleting a campaign or world
+  needs its exact name typed → [worlds-and-visibility](docs/systems/worlds-and-visibility.md#deleting-a-campaign-or-a-world)
 - **Encyclopedia tables have no DB-level `UNIQUE(name)`.** Uniqueness is enforced in each `service.py` (spells: name +
   edition + owner scope). That is what lets one spell exist once per edition.
 - **Seed scripts UPSERT system rows** via `shared/seeding.py`; the seed file is the source of truth and campaign rows are

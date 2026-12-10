@@ -1,10 +1,11 @@
 from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, JSON, Enum as SQLEnum
 from sqlalchemy.sql import func
 from shared.database import Base
+from shared.ownership import CampaignOwned  # owner_id: FK to campaigns, deleted with it
 from shared.enums import OwnerType
 
 
-class MagicItem(Base):
+class MagicItem(CampaignOwned, Base):
     __tablename__ = "magic_items"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -27,7 +28,6 @@ class MagicItem(Base):
     effects = Column(JSON, nullable=True)
 
     owner_type = Column(SQLEnum(OwnerType), nullable=False, default=OwnerType.system)
-    owner_id = Column(Integer, nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

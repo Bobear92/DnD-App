@@ -13,7 +13,7 @@ vi.mock('../campaignService', () => ({
   },
 }));
 vi.mock('../worldService', () => ({
-  default: { getWorlds: vi.fn(), createWorld: vi.fn() },
+  default: { getWorlds: vi.fn(), createWorld: vi.fn(), getDeletePreview: vi.fn(), deleteWorld: vi.fn() },
 }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: vi.fn() }));
 vi.mock('../CampaignContext', () => ({ useCampaign: vi.fn() }));
@@ -287,5 +287,39 @@ describe('CampaignSelection — invitations (consent step, post-deploy T2)', () 
     await waitFor(() => expect(campaignService.declineInvite).toHaveBeenCalledWith(7));
     await waitFor(() => expect(screen.queryByTestId('pending-invitations')).toBeNull());
     expect(worldService.getWorlds).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CampaignSelection — delete world', () => {
+  const EMPTY = { name: 'Yaara', campaigns: 0, npcs: 4, locations: 2, maps: 1, timeline_events: 0 };
+
+  it('offers Delete World only on the GM\'s own worlds', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    renderPage();
+    expect(await screen.findByTestId('delete-world-10')).toBeInTheDocument();
+    expect(screen.queryByTestId('delete-world-20')).not.toBeInTheDocument();
+  });
+
+  it('while campaigns remain, only says to delete them first', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    worldService.getDeletePreview.mockResolvedValue({ success: true, data: { ...EMPTY, campaigns: 2 } });
+    renderPage();
+    fireEvent.click(await screen.findByTestId('delete-world-10'));
+    expect(await screen.findByTestId('delete-blocked')).toHaveTextContent('still has 2 campaigns');
+    expect(screen.queryByTestId('confirm-delete-name')).not.toBeInTheDocument();
+    expect(worldService.getDeletePreview).toHaveBeenCalledWith(10);
+  });
+
+  it('deletes an empty world with the typed name and reloads the list', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    worldService.getDeletePreview.mockResolvedValue({ success: true, data: EMPTY });
+    worldService.deleteWorld.mockResolvedValue({ success: true });
+    renderPage();
+    fireEvent.click(await screen.findByTestId('delete-world-10'));
+    expect(await screen.findByTestId('delete-consequences')).toHaveTextContent('4 NPCs');
+    fireEvent.change(screen.getByTestId('confirm-delete-name'), { target: { value: 'Yaara' } });
+    fireEvent.click(screen.getByTestId('confirm-delete'));
+    await waitFor(() => expect(worldService.deleteWorld).toHaveBeenCalledWith(10, 'Yaara'));
+    await waitFor(() => expect(worldService.getWorlds).toHaveBeenCalledTimes(2));
   });
 });

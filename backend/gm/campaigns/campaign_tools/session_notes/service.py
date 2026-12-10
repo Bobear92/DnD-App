@@ -253,10 +253,11 @@ def update_session(db: Session, campaign_id: int, session_id: int, data: Session
 def delete_session(db: Session, campaign_id: int, session_id: int, user_id: int) -> None:
     _require_gm(db, campaign_id, user_id)
     session = _get_session_or_404(db, campaign_id, session_id)
-    delete_upload_folder(SESSION_IMAGE, campaign_id, session_id)
     vis.delete_grants(db, "session", session_id)
     db.delete(session)
     db.commit()
+    delete_upload_folder(SESSION_IMAGE, campaign_id, session_id)
+    delete_upload_folder(MUSIC, "sessions", campaign_id, session_id)
 
 
 # ── Image upload ──────────────────────────────────────────────────────────────

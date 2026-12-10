@@ -62,10 +62,23 @@ const campaignService = {
     }
   },
 
-  // Delete campaign (admin only)
-  deleteCampaign: async (campaignId) => {
+  // What deleting a campaign would take with it — the confirm dialog's counts (GM only)
+  getDeletePreview: async (campaignId) => {
     try {
-      const response = await api.delete(`/${campaignId}`);
+      const response = await api.get(`/${campaignId}/delete-preview`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      return {
+        success: false,
+        error: error.response?.data?.detail || 'Failed to load what would be deleted',
+      };
+    }
+  },
+
+  // Delete a campaign and everything that is its own (GM only). The server checks the typed name too.
+  deleteCampaign: async (campaignId, confirmName) => {
+    try {
+      const response = await api.delete(`/${campaignId}`, { params: { confirm_name: confirmName } });
       return { success: true, data: response.data };
     } catch (error) {
       return {
