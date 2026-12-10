@@ -14,6 +14,7 @@ from players.characters.schemas import (
 )
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, CHARACTER_IMAGE, MUSIC
 from gm.campaigns.models import Campaign, CampaignMember
+from gm.campaigns.schemas import CampaignListItem
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign, world_role
@@ -165,13 +166,75 @@ def get_characters_for_user(user_id: int, campaign_id: int, is_admin: bool, db: 
 
     is_gm = membership.role == "gm"
     world_id = world_of_campaign(db, campaign_id)
-    query = db.query(Character).filter(Character.campaign_id == campaign_id)
+    characters = _readable_characters_query(db, user_id, world_id, is_gm, [campaign_id]).order_by(Character.id).all()
+    shared = shared_ids(db, world_id, "character", [c.id for c in characters]) if is_gm else set()
+    return [_serialize(c, world_id, is_gm, c.user_id == user_id, shared=c.id in shared) for c in characters]
+
+
+def _readable_characters_query(db: Session, user_id: int, world_id: int, is_gm: bool, campaign_ids):
+    """Characters of these campaigns the caller may read: all for the GM; for a player their own plus those shared with
+    them (or with any campaign of the world they are in). The ONE filter for every character list."""
+    query = db.query(Character).filter(Character.campaign_id.in_(list(campaign_ids)))
     if not is_gm:
         visible = content_view(db, user_id, world_id, "character", "player").visible_ids()
         query = query.filter((Character.user_id == user_id) | (Character.id.in_(visible)))
-    characters = query.order_by(Character.id).all()
+    return query
+
+
+def get_world_characters(db: Session, world_id: int, user_id: int) -> dict:
+    """The player's (or GM's) view of a world's characters, across every campaign in it (World vs campaign T7).
+
+    A player sees the world, not a campaign: what they may read here is decided by grants alone, wherever the character
+    lives. Returns the characters plus the settings of each campaign they come from, so a sheet can render.
+    """
+    from gm.worlds.models import World
+    if not db.query(World.id).filter(World.id == world_id).first():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="World not found")
+    role = world_role(db, world_id, user_id)
+    if role is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You don't have access to this world")
+    is_gm = role == "gm"
+    campaigns = {c.id: c for c in db.query(Campaign).filter(Campaign.world_id == world_id).all()}
+    characters = (_readable_characters_query(db, user_id, world_id, is_gm, campaigns.keys())
+                  .order_by(Character.campaign_id, Character.id).all())
     shared = shared_ids(db, world_id, "character", [c.id for c in characters]) if is_gm else set()
-    return [_serialize(c, world_id, is_gm, c.user_id == user_id, shared=c.id in shared) for c in characters]
+    used = {c.campaign_id for c in characters}
+    member_of = {cid for (cid,) in db.query(CampaignMember.campaign_id).filter(
+        CampaignMember.user_id == user_id, CampaignMember.campaign_id.in_(list(used)))}
+    out_campaigns = []
+    for cid in sorted(used):
+        item = CampaignListItem.model_validate(campaigns[cid]).model_dump()
+        if cid not in member_of:
+            item["description"] = None  # a sheet needs the settings, not a campaign's pitch (T7 security review)
+        out_campaigns.append(item)
+    return {
+        "characters": [_serialize(c, world_id, is_gm, c.user_id == user_id, shared=c.id in shared)
+                       for c in characters],
+        "campaigns": out_campaigns,
+    }
+
+
+def can_see_character_in_campaign(db: Session, campaign_id: int, user_id: int) -> bool:
+    """True when the user may read at least one character of this campaign (they own it, or it is shared with them).
+
+    That is what lets a player who is NOT in the campaign read its homebrew rules — just enough to render a shared
+    character's sheet (World vs campaign T7, `shared/dependencies.py`). Revoking the share closes it again.
+    """
+    try:
+        world_id = world_of_campaign(db, campaign_id)
+    except HTTPException:
+        return False
+    role = world_role(db, world_id, user_id)
+    if role is None:
+        return False
+    if role == "gm":
+        return True
+    # Only a SHARED character opens it — not one the user merely owns. Otherwise a player removed from the campaign
+    # (or whose character the GM moved into a campaign they are not in) would keep reading its homebrew for as long
+    # as they play anywhere in the world (T7 security review). Members never reach here: the caller checks them first.
+    visible = content_view(db, user_id, world_id, "character", "player").visible_ids()
+    return db.query(Character.id).filter(
+        Character.campaign_id == campaign_id, Character.id.in_(visible)).first() is not None
 
 
 def get_character_by_id(character_id: int, user_id: int, is_admin: bool, db: Session) -> dict:

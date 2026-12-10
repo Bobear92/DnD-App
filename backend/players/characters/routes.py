@@ -4,13 +4,13 @@ from typing import List
 
 from players.characters.schemas import (
     CharacterCreate, CharacterGmUpdate, CharacterResponse,
-    CharacterListItem, CharacterMoveRequest, CharacterMovePreview,
+    CharacterListItem, WorldCharacters, CharacterMoveRequest, CharacterMovePreview,
     CharacterTimelineEventCreate, CharacterTimelineEventResponse,
     CharacterNpcCreate, CharacterNpcResponse,
     RestRequest, RestResponse, InitiativeOptionsItem,
 )
 from players.characters.service import (
-    create_character, get_characters_for_user, get_character_by_id,
+    create_character, get_characters_for_user, get_world_characters, get_character_by_id,
     update_character, delete_character, move_character,
     upload_character_image, delete_character_image,
     upload_character_music, delete_character_music,
@@ -70,6 +70,16 @@ def list_characters_in_campaign(
     db: Session = Depends(get_db)
 ):
     return get_characters_for_user(current_user.id, campaign_id, current_user.is_admin, db)
+
+
+@router.get("/world/{world_id}", response_model=WorldCharacters)
+def list_characters_in_world(
+    world_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Every character of the world the caller may read, across its campaigns (GM: all; player: own + shared)."""
+    return get_world_characters(db, world_id, current_user.id)
 
 
 @router.get("/{character_id}", response_model=CharacterResponse)

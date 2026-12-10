@@ -92,12 +92,13 @@ describe('Sidebar on a world', () => {
     expect(await screen.findByText('Yaara')).toBeTruthy();
     expect(screen.getByText('Game Master')).toBeTruthy();
     for (const [label, path] of [
-      ['NPCs', '/worlds/5/npcs'], ['Locations', '/worlds/5/locations'],
+      ['Characters', '/worlds/5/characters'], ['NPCs', '/worlds/5/npcs'], ['Locations', '/worlds/5/locations'],
       ['Timeline', '/worlds/5/timeline'], ['Calendar', '/worlds/5/campaign-time'],
     ]) {
       expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe(path);
     }
-    for (const label of ['Session Notes', 'Characters', 'Encounters', 'Campaign Settings', 'Dashboard']) {
+    // Characters IS a world tool (T7: every campaign's characters the user may read); the rest are a campaign's
+    for (const label of ['Session Notes', 'My Characters', 'Encounters', 'Campaign Settings', 'Dashboard']) {
       expect(screen.queryByText(label)).toBeNull();
     }
     expect(screen.getByText('Your Worlds')).toBeTruthy();

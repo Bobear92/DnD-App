@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Optional, Dict, Any, List
 
 from gm.campaigns.campaign_tools.timeline.schemas import EraDate
+from gm.campaigns.schemas import CampaignListItem
 
 
 class CharacterCreate(BaseModel):
@@ -140,6 +141,13 @@ class CharacterListItem(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class WorldCharacters(BaseModel):
+    """Every character of a world the caller may read (T7), plus the settings of the campaigns they live in — a sheet
+    renders with its own campaign's rules, even for a player who is not in that campaign."""
+    characters: List[CharacterListItem]
+    campaigns: List[CampaignListItem]
 
 
 class CharacterMoveRequest(BaseModel):

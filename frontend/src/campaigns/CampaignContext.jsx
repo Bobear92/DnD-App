@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 
 const CampaignContext = createContext(null);
 
@@ -27,6 +27,21 @@ export function CampaignProvider({ children }) {
       {children}
     </CampaignContext.Provider>
   );
+}
+
+/**
+ * One subtree sees a fixed campaign, without entering it: the world's character sheet renders a character with ITS
+ * campaign's settings (edition, rules), even for a player who is not in that campaign (World vs campaign T7). Nothing
+ * is persisted; enterCampaign / leaveCampaign still reach the real provider (the GM's Move enters the target).
+ */
+export function CampaignOverride({ campaign, children }) {
+  const parent = useContext(CampaignContext);
+  const value = useMemo(() => ({
+    campaign,
+    enterCampaign: parent?.enterCampaign ?? (() => {}),
+    leaveCampaign: parent?.leaveCampaign ?? (() => {}),
+  }), [campaign, parent]);
+  return <CampaignContext.Provider value={value}>{children}</CampaignContext.Provider>;
 }
 
 export function useCampaign() {

@@ -40,6 +40,8 @@ import SpecialAttacksPage from './encyclopedia/pages/SpecialAttacksPage';
 import MagicalAttacksPage from './encyclopedia/pages/MagicalAttacksPage';
 import DamageMitigationPage from './encyclopedia/pages/DamageMitigationPage';
 import MainLayout from './shared/components/layout/MainLayout';
+import WorldCharacters from './characters/pages/WorldCharacters';
+import WorldCharacterSheet from './characters/pages/WorldCharacterSheet';
 import { WorldScopeProvider } from './shared/contentScope';
 
 // A world's own pages: the same world-tool pages as inside a campaign, scoped to the world (shared/contentScope.jsx).
@@ -94,6 +96,9 @@ function App() {
             <Route path="/worlds/:worldId/locations/:locationId" element={worldPage(<LocationDetail />)} />
             <Route path="/worlds/:worldId/timeline" element={worldPage(<MainLayout><TimelinePage /></MainLayout>)} />
             <Route path="/worlds/:worldId/campaign-time" element={worldPage(<MainLayout><CampaignSettings /></MainLayout>)} />
+            {/* T7: a player sees the world's characters across its campaigns; a sheet renders with its own campaign */}
+            <Route path="/worlds/:worldId/characters" element={worldPage(<WorldCharacters />)} />
+            <Route path="/worlds/:worldId/campaigns/:campaignId/characters/:characterId" element={worldPage(<WorldCharacterSheet />)} />
             <Route path="/" element={<Navigate to="/campaigns" replace />} />
           </Routes>
           </ErrorBoundary>

@@ -81,7 +81,8 @@ pins (T3), eras and timeline events (T4), session notes (T5) and characters (T6)
   unlike a session any campaign or player of the world is a grantee, and a character is read through the WORLD role
   (`players/characters/service.py` `_resolve_character_and_access` + `_require_readable`): its GM, its owner, or anyone it
   is shared with. A campaign's character list stays per campaign (its characters the caller may see — for a player their
-  own and "Other characters" shared with them); listing shared characters of other campaigns is the T7 player view. Responses are built as dicts (`_serialize`) — the row is never blanked.
+  own and "Other characters" shared with them); every campaign's characters the caller may see are on the world's
+  Characters page (T7, below). Responses are built as dicts (`_serialize`) — the row is never blanked.
 - **Moving a character (T6) COPIES it** (Robert, 2026-12-09 QA): `POST /api/characters/{id}/move` (GM; same world only;
   `dry_run` previews). The copy is a new character in the target — same owner, sheet and NPC/timeline links — shared with
   NOBODY ("like a new character"). The original stays in its campaign **frozen** (`is_frozen`: every write refused until the
@@ -132,6 +133,29 @@ pins (T3), eras and timeline events (T4), session notes (T5) and characters (T6)
 **Adding a revealable type** = a `REVEALABLE_TYPES` entry + routing its service's reads through `content_view` + a
 `TestLeak<Type>` class in `tests/test_security_leaks.py` (`test_content_grants.py` fails without one). If it needs more
 than that, stop: the abstraction is not finished.
+
+## The player sees the world, not a campaign (T7)
+
+Robert, 2026-12-09: "The player should always have access to see the world they are in. The different campaigns just
+help give permissions for the visibility of the world. They don't see the world through a campaign." So:
+
+- **The world address serves players.** Your Worlds gives a player **Explore World** (the GM's Build World) → the same
+  `/worlds/:worldId/…` pages. What they see there is the same union as inside any of their campaigns: everything shared
+  with them, or with any campaign of the world they are or were in. The world tools (NPCs, Locations, Timeline) stay in
+  every campaign's sidebar too, and show the same thing; only characters and session notes belong to a campaign.
+- **Characters across the world:** `GET /api/characters/world/{id}` (`get_world_characters`) — every character the
+  caller may read, wherever it lives, plus the settings of those campaigns. `_readable_characters_query` is the ONE
+  filter both this and the campaign list use. Frontend: the world sidebar's **Characters** → `WorldCharacters` (grouped by
+  campaign, read-only cards) → `WorldCharacterSheet` at `/worlds/:worldId/campaigns/:campaignId/characters/:id`, which
+  renders `CharacterDetail` inside `CampaignOverride` with the character's OWN campaign (never entering it).
+- **Reading another campaign's rules:** a sheet needs its campaign's homebrew, so a non-member with a character of
+  campaign N SHARED with them may READ N's compendium rows (`_can_read_campaign_content` in `shared/dependencies.py` →
+  `can_see_character_in_campaign`). Owning a character there does NOT count (security review: a player removed from N
+  would otherwise keep its homebrew while playing elsewhere in the world). It closes when the share is revoked; writes
+  are unchanged. It covers every compendium router (bestiary included — so sharing one character opens its campaign's
+  whole homebrew, as a member would see it). The world list blanks a campaign's `description` for non-members.
+- Not yet: a non-member following the sheet's Encyclopedia links lands on a campaign they cannot enter
+  (`docs/backlog.md`).
 
 ## Each campaign's own date (T4)
 

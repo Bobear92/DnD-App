@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Globe, Hammer, LogOut, Plus } from 'lucide-react';
+import { ChevronRight, Compass, Globe, Hammer, LogOut, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -131,17 +131,24 @@ function WorldSection({ world, isGm, onEnter, onAddCampaign, onBuild }) {
           </h2>
           {world.description && <p className="text-sm text-muted-foreground">{world.description}</p>}
         </div>
-        {isGm && (
-          <div className="flex gap-2">
-            {/* The world's own NPCs/locations/timeline/calendar — no campaign needed (/worlds/:worldId/...) */}
+        <div className="flex gap-2">
+          {/* The world's own pages (/worlds/:worldId/...) — no campaign needed. The GM builds it; a player explores
+              it (T7: a player sees the world, and their campaigns only decide what they may see of it). */}
+          {isGm ? (
+            <>
+              <Button size="sm" onClick={() => onBuild(world)}>
+                <Hammer className="mr-1 h-4 w-4" /> Build World
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => onAddCampaign(world)}>
+                <Plus className="mr-1 h-4 w-4" /> Add Campaign
+              </Button>
+            </>
+          ) : (
             <Button size="sm" onClick={() => onBuild(world)}>
-              <Hammer className="mr-1 h-4 w-4" /> Build World
+              <Compass className="mr-1 h-4 w-4" /> Explore World
             </Button>
-            <Button variant="outline" size="sm" onClick={() => onAddCampaign(world)}>
-              <Plus className="mr-1 h-4 w-4" /> Add Campaign
-            </Button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {world.campaigns.length === 0 ? (
         <p className="text-sm text-muted-foreground">

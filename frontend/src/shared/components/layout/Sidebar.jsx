@@ -37,7 +37,10 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
     { path: `/campaigns/${campaignId}/encyclopedia`, icon: Library, label: 'Encyclopedia', feature: 'encyclopedia' },
   ];
 
+  // The world as everyone sees it (T7): what shows on each page is what the user's grants allow, through any of
+  // their campaigns or to them directly. Characters lists every campaign's characters they may read.
   const worldNavItems = [
+    { path: `${basePath}/characters`, icon: Users, label: 'Characters' },
     { path: `${basePath}/npcs`, icon: Drama, label: 'NPCs' },
     { path: `${basePath}/locations`, icon: Map, label: 'Locations' },
     { path: `${basePath}/timeline`, icon: GitBranch, label: 'Timeline' },

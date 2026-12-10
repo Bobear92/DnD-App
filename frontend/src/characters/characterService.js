@@ -35,6 +35,16 @@ const characterService = {
     }
   },
 
+  // Every character of a world the caller may read, across its campaigns (T7): { characters, campaigns }.
+  getWorldCharacters: async (worldId) => {
+    try {
+      const response = await api.get(`/world/${worldId}`);
+      return { success: true, data: response.data };
+    } catch (error) {
+      return { success: false, error: error.response?.data?.detail || 'Failed to fetch characters' };
+    }
+  },
+
   getCharacterById: async (characterId) => {
     try {
       const response = await api.get(`/${characterId}`);

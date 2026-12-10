@@ -130,6 +130,18 @@ describe('CampaignSelection — building a world without a campaign', () => {
     fireEvent.click(within(yaara).getByRole('button', { name: /build world/i }));
     expect(mockNavigate).toHaveBeenCalledWith('/worlds/10/locations');
   });
+
+  it('offers a player Explore World on a world they play in — the world, not a campaign (T7)', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    renderPage();
+    const barovia = await screen.findByRole('region', { name: 'Barovia' });
+    const yaara = screen.getByRole('region', { name: 'Yaara' });
+    expect(within(yaara).queryByRole('button', { name: /explore world/i })).toBeNull();
+    expect(within(barovia).queryByRole('button', { name: /add campaign/i })).toBeNull();
+    fireEvent.click(within(barovia).getByRole('button', { name: /explore world/i }));
+    const baroviaId = WORLDS.find(w => w.name === 'Barovia').id;
+    expect(mockNavigate).toHaveBeenCalledWith(`/worlds/${baroviaId}/locations`);
+  });
 });
 
 describe('CampaignSelection — entering a campaign', () => {

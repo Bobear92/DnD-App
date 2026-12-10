@@ -9,8 +9,8 @@ You are a security reviewer for this D&D app. Your job is to find vulnerabilitie
 
 ### Roles and What They Can Access
 - **Admin** (`is_admin=True`): manages base compendium (races, backgrounds, feats, encyclopedia). NOT automatically a GM.
-- **GM** (`campaign_members.role='gm'`): controls everything within their campaign. Verified per-campaign via `CampaignMember` query — not a global flag.
-- **Player** (`campaign_members.role='player'`): read-only within their campaign; sees filtered content only.
+- **GM** of a WORLD = its creator, and GM of every campaign in it (`campaign_members.role='gm'`). World roles come ONLY from `gm/worlds/access.py` (`world_role`, `require_world_access`, `require_world_gm`) — flag any hand-rolled `CampaignMember` query for world content.
+- **Player** (`campaign_members.role='player'`): a player of the WORLD while a member of any of its campaigns (ended included). A player sees the world, not a campaign (T7): world content at either address (`/api/gm/worlds/{id}/…` or a campaign's) is the union of grants to them and to their campaigns; only characters and session notes are campaign-bound.
 - **Unauthenticated**: login/register only.
 
 A user can be GM of campaign A and a player in campaign B simultaneously. Never assume role is global.
@@ -28,8 +28,9 @@ A user can be GM of campaign A and a player in campaign B simultaneously. Never 
 
 ### Ownership Model
 - `owner_type='system'` + `owner_id=NULL`: admin-only writes; any member reads
-- `owner_type='campaign'` + `owner_id=campaign_id`: that campaign's GM writes; that campaign's members read
-- Cross-campaign access: a GM of campaign A must NEVER read or write campaign B content unless also a member
+- `owner_type='campaign'` + `owner_id=campaign_id`: that campaign's GM writes; that campaign's members read — plus (T7) anyone with one of that campaign's characters SHARED with them (owning one is not enough), read-only (`_can_read_campaign_content` in `shared/dependencies.py`). Check that this never opens a WRITE, and that it closes when the character's grant is revoked
+- Cross-campaign access: nobody reads or writes campaign B content without a role in B's world; across campaigns of ONE world, only grants (and the character-rules read above) open anything
+- Character lists (`/api/characters/campaign/{id}`, `/api/characters/world/{id}`) both filter through `_readable_characters_query` — a new list must too
 
 ---
 

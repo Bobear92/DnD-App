@@ -112,12 +112,18 @@ def require_campaign_gm(
 # The list check is attached once, at include time in main.py (COMPENDIUM_ROUTERS); every get-by-id route wraps its row
 # in check_content_read. backend/tests/test_security_leaks.py covers all of them.
 
-def _is_campaign_member(db: Session, campaign_id: int, user_id: int) -> bool:
+def _can_read_campaign_content(db: Session, campaign_id: int, user_id: int) -> bool:
+    """May this user read campaign N's homebrew? Its members, and (World vs campaign T7) anyone who can see one of its
+    characters — a player of the world reads a character shared from a campaign they are not in, and its sheet needs
+    that campaign's rules. Nothing else widens: writes stay GM-only (check_content_ownership)."""
     from gm.campaigns.models import CampaignMember
-    return db.query(CampaignMember).filter(
+    if db.query(CampaignMember).filter(
         CampaignMember.campaign_id == campaign_id,
         CampaignMember.user_id == user_id,
-    ).first() is not None
+    ).first() is not None:
+        return True
+    from players.characters.service import can_see_character_in_campaign
+    return can_see_character_in_campaign(db, campaign_id, user_id)
 
 
 def require_campaign_query_member(
@@ -126,7 +132,7 @@ def require_campaign_query_member(
     db: Session = Depends(get_db),
 ) -> None:
     """`?campaign_id=N` merges campaign N's rows into a compendium list — only for N's members."""
-    if campaign_id is not None and not _is_campaign_member(db, campaign_id, current_user.id):
+    if campaign_id is not None and not _can_read_campaign_content(db, campaign_id, current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You must be a member of this campaign",
@@ -136,7 +142,7 @@ def require_campaign_query_member(
 def check_content_read(row, current_user: User, db: Session):
     """Return a compendium row if the user may read it: system rows always, campaign rows for its members only."""
     from shared.enums import OwnerType
-    if row.owner_type == OwnerType.campaign and not _is_campaign_member(db, row.owner_id, current_user.id):
+    if row.owner_type == OwnerType.campaign and not _can_read_campaign_content(db, row.owner_id, current_user.id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You must be a member of this campaign",
