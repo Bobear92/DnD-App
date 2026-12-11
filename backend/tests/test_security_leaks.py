@@ -439,6 +439,59 @@ class TestLeakNpcEdit:
         assert client.get(f"/api/gm/worlds/{wid}/revisions/npc/{hidden}", headers=h_p).status_code == 403
 
 
+class TestLeakLocationEdit:
+    """A player edits a location only with edit rights, only the sections they see, never its place in the tree, and
+    deletes only one they made (visibility.require_editable; docs/tickets/player-legend-editing.md T3)."""
+
+    def _setup(self, client, can_edit=True, sections=("details", "lore")):
+        h_gm, _ = make_user(client, 1)
+        h_p, uid_p = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid_p)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        loc = client.post(f"/api/gm/worlds/{wid}/locations", json={
+            "name": "Keep", "description": "Shown", "weather": "Hidden rain", "gm_notes": "Secret",
+        }, headers=h_gm).json()["id"]
+        share(client, h_gm, wid, "location", loc, user_id=uid_p, sections=list(sections), can_edit=can_edit)
+        return h_gm, h_p, wid, loc
+
+    def _put(self, client, h, wid, loc, body):
+        return client.put(f"/api/gm/worlds/{wid}/locations/{loc}", json=body, headers=h)
+
+    def test_no_edit_rights_is_403(self, client):
+        _, h_p, wid, loc = self._setup(client, can_edit=False)
+        assert self._put(client, h_p, wid, loc, {"description": "Mine"}).status_code == 403
+
+    def test_a_hidden_section_gm_notes_and_the_tree_are_403(self, client):
+        _, h_p, wid, loc = self._setup(client)
+        for body in ({"weather": "Sun"}, {"gm_notes": "Mine"}, {"is_top_level": True}, {"is_unknown": True}):
+            assert self._put(client, h_p, wid, loc, body).status_code == 403, body
+
+    def test_a_save_keeps_the_hidden_sections_text(self, client):
+        """The form sends back what the player was shown — the hidden section blanked — and that is not a change."""
+        h_gm, h_p, wid, loc = self._setup(client)
+        shown = client.get(f"/api/gm/worlds/{wid}/locations/{loc}", headers=h_p).json()
+        assert shown["weather"] is None and shown["editable_fields"]
+        body = {k: shown[k] for k in ("name", "description", "weather", "gm_notes")} | {"description": "Mine"}
+        assert self._put(client, h_p, wid, loc, body).status_code == 200
+        gm = client.get(f"/api/gm/worlds/{wid}/locations/{loc}", headers=h_gm).json()
+        assert (gm["description"], gm["weather"], gm["gm_notes"]) == ("Mine", "Hidden rain", "Secret")
+
+    def test_delete_of_a_gm_location_is_403_even_with_edit_rights(self, client):
+        _, h_p, wid, loc = self._setup(client)
+        assert client.get(f"/api/gm/worlds/{wid}/locations/{loc}", headers=h_p).json()["can_delete"] is False
+        assert client.delete(f"/api/gm/worlds/{wid}/locations/{loc}", headers=h_p).status_code == 403
+
+    def test_another_worlds_location_is_404(self, client):
+        _, h_p, wid, _ = self._setup(client)
+        h_other, _ = make_user(client, 3)
+        other_world = make_world(client, h_other, name="Elsewhere")
+        other = client.post(f"/api/gm/worlds/{other_world}/locations", json={"name": "Far"},
+                            headers=h_other).json()["id"]
+        assert self._put(client, h_p, wid, other, {"name": "Mine"}).status_code == 404
+        assert client.delete(f"/api/gm/worlds/{wid}/locations/{other}", headers=h_p).status_code == 404
+
+
 class TestLeakNpcPortrait:
     """A player changes a legend's portrait only with edit rights and its Appearance shared; never its theme music,
     and never by writing the file key (visibility.require_upload / require_editable). Player legends T2."""

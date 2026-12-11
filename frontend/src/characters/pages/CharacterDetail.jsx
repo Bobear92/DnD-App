@@ -77,6 +77,7 @@ import InspirationCard from '@/characters/components/combat/InspirationCard';
 import settingsService from '../../settings/settingsService';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useContentScope } from '@/shared/contentScope';
+import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
 import { useAuth } from '../../auth/AuthContext';
 import {
   ArtificerSheet,
@@ -1235,6 +1236,12 @@ export default function CharacterDetail() {
                   )}
                 </div>
               </div>
+
+              {/* Places in the character's story ("the village I was born in") — made or linked from the sheet
+                  (backend gm/worlds/anchors.py). What the owner makes is shared like the character; they edit it on
+                  its own page. */}
+              <LinkedContentBlock key={`character-${character.id}-location`} anchorType="character"
+                anchorId={character.id} contentType="location" canManage={showEditable} />
 
               {/* Timeline Events */}
               <div className="rounded-lg border bg-card">

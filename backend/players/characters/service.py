@@ -4,7 +4,7 @@ from sqlalchemy.sql import func
 from fastapi import HTTPException, UploadFile, status
 from typing import List
 
-from players.characters.models import Character, CharacterTimelineEvent, CharacterNpc
+from players.characters.models import Character, CharacterLocation, CharacterTimelineEvent, CharacterNpc
 from players.characters.schemas import (
     CharacterCreate, CharacterUpdate, CharacterGmUpdate,
     CharacterTimelineEventCreate, CharacterTimelineEventResponse,
@@ -444,6 +444,8 @@ def move_character(db: Session, character_id: int, data: CharacterMoveRequest, u
         db.add(CharacterNpc(character_id=copy.id, npc_id=link.npc_id, description=link.description))
     for link in db.query(CharacterTimelineEvent).filter(CharacterTimelineEvent.character_id == character.id).all():
         db.add(CharacterTimelineEvent(character_id=copy.id, event_id=link.event_id, description=link.description))
+    for link in db.query(CharacterLocation).filter(CharacterLocation.character_id == character.id).all():
+        db.add(CharacterLocation(character_id=copy.id, location_id=link.location_id, description=link.description))
     character.is_frozen = True
     character.superseded_by_id = copy.id
     character.superseded_at = func.now()

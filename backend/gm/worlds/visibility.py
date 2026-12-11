@@ -364,12 +364,22 @@ def shared_ids(db: Session, world_id: int, content_type: str, content_ids: Optio
 
 
 def grant_everything(db: Session, world_id: int, content_type: str, content_id: int,
-                     grantee_type: str, grantee_id: int) -> None:
+                     grantee_type: str, grantee_id: int, can_edit: bool = False) -> None:
     """Share a piece and all its sections with one grantee (added to the session; the caller commits). For content
-    created already shared: an NPC a player writes into their story, or one created 'shared with this campaign'."""
+    created already shared: what a player makes from a starting point (gm/worlds/anchors.py — `can_edit` for its
+    creator), or one created 'shared with this campaign'."""
     for section in [None, *get_type(content_type).section_keys]:
         db.add(ContentGrant(world_id=world_id, content_type=content_type, content_id=content_id, section=section,
-                            grantee_type=grantee_type, grantee_id=grantee_id))
+                            grantee_type=grantee_type, grantee_id=grantee_id,
+                            can_edit=can_edit and section is None and grantee_type == "user"))
+
+
+def piece_grantees(db: Session, world_id: int, content_type: str, content_id: int) -> Set[Tuple[str, int]]:
+    """Everyone a piece is shared with (campaigns and players), as (grantee_type, grantee_id)."""
+    rows = db.query(ContentGrant.grantee_type, ContentGrant.grantee_id).filter(
+        ContentGrant.world_id == world_id, ContentGrant.content_type == content_type,
+        ContentGrant.content_id == content_id, ContentGrant.section.is_(None))
+    return {(t, i) for t, i in rows}
 
 
 def drop_grants_of_departed_players(db: Session, world_id: int, user_ids: Iterable[int]) -> None:

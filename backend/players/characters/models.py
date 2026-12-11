@@ -103,3 +103,18 @@ class CharacterNpc(Base):
     __table_args__ = (
         UniqueConstraint("character_id", "npc_id", name="uq_character_npc"),
     )
+
+
+class CharacterLocation(Base):
+    """Junction: a location made from / linked to a character ("the village I was born in") — gm/worlds/anchors.py."""
+    __tablename__ = "character_locations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    character_id = Column(Integer, ForeignKey("characters.id", ondelete="CASCADE"), nullable=False, index=True)
+    location_id = Column(Integer, ForeignKey("locations.id", ondelete="CASCADE"), nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("character_id", "location_id", name="uq_character_location"),
+    )

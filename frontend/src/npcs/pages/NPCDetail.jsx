@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
 import RevisionHistory from '@/shared/components/RevisionHistory';
+import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
 import RichTextEditor from '@/shared/components/RichTextEditor';
 import { normalizeRichHtml, toRichHtml } from '@/lib/richText';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
@@ -1358,6 +1359,13 @@ export default function NPCDetail() {
                   })}
                 </div>
               )}
+
+              {/* Places in this NPC's story — made or linked from here (backend gm/worlds/anchors.py). A player who can
+                  edit the NPC (their legend) creates and links them; what they make is shared like the NPC. */}
+              <div className="pt-3">
+                <LinkedContentBlock key={`npc-${npc.id}-location`} anchorType="npc" anchorId={npc.id}
+                  contentType="location" canManage={isGm ? !playerView : !!npc.can_edit} />
+              </div>
             </div>
           </TabsContent>
 

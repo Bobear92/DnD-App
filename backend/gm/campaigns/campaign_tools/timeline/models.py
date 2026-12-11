@@ -23,6 +23,9 @@ class TimelineEvent(Base):
     end_day = Column(Integer, nullable=True)
     end_absolute_year = Column(Integer, nullable=True)  # computed from end_era + end_year
     gm_notes = Column(Text, nullable=True)
+    # Who made it (docs/tickets/player-legend-editing.md T3): a player who made it from their character or a legend
+    # NPC may delete it; the GM always may. NULL = the GM, or made before this was recorded.
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # What a player sees of an event is decided by grants (gm/worlds/visibility.py, type 'timeline_event').
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

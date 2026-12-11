@@ -1,0 +1,137 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+
+vi.mock('@/shared/anchorService', () => ({
+  default: { list: vi.fn(), create: vi.fn(), linkExisting: vi.fn(), unlink: vi.fn() },
+}));
+vi.mock('@/locations/locationService', () => ({ default: { getLocations: vi.fn() } }));
+vi.mock('@/shared/contentScope', () => ({ useContentScope: vi.fn() }));
+// A native <select> stands in for the Radix one (its portal does not open in jsdom).
+vi.mock('@/components/ui/select', () => ({
+  Select: ({ value, onValueChange, children }) => (
+    <select data-testid="native-select" value={value} onChange={e => onValueChange(e.target.value)}>
+      <option value="">—</option>{children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }) => <>{children}</>,
+  SelectItem: ({ value, children }) => <option value={value}>{children}</option>,
+}));
+
+import anchorService from '@/shared/anchorService';
+import locationService from '@/locations/locationService';
+import { useContentScope } from '@/shared/contentScope';
+import LinkedContentBlock, { LINKED_TYPES } from './LinkedContentBlock';
+
+const LINK = { id: 1, content_type: 'location', content_id: 10, name: 'Millhaven', description: 'Born here',
+  can_edit: true, can_unlink: true };
+const VISIBLE = [{ id: 10, name: 'Millhaven' }, { id: 11, name: 'Mill Creek' }, { id: 12, name: 'Stormkeep' }];
+
+function renderBlock(props = {}) {
+  return render(
+    <MemoryRouter>
+      <LinkedContentBlock anchorType="character" anchorId={4} contentType="location" canManage {...props} />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useContentScope.mockReturnValue({ scope: 42, basePath: '/campaigns/42' });
+  anchorService.list.mockResolvedValue([LINK]);
+  locationService.getLocations.mockResolvedValue(VISIBLE);
+});
+
+describe('LinkedContentBlock', () => {
+  it('every type in the config can be created and found by name', () => {
+    for (const config of Object.values(LINKED_TYPES)) {
+      expect(config.quickFields.length).toBeGreaterThan(0);
+      expect(typeof config.loadCandidates).toBe('function');
+      expect(config.pagePath('/b', 3)).toMatch(/^\/b\//);
+    }
+  });
+
+  it('lists the linked pieces with a link to their page and how they are linked', async () => {
+    renderBlock();
+    const link = await screen.findByRole('link', { name: 'Millhaven' });
+    expect(link).toHaveAttribute('href', '/campaigns/42/locations/10');
+    expect(screen.getByText('Born here')).toBeInTheDocument();
+    expect(screen.getByText('Editable')).toBeInTheDocument();
+    expect(anchorService.list).toHaveBeenCalledWith('character', 4, 'location');
+  });
+
+  it('hides every control when the reader cannot manage the starting point', async () => {
+    anchorService.list.mockResolvedValue([{ ...LINK, can_unlink: false, can_edit: false }]);
+    renderBlock({ canManage: false });
+    await screen.findByText('Millhaven');
+    expect(screen.queryByTestId('create-location')).toBeNull();
+    expect(screen.queryByTestId('link-existing-location')).toBeNull();
+    expect(screen.queryByTestId('unlink-location-1')).toBeNull();
+    expect(screen.queryByText('Editable')).toBeNull();
+  });
+
+  it('a quick create sends only the name and how it is linked, then lists it', async () => {
+    anchorService.list.mockResolvedValue([]);
+    anchorService.create.mockResolvedValue({ ...LINK, id: 2, content_id: 20, name: 'Ashford', description: 'Home' });
+    renderBlock();
+    await screen.findByText('No locations linked.');
+    fireEvent.click(screen.getByTestId('create-location'));
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: '  Ashford ' } });
+    fireEvent.change(screen.getByLabelText('How it is linked (optional)'), { target: { value: 'Home' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create location' }));
+    expect(await screen.findByRole('link', { name: 'Ashford' })).toBeInTheDocument();
+    expect(anchorService.create).toHaveBeenCalledWith('character', 4, 'location', { name: 'Ashford' }, 'Home');
+  });
+
+  it('asks "Do you mean …?" with what the reader can see, and links that one instead', async () => {
+    anchorService.linkExisting.mockResolvedValue({ ...LINK, id: 3, content_id: 11, name: 'Mill Creek',
+      description: null, can_edit: false });
+    renderBlock();
+    await screen.findByText('Millhaven');
+    fireEvent.click(screen.getByTestId('create-location'));
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'mill' } });
+    const offer = await screen.findByTestId('did-you-mean');
+    // Millhaven is already linked, so only Mill Creek is offered.
+    expect(offer).toHaveTextContent('Mill Creek');
+    expect(offer).not.toHaveTextContent('Millhaven');
+    fireEvent.click(screen.getByRole('button', { name: 'Link this one' }));
+    expect(await screen.findByRole('link', { name: 'Mill Creek' })).toBeInTheDocument();
+    expect(anchorService.linkExisting).toHaveBeenCalledWith('character', 4, 'location', 11, '');
+    expect(anchorService.create).not.toHaveBeenCalled();
+  });
+
+  it('links an existing piece chosen from the ones not linked yet', async () => {
+    anchorService.linkExisting.mockResolvedValue({ ...LINK, id: 4, content_id: 12, name: 'Stormkeep',
+      description: 'Visited', can_edit: false });
+    renderBlock();
+    await screen.findByText('Millhaven');
+    fireEvent.click(screen.getByTestId('link-existing-location'));
+    const select = await screen.findByTestId('native-select');
+    expect(screen.queryByRole('option', { name: 'Millhaven' })).toBeNull();
+    fireEvent.change(select, { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('How it is linked (optional)'), { target: { value: 'Visited' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+    expect(await screen.findByRole('link', { name: 'Stormkeep' })).toBeInTheDocument();
+    expect(anchorService.linkExisting).toHaveBeenCalledWith('character', 4, 'location', 12, 'Visited');
+  });
+
+  it('unlinks a piece without deleting it', async () => {
+    anchorService.unlink.mockResolvedValue();
+    renderBlock();
+    fireEvent.click(await screen.findByTestId('unlink-location-1'));
+    await waitFor(() => expect(screen.queryByText('Millhaven')).toBeNull());
+    expect(anchorService.unlink).toHaveBeenCalledWith('character', 4, 'location', 1);
+  });
+
+  it('shows the server\'s refusal', async () => {
+    anchorService.create.mockRejectedValue({ response: { data: { detail: 'You cannot edit this NPC' } } });
+    renderBlock({ anchorType: 'npc' });
+    await screen.findByText('Millhaven');
+    fireEvent.click(screen.getByTestId('create-location'));
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Zed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create location' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You cannot edit this NPC');
+  });
+});

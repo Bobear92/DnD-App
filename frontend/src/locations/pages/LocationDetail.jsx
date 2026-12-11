@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useContentScope, scopeBasePath, isWorldScope } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
+import RevisionHistory from '@/shared/components/RevisionHistory';
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
@@ -113,6 +114,8 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   // Edit location state
   const [editForm, setEditForm] = useState({});
   const [saving, setSaving] = useState(false);
+  // A player with edit rights switches the Info tab into the edit cards (the GM is always in them).
+  const [editing, setEditing] = useState(false);
 
   // Map upload state
   const [showUpload, setShowUpload] = useState(false);
@@ -220,7 +223,10 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   const handleSaveEdit = async () => {
     setSaving(true);
     try {
-      const updated = await locationService.updateLocation(scope, locationId, editForm);
+      // A player sends only what they may change (the server refuses anything else — visibility.require_editable).
+      const payload = isGm ? editForm : Object.fromEntries(
+        (location.editable_fields || []).filter(k => k in editForm).map(k => [k, editForm[k]]));
+      const updated = await locationService.updateLocation(scope, locationId, payload);
       setLocation(updated);
       onChanged?.(updated);
       // Made the top level: its page is now the Locations page
@@ -475,6 +481,24 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   // Sections of this location the reader may see (gm/worlds/visibility.py; the GM gets all of them).
   const revealed = new Set(location?.revealed_sections ?? []);
   const shows = (section) => revealed.has(section);
+  // Player editing (docs/tickets/player-legend-editing.md): a player the GM gave edit rights to — one who made the
+  // location from their sheet or legend has them — edits with the GM's cards, limited to the server's
+  // `editable_fields` (never GM notes, the tree, NPCs or maps). Its creator may delete it.
+  const playerCanEdit = !isGm && !!location?.can_edit;
+  const canEditField = (key) => isGm || (location?.editable_fields ?? []).includes(key);
+  const editsAny = (keys) => keys.some(canEditField);
+  const showEditCards = !asPlayer || (playerCanEdit && editing);
+  const showHistory = (isGm && !playerView) || playerCanEdit;
+
+  const handleDeleteLocation = async () => {
+    if (!window.confirm(`Delete "${location.name}"? Its history stays readable by the GM.`)) return;
+    try {
+      await locationService.deleteLocation(scope, locationId);
+      navigate(`${scopeBasePath(scope)}/locations`);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to delete');
+    }
+  };
 
   useEffect(() => {
     if (!scope || !visibleMaps.length) return;
@@ -533,6 +557,18 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
             </div>
           </div>
           <div className="flex gap-2 shrink-0">
+            {playerCanEdit && (
+              <Button variant={editing ? 'default' : 'outline'} size="sm" onClick={() => setEditing(v => !v)}
+                data-testid="location-edit-toggle">
+                {editing ? <><Check className="w-4 h-4 mr-1" /> Done</> : <><Pencil className="w-4 h-4 mr-1" /> Edit</>}
+              </Button>
+            )}
+            {!isGm && location.can_delete && !embedded && (
+              <Button variant="outline" size="sm" onClick={handleDeleteLocation} data-testid="location-delete"
+                className="text-destructive">
+                <Trash2 className="w-4 h-4 mr-1" /> Delete
+              </Button>
+            )}
             {isGm && !embedded && (
               <Button
                 variant={playerView ? 'default' : 'outline'}
@@ -565,6 +601,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
             <TabsTrigger value="maps">Maps & Pins</TabsTrigger>
             <TabsTrigger value="info">Info</TabsTrigger>
             {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
+            {showHistory && <TabsTrigger value="history" data-testid="history-tab">History</TabsTrigger>}
           </TabsList>
 
           {/* ───── MAPS TAB ───── */}
@@ -762,7 +799,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
 
           {/* ───── INFO TAB ───── */}
           <TabsContent value="info">
-            {asPlayer ? (
+            {!showEditCards ? (
               /* ── Player view: read-only, fields hidden if empty ── */
               <div className="space-y-6">
                 {/* Details — each card shows only when its section is shared and it has data */}
@@ -906,10 +943,11 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                 )}
               </div>
             ) : (
-              /* ── GM view: always editable ── */
+              /* ── Edit cards: the GM always; a player with edit rights while editing, only what they may change ── */
               <div className="space-y-6">
                 {/* Row 1: Details + GM Notes */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {editsAny(['name', 'location_type', 'status', 'description']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><LandPlot className="w-4 h-4" /> Details</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
@@ -917,6 +955,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                         <Label>Name</Label>
                         <Input value={field('name')} onChange={setField('name')} />
                       </div>
+                      {canEditField('location_type') && (
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <Label>Type</Label>
@@ -927,14 +966,19 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                           <Input placeholder="e.g. Active, Ruined, Hidden" value={field('status')} onChange={setField('status')} />
                         </div>
                       </div>
+                      )}
+                      {canEditField('description') && (
                       <div className="space-y-1">
                         <Label>Description <span className="text-muted-foreground font-normal">(shared with the Details section)</span></Label>
                         <Textarea placeholder="What players see about this location…" rows={4} value={field('description')} onChange={setField('description')} />
                       </div>
+                      )}
                       <SaveResetButtons onSave={handleSaveEdit} saving={saving} onReset={() => setEditForm(EMPTY_EDIT_FORM(location))} />
                     </CardContent>
                   </Card>
+                  )}
 
+                  {isGm && (
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-base flex items-center gap-2">
@@ -947,10 +991,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                       <SaveResetButtons onSave={handleSaveEdit} saving={saving} onReset={() => setEditForm(f => ({ ...f, gm_notes: location.gm_notes || '' }))} />
                     </CardContent>
                   </Card>
+                  )}
                 </div>
 
                 {/* Row 2: Lore & Culture + Environment */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {editsAny(['history']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-4 h-4" /> Lore & Culture</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
@@ -977,7 +1023,9 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                       <SaveResetButtons onSave={handleSaveEdit} saving={saving} onReset={() => setEditForm(f => ({ ...f, history: location.history || '', rumors: location.rumors || '', government: location.government || '', religion: location.religion || '', economy: location.economy || '' }))} />
                     </CardContent>
                   </Card>
+                  )}
 
+                  {editsAny(['weather']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><Wind className="w-4 h-4" /> Environment</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
@@ -1006,10 +1054,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                       <SaveResetButtons onSave={handleSaveEdit} saving={saving} onReset={() => setEditForm(f => ({ ...f, weather: location.weather || '', climate: location.climate || '', terrain: location.terrain || '', plant_life: location.plant_life || '', animal_life: location.animal_life || '' }))} />
                     </CardContent>
                   </Card>
+                  )}
                 </div>
 
                 {/* Row 3: Adventure */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {editsAny(['threats']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><Sword className="w-4 h-4" /> Adventure</CardTitle></CardHeader>
                     <CardContent className="space-y-4">
@@ -1028,10 +1078,11 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                       <SaveResetButtons onSave={handleSaveEdit} saving={saving} onReset={() => setEditForm(f => ({ ...f, threats: location.threats || '', available_services: location.available_services || '', points_of_interest: location.points_of_interest || '' }))} />
                     </CardContent>
                   </Card>
+                  )}
                 </div>
 
-                {/* Row 4: Hierarchy */}
-                {(() => {
+                {/* Row 4: Hierarchy, and rows 5–7 (NPCs, events, sessions): the GM's only */}
+                {isGm && (() => {
                   const locMap = Object.fromEntries(allLocations.map(l => [l.id, l]));
                   const childrenByParent = allLocations.filter(l => l.parent_location_id === parseInt(locationId));
                   const pinChildIds = locationListItem?.pin_child_ids ?? [];
@@ -1139,6 +1190,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                   );
                 })()}
 
+                {isGm && (<>
                 {/* Row 5: Important NPCs — GM view */}
                 <Card>
                   <CardHeader>
@@ -1261,6 +1313,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     )}
                   </CardContent>
                 </Card>
+                </>)}
               </div>
             )}
           </TabsContent>
@@ -1281,6 +1334,27 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                 Each map is a chip on the row, and starts unshared. Pins are shared one by one from a pin&apos;s Edit
                 dialog; a player sees a pin only while they can see its map.
               </p>
+            </TabsContent>
+          )}
+
+          {/* ───── HISTORY TAB: the GM, and a player who can edit it ───── */}
+          {showHistory && (
+            <TabsContent value="history">
+              <RevisionHistory
+                worldId={location.world_id}
+                contentType="location"
+                contentId={location.id}
+                isGm={isGm}
+                formatField={(key, value) => {
+                  if (key === 'parent_location_id') return allLocations.find(l => l.id === value)?.name;
+                  return undefined;
+                }}
+                onRestored={async () => {
+                  const fresh = await locationService.getLocation(scope, locationId);
+                  setLocation(fresh);
+                  setEditForm(EMPTY_EDIT_FORM(fresh));
+                }}
+              />
             </TabsContent>
           )}
         </Tabs>

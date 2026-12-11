@@ -65,6 +65,20 @@ backend/tests/
                                     #   refused, delete 403, another world 403, unshared piece loses edit, hidden NPC's history 403
                                     #   TestLeakNpcPortrait (T2): upload/delete without can_edit 403, Appearance hidden 403,
                                     #   hidden NPC 403, music upload/delete 403, image_path through an update never written
+                                    #   TestLeakLocationEdit (player legends T3): no can_edit 403; hidden section, gm_notes,
+                                    #   is_top_level / is_unknown 403; a save sending the blanked hidden section keeps its text;
+                                    #   delete of a GM location 403 even with can_edit; another world's location 404
+├── test_anchors.py                 # gm/worlds/anchors.py (player legends T3) — TestRegistry (every ANCHORS row links every
+                                    #   CREATABLE type; each is player-editable with created_by_user_id); TestCreateMatrix over
+                                    #   every starting point × type (no right 403; creator gets can_edit + can_delete; shared like
+                                    #   the starting point and no one else, edit rights not copied; sharing copied once; link
+                                    #   listed; first revision; GM creates with no grant; blank quick field 400; invisible piece
+                                    #   403; link-existing grants nothing + 409 twice; delete by creator/GM only, history kept;
+                                    #   unlink keeps the piece); TestStartingPointRules (frozen / ended 403; the owner sees what
+                                    #   the GM made from their sheet; on an NPC a player unlinks only their own; the NPC link is
+                                    #   the location_npcs row; unknown 404; a moved copy keeps its location links);
+                                    #   TestLocationEditHistory (the tree is the GM's; every save a revision, GM's too; GM
+                                    #   create starts history; an unplaced player location is Unsorted for the GM)
 ├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; campaign grant reaches its players, not
                                     #   campaign B's; player grant reaches only them; revoking the campaign grant keeps a player grant;
                                     #   ended campaigns' grants still apply; a removed player loses the campaign grant; piece without

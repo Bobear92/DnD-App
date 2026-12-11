@@ -102,6 +102,11 @@ class LocationResponse(BaseModel):
     # Visibility (gm/worlds/visibility.py): a player gets only the shared sections' fields; GM gets is_shared.
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None
+    # Player editing (docs/tickets/player-legend-editing.md): may this reader edit it, which fields (players only; the
+    # GM gets None = all), and may they delete it (the GM, or the player who made it).
+    can_edit: bool = False
+    editable_fields: Optional[List[str]] = None
+    can_delete: bool = False
     created_at: datetime
     updated_at: Optional[datetime] = None
 

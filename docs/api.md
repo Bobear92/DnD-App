@@ -169,8 +169,8 @@ world: the new location is shared, all of it, with it — the session link card'
 | POST | /api/gm/campaigns/{id}/locations | Yes (GM) |
 | GET | /api/gm/campaigns/{id}/locations | Yes (member) |
 | GET | /api/gm/campaigns/{id}/locations/{lid} | Yes (member; 403 for a player it is not shared with) |
-| PUT | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM) |
-| DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM) |
+| PUT | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or a player with `can_edit`: name + the fields of the sections they see, never `gm_notes` or the tree → 403; `visibility.require_editable`). Every save is a revision |
+| DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or the player who made it — `created_by_user_id` — and still sees it; else 403). A real delete: its history stays |
 | GET | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (member; a player gets only NPCs shared with them, unshared sections null; `is_shared` for the GM) |
 | POST | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/npcs/{ln_id} | Yes (GM) |
@@ -183,7 +183,22 @@ world: the new location is shared, all of it, with it — the session link card'
 | PUT/DELETE | /api/gm/campaigns/{id}/locations/{lid}/maps/{map_id}/pins/{pin_id} | Yes (GM) |
 | GET/POST/DELETE | /api/gm/campaigns/{id}/locations/{lid}/links | Yes (GM only — links have no player visibility). POST `content_type` is one of `npc`, `loot_table`, `creature`, `weapon`, `armor`, `adventuring_gear`, `potion`, `magic_item`, `food_drink` (else 422 — no ambiguous `item`); the target must exist in this world (else 404). Deleting the target deletes its links |
 
-`gm_notes` is always stripped from location responses for players.
+`gm_notes` is always stripped from location responses for players. The detail and update responses carry `can_edit`,
+`editable_fields` (players only; the GM gets null) and `can_delete`.
+
+## Starting points — create and link from a character or an NPC
+`gm/worlds/anchors.py`, [worlds-and-visibility](systems/worlds-and-visibility.md#creating-from-a-starting-point). `{anchor_type}`
+is `character` | `npc`; `{content_type}` a type in `anchors.CREATABLE` (`location`; events T4, NPCs T5). Unknown → 404.
+Managing a starting point = the GM, a character's owner (not frozen, campaign not ended), or a player with `can_edit` on
+the NPC; anyone else → 403. Items: `{id (the link), content_type, content_id, name, description, can_edit, can_unlink,
+created_at}`.
+
+| Method | Endpoint | Auth Required |
+|--------|----------|---------------|
+| GET | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (anyone who can read the starting point) — only the linked pieces the caller can see |
+| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (manager) — quick create `{name, link_description?}` (blank name → 400). The piece is shared, all of it, with everyone who sees the starting point (a character: its owner + its grantees), once; a player creator gets it with `can_edit`; first revision written; link added. 201 |
+| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing | Yes (manager) — `{content_id, link_description?}`; a piece the caller cannot see → 403, not in the world → 404, already linked → 409. Grants nothing. 201 |
+| DELETE | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/{link_id} | Yes (manager; on an NPC a player removes only the links they made, else 403) — removes the link, never the piece. 204 |
 
 ## Loot Tables
 | Method | Endpoint | Auth Required |

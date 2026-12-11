@@ -59,6 +59,12 @@ vi.mock('@/shared/components/RevealControl', () => ({
     </div>
   ),
 }));
+// The linked-content block has its own tests; here we only check where it sits and who may manage it.
+vi.mock('@/shared/components/LinkedContentBlock', () => ({
+  default: ({ anchorType, anchorId, contentType, canManage }) => (
+    <div data-testid={`linked-block-${anchorType}-${contentType}`} data-anchor={anchorId} data-manage={String(canManage)} />
+  ),
+}));
 vi.mock('@/characters/components/MoveCharacterDialog', () => ({
   default: ({ character, onMoved }) => (
     <div data-testid="move-dialog" data-id={character.id}>
@@ -3783,6 +3789,23 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     expect(screen.queryByText('Character Portrait')).not.toBeInTheDocument();
     expect(screen.queryByText('Public Notes')).not.toBeInTheDocument();
     expect(screen.queryByText('GM Notes')).not.toBeInTheDocument();
+  });
+
+  it('Backstory holds the places of the story: the owner and the GM manage them (player legends T3)', async () => {
+    renderDetail();
+    await openNarrativeSubTab('backstory');
+    const block = await screen.findByTestId('linked-block-character-location');
+    expect(block).toHaveAttribute('data-anchor', '1');
+    expect(block).toHaveAttribute('data-manage', 'true');
+  });
+
+  it('a player who only sees the character cannot manage its places', async () => {
+    useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
+    useAuth.mockReturnValue({ user: { id: 7, username: 'other' } });
+    characterService.getCharacterById.mockResolvedValue({ success: true, data: BASE_CHARACTER });
+    renderDetail();
+    await openNarrativeSubTab('backstory');
+    expect(await screen.findByTestId('linked-block-character-location')).toHaveAttribute('data-manage', 'false');
   });
 
   it('Notes holds the public, personal and GM notes only', async () => {
