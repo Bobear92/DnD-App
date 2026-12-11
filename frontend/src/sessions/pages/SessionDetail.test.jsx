@@ -41,7 +41,7 @@ vi.mock('@/shared/components/RevealControl', () => ({
 vi.mock('../../characters/characterService', () => ({
   default: { getCharactersByCampaign: vi.fn() },
 }));
-vi.mock('../components/RichTextEditor', () => ({
+vi.mock('@/shared/components/RichTextEditor', () => ({
   default: ({ content, onChange, onImageUpload, readOnly }) =>
     readOnly ? (
       <div data-testid="rich-content">{content}</div>

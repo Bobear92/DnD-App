@@ -176,9 +176,9 @@ class TestGrantApi:
         assert [s["key"] for s in body["sections"]] == ALL_NPC_SECTIONS
         assert body["grants"] == [
             {"grantee_type": "campaign", "grantee_id": ca, "name": "A", "campaign_status": "active",
-             "piece": True, "sections": ["identity"]},
+             "piece": True, "sections": ["identity"], "can_edit": False},
             {"grantee_type": "user", "grantee_id": uid_a, "name": "user2", "campaign_status": None,
-             "piece": False, "sections": ["backstory", "stats"]},
+             "piece": False, "sections": ["backstory", "stats"], "can_edit": False},
         ]
 
     def test_setting_a_grantee_replaces_what_it_had(self, client):
@@ -278,6 +278,46 @@ class TestCreateShared:
         assert resp.status_code == 422
 
 
+class TestCanEditGrant:
+    """Edit rights: per piece, per player (docs/tickets/player-legend-editing.md)."""
+
+    def _put(self, client, h, wid, npc, **body):
+        return client.put(f"/api/gm/worlds/{wid}/grants/npc/{npc}", json=body, headers=h)
+
+    def test_a_player_piece_grant_carries_can_edit(self, client):
+        h_gm, wid, ca, _, (_, uid_a), _ = _world_two_campaigns(client)
+        npc = _npc(client, h_gm, wid)
+        resp = self._put(client, h_gm, wid, npc, grantee_type="user", grantee_id=uid_a, piece=True,
+                         sections=["identity"], can_edit=True)
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["editable"] is True
+        assert [(g["grantee_id"], g["can_edit"]) for g in body["grants"]] == [(uid_a, True)]
+
+    def test_resaving_without_can_edit_takes_it_away(self, client):
+        h_gm, wid, _, _, (_, uid_a), _ = _world_two_campaigns(client)
+        npc = _npc(client, h_gm, wid)
+        share(client, h_gm, wid, "npc", npc, user_id=uid_a, can_edit=True)
+        body = share(client, h_gm, wid, "npc", npc, user_id=uid_a, sections=["identity"])
+        assert body["grants"][0]["can_edit"] is False
+
+    def test_refused_on_a_campaign_a_section_only_grant_and_a_type_players_cannot_edit(self, client):
+        h_gm, wid, ca, _, (_, uid_a), _ = _world_two_campaigns(client)
+        npc = _npc(client, h_gm, wid)
+        assert self._put(client, h_gm, wid, npc, grantee_type="campaign", grantee_id=ca, piece=True,
+                         can_edit=True).status_code == 400
+        assert self._put(client, h_gm, wid, npc, grantee_type="user", grantee_id=uid_a, piece=False,
+                         sections=["identity"], can_edit=True).status_code == 400
+        era_cal = client.post(f"/api/gm/worlds/{wid}/calendar", json={"name": "Cal"}, headers=h_gm)
+        assert era_cal.status_code in (200, 201), era_cal.text
+        era = client.post(f"/api/gm/worlds/{wid}/calendar/eras",
+                          json={"name": "Age", "abbreviation": "AG", "direction": "ascending"}, headers=h_gm).json()["id"]
+        resp = client.put(f"/api/gm/worlds/{wid}/grants/era/{era}", headers=h_gm,
+                          json={"grantee_type": "user", "grantee_id": uid_a, "piece": True, "can_edit": True})
+        assert resp.status_code == 400
+        assert client.get(f"/api/gm/worlds/{wid}/grants/era/{era}", headers=h_gm).json()["editable"] is False
+
+
 class TestRegistryGuard:
     def test_every_revealable_type_has_a_leak_test(self):
         """Adding a type to REVEALABLE_TYPES needs a `TestLeak<Type>` class in test_security_leaks.py."""
@@ -296,3 +336,18 @@ class TestRegistryGuard:
                     assert field != "gm_notes"
                     assert hasattr(spec.model, field), f"{content_type}.{field} is not a column"
                     seen[field] = key
+
+    def test_every_player_editable_type_resolves_its_fields(self):
+        """Edit rights are derived from the registry: every field it names must be a real column, a piece field must
+        not also be a section field, and gm_notes is never editable."""
+        editable = [t for t, spec in REVEALABLE_TYPES.items() if spec.player_editable]
+        assert set(editable) == {"npc", "location", "timeline_event"}
+        for content_type in editable:
+            spec = REVEALABLE_TYPES[content_type]
+            section_fields = {f for _, fields in spec.sections.values() for f in fields}
+            for f in (*spec.player_piece_fields, *spec.player_never_edits, *spec.references, *spec.file_fields):
+                assert hasattr(spec.model, f), f"{content_type}.{f} is not a column"
+            assert not set(spec.player_piece_fields) & section_fields
+            assert "gm_notes" not in spec.player_piece_fields
+            for ref_type in spec.references.values():
+                assert ref_type in REVEALABLE_TYPES

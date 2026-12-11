@@ -129,9 +129,11 @@ def get_grants(db: Session, world_id: int, content_type: str, content_id: int, u
 
     by_grantee: dict = {}
     for g in rows:
-        entry = by_grantee.setdefault((g.grantee_type, g.grantee_id), {"piece": False, "sections": set()})
+        entry = by_grantee.setdefault((g.grantee_type, g.grantee_id),
+                                      {"piece": False, "sections": set(), "can_edit": False})
         if g.section is None:
             entry["piece"] = True
+            entry["can_edit"] = bool(g.can_edit)
         else:
             entry["sections"].add(g.section)
 
@@ -151,6 +153,7 @@ def get_grants(db: Session, world_id: int, content_type: str, content_id: int, u
         grants.append({
             "grantee_type": gtype, "grantee_id": gid, "name": name, "campaign_status": c_status,
             "piece": entry["piece"], "sections": [k for k in spec.section_keys if k in entry["sections"]],
+            "can_edit": entry["can_edit"],
         })
     # Campaigns first, then players, each by name.
     grants.sort(key=lambda g: (g["grantee_type"] != "campaign", g["name"].lower()))
@@ -159,6 +162,7 @@ def get_grants(db: Session, world_id: int, content_type: str, content_id: int, u
         "content_id": content_id,
         "sections": [{"key": k, "label": label} for k, (label, _) in spec.sections.items()],
         "grants": grants,
+        "editable": spec.player_editable,
     }
 
 
@@ -172,6 +176,17 @@ def set_grant(db: Session, world_id: int, content_type: str, content_id: int, da
     if unknown:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail=f"Unknown section(s) for {content_type}: {', '.join(unknown)}")
+    if data.can_edit:
+        # One player at a time: a campaign share never carries edit rights (every player of it could edit).
+        if data.grantee_type != "user":
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Edit rights are given to one player, not to a campaign")
+        if not data.piece:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Edit rights need the piece itself to be shared")
+        if not spec.player_editable:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                                detail=f"Players cannot edit a {spec.label}")
     if data.grantee_type == "campaign":
         if not db.query(Campaign.id).filter(Campaign.id == data.grantee_id, Campaign.world_id == world_id).first():
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That campaign is not in this world")
@@ -196,6 +211,7 @@ def set_grant(db: Session, world_id: int, content_type: str, content_id: int, da
     wanted = ([None] if data.piece else []) + sorted(set(data.sections))
     for section in wanted:
         db.add(ContentGrant(world_id=world_id, content_type=content_type, content_id=content_id, section=section,
-                            grantee_type=data.grantee_type, grantee_id=data.grantee_id))
+                            grantee_type=data.grantee_type, grantee_id=data.grantee_id,
+                            can_edit=data.can_edit and section is None))
     db.commit()
     return get_grants(db, world_id, content_type, content_id, user_id)

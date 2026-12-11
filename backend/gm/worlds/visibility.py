@@ -8,8 +8,12 @@ The GM sees everything. `gm_notes` is never a section and is never revealed.
 Adding a revealable type = an entry in `REVEALABLE_TYPES` (model, sections, field → section) and a leak test in
 tests/test_security_leaks.py (`test_content_grants.py` fails without one). If it needs more than that, stop: the
 abstraction is not finished.
+
+Player editing (docs/tickets/player-legend-editing.md): a piece granted to a player with `can_edit` may be changed by
+them — its `player_piece_fields` plus the fields of the sections they can see, minus `player_never_edits`. That set is
+DERIVED here (`ContentView.editable_fields`) and enforced by `require_editable`; no service lists fields of its own.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from fastapi import HTTPException, status
@@ -46,6 +50,20 @@ class RevealableType:
     # grantees are that campaign and that campaign's players only (gm/worlds/service.py). None = world content, which
     # may be shared with any campaign or player of the world.
     campaign_query: Optional[Callable[[Session, int], object]] = None
+    # ── Player editing. A type is player-editable when it names `player_piece_fields` (the piece's own fields a
+    # `can_edit` player may change — its name or title). Besides those they may change the fields of the sections they
+    # can see, never `player_never_edits` (nor NEVER_REVEALED).
+    player_piece_fields: Tuple[str, ...] = ()
+    player_never_edits: Tuple[str, ...] = ()
+    # field -> the content type it names. A player may point it only at one they can see; a restore drops a pointer
+    # to a row that is gone; a player's history never names one they cannot see.
+    references: Dict[str, str] = field(default_factory=dict)
+    # Fields holding an uploaded file's key: never restored from history (the file may be gone).
+    file_fields: Tuple[str, ...] = ()
+
+    @property
+    def player_editable(self) -> bool:
+        return bool(self.player_piece_fields)
 
     def campaign_of(self, db: Session, content_id: int) -> Optional[int]:
         """The campaign a campaign-scoped piece belongs to; None for world content (or a missing row)."""
@@ -80,6 +98,12 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
             "whereabouts": ("Whereabouts", ("last_known_location_id", "last_seen_notes")),
             "stats": ("Combat stats", ("stats",)),
         },
+        # A player's legend (Robert, 2026-12-10): never the GM's notes, combat stats or theme music; the portrait
+        # only through its upload (T2), never by writing the key.
+        player_piece_fields=("name",),
+        player_never_edits=("stats", "theme_music_url", "image_path"),
+        references={"last_known_location_id": "location"},
+        file_fields=("image_path", "theme_music_url"),
     ),
     # A location's sections are its Info cards. Its place in the tree (parent, top level) belongs to the piece, but a
     # parent the player cannot see is never named (locations service).
@@ -92,6 +116,9 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
             "environment": ("Environment", ("weather", "climate", "terrain", "plant_life", "animal_life")),
             "adventure": ("Adventure", ("threats", "available_services", "points_of_interest")),
         },
+        # Its place in the tree (parent, top level, unknown) is the GM's: piece fields other than the name.
+        player_piece_fields=("name",),
+        references={"parent_location_id": "location"},
     ),
     # A map is all-or-nothing (its name and image), and shows only while its location is visible.
     "map": RevealableType(
@@ -137,6 +164,9 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
         sections={
             "description": ("What happened", ("description",)),
         },
+        # The date is the GM's for now; a player dates an event only in eras shared with them (ticket T4).
+        player_piece_fields=("title",),
+        references={"era_id": "era", "end_era_id": "era"},
     ),
     # A session note belongs to one campaign: it is shared with that campaign or its players, never another campaign.
     # It is all-or-nothing — the notes are what happened, so whoever may see the session sees all of it (Robert,
@@ -195,19 +225,24 @@ class ContentView:
         self.content_type = content_type
         self.role = role if role is not None else world_role(db, world_id, user_id)
         self.is_gm = self.role == "gm"
+        self.db, self.user_id, self.world_id = db, user_id, world_id
         self._pieces: Set[int] = set()
         self._sections: Dict[int, Set[str]] = {}
+        self._editable: Set[int] = set()
         if self.is_gm or self.role is None:
             return
         rows = (
-            db.query(ContentGrant.content_id, ContentGrant.section)
+            db.query(ContentGrant.content_id, ContentGrant.section, ContentGrant.grantee_type, ContentGrant.can_edit)
             .filter(ContentGrant.world_id == world_id, ContentGrant.content_type == content_type,
                     _player_grant_filter(db, world_id, user_id))
             .all()
         )
-        for content_id, section in rows:
+        for content_id, section, grantee_type, can_edit in rows:
             if section is None:
                 self._pieces.add(content_id)
+                # Only the player's own grant carries edit rights (set_grant refuses it on a campaign).
+                if can_edit and grantee_type == "user":
+                    self._editable.add(content_id)
             else:
                 self._sections.setdefault(content_id, set()).add(section)
 
@@ -226,6 +261,20 @@ class ContentView:
             return []
         granted = self._sections.get(content_id, set())
         return [k for k in self.spec.section_keys if k in granted]
+
+    def can_edit(self, content_id: int) -> bool:
+        """The GM edits everything; a player what was granted to them with `can_edit` (and that they can see)."""
+        return self.is_gm or (self.spec.player_editable and content_id in self._editable and self.can_see(content_id))
+
+    def editable_fields(self, content_id: int) -> Set[str]:
+        """What a `can_edit` player may change: the piece's own fields + the fields of the sections they can see,
+        minus what players never edit. Empty when they cannot edit it. (The GM: see `can_edit`, everything.)"""
+        if not self.can_edit(content_id) or self.is_gm:
+            return set()
+        fields = set(self.spec.player_piece_fields)
+        for key in self.sections(content_id):
+            fields.update(self.spec.sections[key][1])
+        return fields - set(self.spec.player_never_edits) - set(NEVER_REVEALED)
 
     def require(self, content_id: int) -> None:
         if not self.can_see(content_id):
@@ -249,6 +298,30 @@ class ContentView:
                     if field in out:
                         out[field] = None
         return out
+
+
+def require_editable(view: ContentView, content_id: int, payload: dict, seen: Optional[dict]) -> dict:
+    """THE edit guard for world content: the changes this writer may make, or 403.
+
+    The GM may change anything (`payload` is returned as is). A player needs `can_edit` on the piece. A field whose
+    value equals what the player was shown (`seen`, their redacted view) is not a change and is dropped — that is what
+    stops a form from writing a hidden section's blanked fields back as empty. Every remaining field must be in
+    `view.editable_fields`, and a reference may point only at content the player can see."""
+    view.require(content_id)
+    if view.is_gm:
+        return dict(payload)
+    if not view.can_edit(content_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"You cannot edit this {view.spec.label}")
+    seen = seen or {}
+    changes = {k: v for k, v in payload.items() if seen.get(k) != v}
+    refused = sorted(set(changes) - view.editable_fields(content_id))
+    if refused:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail=f"You cannot change: {', '.join(refused)}")
+    for field_name, ref_type in view.spec.references.items():
+        if changes.get(field_name) is not None:
+            content_view(view.db, view.user_id, view.world_id, ref_type, view.role).require(changes[field_name])
+    return changes
 
 
 def content_view(db: Session, user_id: int, world_id: int, content_type: str,

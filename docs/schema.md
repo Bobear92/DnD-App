@@ -24,9 +24,18 @@ content_grants                  ← what the GM has shared of world content (mig
   id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin' | 'era' | 'timeline_event' | 'session'),
   content_id (no FK — polymorphic; the content's delete calls visibility.delete_grants),
   section (String(40), NULL = the piece itself; else a section key of that type),
-  grantee_type ('campaign' | 'user'), grantee_id, created_at
+  grantee_type ('campaign' | 'user'), grantee_id,
+  can_edit (Boolean, default false — migration c7e1a9d3f5b2; only on a piece row to a 'user': that player may edit the
+    piece's name + the fields of their shared sections; set_grant refuses it otherwise), created_at
   UNIQUE(content_type, content_id, grantee_type, grantee_id) WHERE section IS NULL, and the same + section WHERE NOT NULL
   (two partial indexes — NULLS NOT DISTINCT needs Postgres 15+)
+
+content_revisions               ← every saved version of editable world content (migration c7e1a9d3f5b2); written ONLY via gm/worlds/revisions.py
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a player-editable REVEALABLE_TYPES key: 'npc' today;
+  'location' / 'timeline_event' from tickets T3/T4), content_id (no FK — polymorphic, and it OUTLIVES the content: a
+  deleted piece's last text stays readable by the GM), editor_user_id (FK→users SET NULL; NULL = the version from
+  before history was kept, recorded on the first save), snapshot (JSONB — the whole row after the save), created_at
+  INDEX(content_type, content_id). Registered in teardown.POLYMORPHIC_TABLES.
 
 campaigns
   id, world_id (FK→worlds, NOT NULL — no ON DELETE: a world is deletable only once it has no campaigns),

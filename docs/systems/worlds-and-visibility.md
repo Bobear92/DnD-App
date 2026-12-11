@@ -134,6 +134,39 @@ pins (T3), eras and timeline events (T4), session notes (T5) and characters (T6)
 `TestLeak<Type>` class in `tests/test_security_leaks.py` (`test_content_grants.py` fails without one). If it needs more
 than that, stop: the abstraction is not finished.
 
+## Players editing world content — their legends
+
+Plan and remaining tickets: [docs/tickets/player-legend-editing.md](../tickets/player-legend-editing.md). Robert,
+2026-12-10: the players' characters from earlier campaigns are now legend NPCs, and the players know them best.
+
+- **Edit rights are a grant flag:** `content_grants.can_edit`, on a PIECE grant to ONE PLAYER. The GM ticks "Can edit" on
+  that player's row of the "Shared with" picker. A campaign share never carries it, a section-only grant cannot, and
+  only player-editable types take it — each of these is a 400. Unsharing the piece takes the edit rights with it.
+- **What they may change is derived, never listed per service:** a type is player-editable when its registry entry names
+  `player_piece_fields` (an NPC's or location's `name`, an event's `title`). Beyond those, they may change the fields of
+  the sections they can see, minus `player_never_edits` (NPC: stats, theme music, the portrait key) and `gm_notes`.
+  `ContentView.can_edit` / `editable_fields` compute it. `visibility.require_editable(view, id, payload, seen)` is THE
+  guard, and it returns the changes to apply:
+  - A field equal to what the player was shown (`seen`, their redacted view) is ignored. That is how a form sending back
+    blanked hidden sections never erases them.
+  - Any other field outside the set → 403. Nothing is written.
+  - A reference (`references`, e.g. `last_known_location_id → location`) may point only at something they can see.
+- **Responses** carry `can_edit`. For a player they also carry `editable_fields`, which the frontend uses to choose which
+  inputs to show. NPC delete, relationships, uploads and sharing stay GM-only. T2 adds the portrait upload.
+- **History:** `content_revisions` + `gm/worlds/revisions.py`.
+  - `record_revision(db, type, row, editor, before)` runs inside every save (NPC create, update, the character sheet's
+    NPC create, restore). A no-op save records nothing. A piece from before history began gets its old version
+    recorded first, with no editor ("Before history was kept").
+  - `GET /api/gm/worlds/{id}/revisions/{type}/{id}`: the GM, or anyone who can see the piece. A player's snapshots are
+    redacted like the piece itself.
+  - `POST …/{rev}/restore`: GM only. The restore is a new version. Uploaded files are not restored, and a reference to a
+    row that is gone is cleared.
+  - History outlives its content (the GM reads a deleted piece's history; restoring it → 404) and goes with its world
+    (registered in `teardown.POLYMORPHIC_TABLES`).
+- **Frontend:** NPCDetail's Edit button (`can_edit` players) reuses the GM's section editors, filtered by
+  `editable_fields`. The History tab is `<RevisionHistory>` (`shared/components/`): shown to the GM, and to a player who
+  can edit the piece.
+
 ## The player sees the world, not a campaign (T7)
 
 Robert, 2026-12-09: "The player should always have access to see the world they are in. The different campaigns just

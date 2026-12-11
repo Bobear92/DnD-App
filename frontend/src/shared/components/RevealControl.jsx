@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, Loader2, Users, User, X } from 'lucide-react';
+import { Eye, Loader2, Pencil, Users, User, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -13,6 +13,9 @@ const granteeKey = (type, id) => `${type}:${id}`;
  * The "Shared with" picker (GM only): one row per campaign or player the piece is shared with. Each row toggles the
  * piece itself and each named section. Players see a section only while they can see the piece (through any grant).
  * The ONE reveal UI — every revealable type uses it (docs/systems/worlds-and-visibility.md).
+ *
+ * "Can edit" (a player row, on a type the server says is `editable`) lets that one player edit the piece — never a
+ * campaign. It rides on the piece: unsharing the piece takes it away (docs/tickets/player-legend-editing.md).
  *
  * Props: worldId + contentType + contentId identify the piece; label names it ("NPC"); onSharedChange(bool) tells
  * the page whether the piece is shared with anyone now (for its shared/not-shared marker).
@@ -85,13 +88,15 @@ export default function RevealControl({
     }
   };
 
-  const save = async (grant, piece, sections) => {
+  // canEdit defaults to what the grantee has, as long as they still have the piece.
+  const save = async (grant, piece, sections, canEdit = Boolean(grant.can_edit) && piece) => {
     const key = granteeKey(grant.grantee_type, grant.grantee_id);
     setBusy(key);
     setError('');
     try {
       const updated = await revealService.setGrant(worldId, contentType, contentId, {
         grantee_type: grant.grantee_type, grantee_id: grant.grantee_id, piece, sections,
+        ...(canEdit ? { can_edit: true } : {}),
       });
       setData(updated);
       onSharedChange?.(updated.grants.some(g => g.piece));
@@ -215,7 +220,22 @@ export default function RevealControl({
                     {c.label}
                   </ToggleChip>
                 ))}
+                {data.editable && grant.grantee_type === 'user' && grant.piece && (
+                  <ToggleChip
+                    pressed={Boolean(grant.can_edit)}
+                    disabled={busy === key}
+                    onClick={() => save(grant, grant.piece, grant.sections, !grant.can_edit)}
+                    strong
+                  >
+                    <Pencil className="inline h-3 w-3 mr-1" />Can edit
+                  </ToggleChip>
+                )}
               </div>
+              {grant.can_edit && (
+                <p className="text-xs text-muted-foreground">
+                  {grant.name} can edit the name and the sections shared with them.
+                </p>
+              )}
               {!grant.piece && grant.sections.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                   Sections only: shown once {label} is visible to them through another share.

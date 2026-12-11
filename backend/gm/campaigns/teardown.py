@@ -47,6 +47,8 @@ STRICT_FKS = {
 POLYMORPHIC_TABLES = {
     "content_grants": "visibility.delete_grants (by content) + drop_grants_of_departed_players + grants TO a campaign",
     "location_links": "locations/links.py: a delete listener per linkable model + delete_links_to for bulk deletes",
+    # Outlives its content on purpose (a deleted piece's last text stays readable); goes with its world by FK cascade.
+    "content_revisions": "kept after the content's delete; world_id FK cascades with the world",
 }
 
 # Upload folders, each followed by the owner's id: uploads/<kind.folder>/<parts...>/<id>/

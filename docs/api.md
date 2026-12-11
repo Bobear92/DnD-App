@@ -48,8 +48,10 @@ They live on the world whichever address the content was opened from: the fronte
 | GET | /api/gm/worlds/{id}/delete-preview | Yes (GM of world) — `{name, campaigns, npcs, locations, maps, timeline_events}` for the confirm dialog; `campaigns` > 0 means the delete is blocked |
 | DELETE | /api/gm/worlds/{id}?confirm_name= | Yes (GM of world) — `confirm_name` (required, 422 without) must be the world's exact name (trimmed, else 400); 400 while it still has campaigns. Deletes all its content and uploaded files (`gm/campaigns/teardown.py`) |
 | GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email). `?content_type=&content_id=` names the piece: for campaign-scoped content (`session`) only its campaign and that campaign's players (a `character` is NOT campaign-scoped: its grants travel with it) |
-| GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections}]}` |
-| PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections}` REPLACES that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400 (for a `session`: any grantee but its own campaign or that campaign's players → 400); unknown section → 422. Returns the GET shape |
+| GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], editable, grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections, can_edit}]}` (`editable`: players can be given edit rights on this type) |
+| PUT | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{grantee_type: campaign\|user, grantee_id, piece, sections, can_edit?}` REPLACES (`can_edit` on a campaign, without `piece`, or on a type players cannot edit → 400; omitted = false) that grantee's grants of the piece (`piece:false, sections:[]` removes them); campaign not in the world / user not a player there → 400 (for a `session`: any grantee but its own campaign or that campaign's players → 400); unknown section → 422. Returns the GET shape |
+| GET | /api/gm/worlds/{id}/revisions/{content_type}/{content_id} | Yes (GM of world, or a player who can see the piece) — every saved version, newest first: `[{id, editor_user_id, editor_name, created_at, snapshot}]`; a player's snapshots are redacted like the piece (sections, gm_notes, hidden references); the GM also reads a deleted piece's history; a type without history → 404 |
+| POST | /api/gm/worlds/{id}/revisions/{content_type}/{content_id}/{revision_id}/restore | Yes (GM of world) — writes that version back (uploaded files are not restored; a reference to a deleted row is cleared), recorded as a new version; returns the history. Deleted piece → 404 |
 
 ## Campaigns
 | Method | Endpoint | Auth Required |
@@ -138,7 +140,7 @@ always granted it themselves.
 | POST | /api/gm/campaigns/npcs | Yes (GM of campaign) |
 | GET | /api/gm/campaigns/npcs/campaign/{id} | Yes (member) |
 | GET | /api/gm/campaigns/npcs/{id} | Yes (member) |
-| PUT | /api/gm/campaigns/npcs/{id} | Yes (GM of campaign) |
+| PUT | /api/gm/campaigns/npcs/{id} | Yes (GM of world, or a player with `can_edit` on it) — a player changes only the name + the fields of their shared sections, never gm_notes/stats/theme music (`visibility.require_editable`; a field equal to what they were shown is ignored, anything else outside the set → 403; a last known location must be one they can see). Every save writes a revision. Responses carry `can_edit` and, for a player, `editable_fields` |
 | DELETE | /api/gm/campaigns/npcs/{id} | Yes (GM of campaign) |
 | POST | /api/gm/campaigns/npcs/{id}/image | Yes (GM, multipart) |
 | DELETE | /api/gm/campaigns/npcs/{id}/image | Yes (GM of campaign) |

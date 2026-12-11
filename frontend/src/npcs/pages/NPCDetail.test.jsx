@@ -19,6 +19,7 @@ vi.mock('../npcService', () => ({
     getPlayerRelationships: vi.fn(),
     getCampaignDetails: vi.fn(),
     createRelationship: vi.fn(),
+    updateNpc: vi.fn(),
   },
   mapNpcImageUrl: () => null,
 }));
@@ -39,8 +40,16 @@ vi.mock('../../settings/settingsService', () => ({
 vi.mock('../../sessions/sessionService', () => ({
   default: { listSessions: vi.fn() },
 }));
+// The tiptap editor stands in as a textarea (or plain text when read-only), as in SessionDetail.test.jsx.
+vi.mock('@/shared/components/RichTextEditor', () => ({
+  default: ({ content, onChange, readOnly }) => (readOnly
+    ? <div data-testid="rich-content">{content}</div>
+    : <textarea aria-label="Backstory editor" defaultValue={content} onChange={e => onChange?.(e.target.value)} />),
+}));
 vi.mock('@/shared/revealService', () => ({
-  default: { getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn() },
+  default: {
+    getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn(), getRevisions: vi.fn(), restoreRevision: vi.fn(),
+  },
 }));
 
 import { useCampaign } from '../../campaigns/CampaignContext';
@@ -415,5 +424,127 @@ describe('NPCDetail — sharing (grants)', () => {
     renderDetail();
     expect(await screen.findByText('Combat Stats')).toBeTruthy();
     expect(screen.getByText(/"AC": 12/)).toBeTruthy();
+  });
+});
+
+describe('NPCDetail — a player edits their legend (can_edit)', () => {
+  // The player's old character, shared with them with edit rights; identity + backstory shared, appearance not.
+  const LEGEND = {
+    ...NPC, gm_notes: null, is_shared: null, can_edit: true,
+    backstory: 'Exiled at birth.', revealed_sections: ['identity', 'backstory'],
+    editable_fields: ['alignment', 'backstory', 'description', 'name', 'occupation', 'race', 'status', 'summary'],
+  };
+
+  const openTab = async (testId) => {
+    const tab = await screen.findByTestId(testId);
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+  };
+
+  it('no Edit button and no History without edit rights', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...LEGEND, can_edit: false, editable_fields: [] });
+    renderDetail();
+    await screen.findByText('A noble gnome prince.');
+    expect(screen.queryByTestId('npc-edit-toggle')).toBeNull();
+    expect(screen.queryByTestId('history-tab')).toBeNull();
+  });
+
+  it('Edit opens only the shared sections, never GM notes, stats or music', async () => {
+    useCampaign.mockReturnValue({ campaign: { ...PLAYER_CAMPAIGN, campaign_mode: 'full' } });
+    npcService.getNpc.mockResolvedValue(LEGEND);
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-edit-toggle'));
+    expect(screen.getByText('Summary')).toBeTruthy();                   // identity editor
+    expect(screen.queryByText('Physical')).toBeNull();                  // appearance not shared
+    expect(screen.queryByText('Personality')).toBeNull();
+    expect(screen.queryByText('GM Notes')).toBeNull();
+    expect(screen.queryByText('Theme Music')).toBeNull();
+    expect(screen.queryByText('Last Known Location')).toBeNull();      // whereabouts not shared
+  });
+
+  it('saving sends only the fields the player may change', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue(LEGEND);
+    npcService.updateNpc.mockResolvedValue({ ...LEGEND, backstory: 'Born in a storm.' });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-edit-toggle'));
+    await openTab('backstory-tab');
+    fireEvent.change(await screen.findByLabelText('Backstory editor'), { target: { value: '<p>Born in a storm.</p>' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(npcService.updateNpc).toHaveBeenCalled());
+    const [, payload] = npcService.updateNpc.mock.calls[0];
+    expect(Object.keys(payload).sort()).toEqual(LEGEND.editable_fields);
+    expect(payload.backstory).toBe('<p>Born in a storm.</p>');
+  });
+
+  it('the player reads the History; only the GM gets Restore', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue(LEGEND);
+    revealService.getRevisions.mockResolvedValue([
+      { id: 2, editor_user_id: 7, editor_name: 'mira', created_at: '2026-12-10T10:00:00Z', snapshot: { backstory: 'New' } },
+      { id: 1, editor_user_id: 1, editor_name: 'gm', created_at: '2026-12-09T10:00:00Z', snapshot: { backstory: 'Old' } },
+    ]);
+    renderDetail();
+    await openTab('history-tab');
+    expect(await screen.findByText('mira')).toBeTruthy();
+    expect(revealService.getRevisions).toHaveBeenCalledWith(1, 'npc', 1);
+    expect(screen.queryByRole('button', { name: /Restore/ })).toBeNull();
+  });
+});
+
+describe('NPCDetail — Backstory tab (rich text)', () => {
+  const openTab = async (testId) => {
+    const tab = await screen.findByTestId(testId);
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+  };
+
+  it('the backstory is on its own tab, not in the Narrative card', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, backstory: '<p>Exiled at birth.</p>' });
+    renderDetail();
+    await openTab('backstory-tab');
+    expect((await screen.findByLabelText('Backstory editor')).value).toBe('<p>Exiled at birth.</p>');
+  });
+
+  it('an older plain-text backstory opens as paragraphs', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, backstory: 'Line one\n\nLine two' });
+    renderDetail();
+    await openTab('backstory-tab');
+    expect((await screen.findByLabelText('Backstory editor')).value).toBe('<p>Line one</p><p>Line two</p>');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull(); // converting is not an edit
+  });
+
+  it('the GM saves the formatted backstory', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, backstory: '<p>Old</p>' });
+    npcService.updateNpc.mockResolvedValue({ ...NPC, backstory: '<p><strong>New</strong></p>' });
+    renderDetail();
+    await openTab('backstory-tab');
+    fireEvent.change(await screen.findByLabelText('Backstory editor'), { target: { value: '<p><strong>New</strong></p>' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(npcService.updateNpc).toHaveBeenCalled());
+    expect(npcService.updateNpc.mock.calls[0][1].backstory).toBe('<p><strong>New</strong></p>');
+  });
+
+  it('a player reads a shared backstory read-only', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({
+      ...NPC, gm_notes: null, backstory: '<p>Exiled at birth.</p>', revealed_sections: ['identity', 'backstory'],
+    });
+    renderDetail();
+    await openTab('backstory-tab');
+    expect((await screen.findByTestId('rich-content')).textContent).toBe('<p>Exiled at birth.</p>');
+    expect(screen.queryByLabelText('Backstory editor')).toBeNull();
+  });
+
+  it('no Backstory tab for a player without it shared', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, backstory: null, revealed_sections: ['identity'] });
+    renderDetail();
+    await screen.findByText('A noble gnome prince.');
+    expect(screen.queryByTestId('backstory-tab')).toBeNull();
   });
 });

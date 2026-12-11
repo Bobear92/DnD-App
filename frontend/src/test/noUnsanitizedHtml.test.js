@@ -48,7 +48,7 @@ describe('every dangerouslySetInnerHTML is sanitized', () => {
   });
 
   it('the scan really reads the one known raw-HTML render', () => {
-    const rte = fs.readFileSync(path.join(SRC, 'sessions', 'components', 'RichTextEditor.jsx'), 'utf8');
+    const rte = fs.readFileSync(path.join(SRC, 'shared', 'components', 'RichTextEditor.jsx'), 'utf8');
     expect(rte).toContain('dangerouslySetInnerHTML');
   });
 

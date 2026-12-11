@@ -7,17 +7,38 @@ import { API_BASE } from '@/lib/api';
 const api = createApiClient(`${API_BASE}/gm/worlds`, { headers: { 'Content-Type': 'application/json' } });
 
 const revealService = {
-  /** { content_type, content_id, sections: [{key, label}], grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections}] } */
+  /**
+   * { content_type, content_id, sections: [{key, label}], editable, grants: [{grantee_type, grantee_id, name,
+   * campaign_status, piece, sections, can_edit}] } — `editable`: players can be given edit rights on this type.
+   */
   getGrants: async (worldId, contentType, contentId) => {
     const res = await api.get(`/${worldId}/grants/${contentType}/${contentId}`);
     return res.data;
   },
 
-  /** Replace what one grantee has of the piece; `piece: false` and no sections removes them. Returns the new grants. */
-  setGrant: async (worldId, contentType, contentId, { grantee_type, grantee_id, piece, sections }) => {
+  /**
+   * Replace what one grantee has of the piece; `piece: false` and no sections removes them. Returns the new grants.
+   * `can_edit` (a player with the piece only) lets them edit it; leaving it out takes it away.
+   */
+  setGrant: async (worldId, contentType, contentId, { grantee_type, grantee_id, piece, sections, can_edit }) => {
     const res = await api.put(`/${worldId}/grants/${contentType}/${contentId}`, {
-      grantee_type, grantee_id, piece, sections,
+      grantee_type, grantee_id, piece, sections, ...(can_edit ? { can_edit: true } : {}),
     });
+    return res.data;
+  },
+
+  /**
+   * Every saved version of an NPC / location / timeline event, newest first:
+   * [{ id, editor_user_id, editor_name, created_at, snapshot }]. A player gets each version redacted like the piece.
+   */
+  getRevisions: async (worldId, contentType, contentId) => {
+    const res = await api.get(`/${worldId}/revisions/${contentType}/${contentId}`);
+    return res.data;
+  },
+
+  /** GM only: write a version back (recorded as a new version). Returns the history. */
+  restoreRevision: async (worldId, contentType, contentId, revisionId) => {
+    const res = await api.post(`/${worldId}/revisions/${contentType}/${contentId}/${revisionId}/restore`);
     return res.data;
   },
 

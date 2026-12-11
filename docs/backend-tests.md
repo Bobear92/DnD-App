@@ -60,6 +60,9 @@ backend/tests/
                                     #   owner + GM always); all or nothing (a section → 422), gm_notes + personal_notes never, the
                                     #   row untouched; shared with one player only; another world's player 403; a session never names
                                     #   a hidden character (detail + link list); delete takes its grants
+                                    #   TestLeakNpcEdit (player legend editing): no can_edit 403, a campaign share never edits,
+                                    #   hidden-section field / gm_notes / stats / music 403, nothing written when one field is
+                                    #   refused, delete 403, another world 403, unshared piece loses edit, hidden NPC's history 403
 ├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; campaign grant reaches its players, not
                                     #   campaign B's; player grant reaches only them; revoking the campaign grant keeps a player grant;
                                     #   ended campaigns' grants still apply; a removed player loses the campaign grant; piece without
@@ -68,7 +71,15 @@ backend/tests/
                                     #   PUT replaces, grantees (no emails), players 403, bad section 422 / foreign campaign or user 400 /
                                     #   unknown type 404, content of another world 404, NPC delete deletes grants. Player-created NPC
                                     #   (creator sees it; share_with_campaign), NPC created shared. Guards: every REVEALABLE_TYPES type
-                                    #   has a TestLeak<Type> in test_security_leaks.py; no field in two sections; gm_notes in none
+                                    #   has a TestLeak<Type> in test_security_leaks.py; no field in two sections; gm_notes in none;
+                                    #   every player-editable type's fields are columns. TestCanEditGrant: can_edit on a player piece
+                                    #   grant, re-saving without it removes it, 400 on a campaign / section-only / non-editable type
+├── test_content_revisions.py       # Player-edited legends T1: the response's can_edit + editable_fields; a can-edit player saves
+                                    #   their shared sections; a whole-form save keeps hidden sections' text; last known location only
+                                    #   a visible one (and a hidden one survives their save). History: create + every save by its
+                                    #   editor; no-op save = no version; pre-history content gets its old version on first save; the
+                                    #   player's history is redacted; GM restore (a new version); player restore 403; restore clears a
+                                    #   deleted location; history outlives the NPC (restore 404); a type without history 404
 ├── test_world_player_view.py       # World vs campaign T7 — a player sees the WORLD: GET /api/characters/world/{id} (GM all
                                     #   + campaigns; player own + shared across campaigns, a campaign grant reaches its players
                                     #   wherever the character lives, private notes never listed, ended campaign still counts,

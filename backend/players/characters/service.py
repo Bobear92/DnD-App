@@ -20,6 +20,7 @@ from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_abs
 from gm.worlds.access import world_of_campaign, world_role
 from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
 from gm.campaigns.service import require_campaign_active
+from gm.worlds.revisions import record_revision
 from gm.worlds.visibility import content_view, delete_grants, grant_everything, shared_ids
 from shared.enums import OwnerType
 from players.races.models import Race
@@ -693,6 +694,7 @@ def create_character_npc(
         grantees.append(("campaign", character.campaign_id))
     for grantee_type, grantee_id in grantees:
         grant_everything(db, world_id, "npc", npc.id, grantee_type, grantee_id)
+    record_revision(db, "npc", npc, user_id)  # every save of world content is history (gm/worlds/revisions.py)
 
     link = CharacterNpc(
         character_id=character_id,

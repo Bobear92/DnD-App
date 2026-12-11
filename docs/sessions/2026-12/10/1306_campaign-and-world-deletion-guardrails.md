@@ -3,14 +3,14 @@ session_id: fe70f1bf-bd63-48e0-adda-0fcb005a3e3b
 title: Campaign and world deletion guardrails
 date: 2026-12-10
 started: 13:06
-branch: feature/delete-campaign-world
+branch: main
 area: campaign-tools
 tags: [build, qa, bugfix, worlds, visibility, campaign-settings, migration, data-safety, guard-test, user-rule, security]
 issues: []
 summary: Delete campaigns/worlds by typing the name; teardown leaves zero orphaned rows or files, guarded by row-count tests
-turns: 10
+turns: 11
 stepped_in: true
-last_uuid: e33ea857-458d-4c02-80e6-d6953a8e7568
+last_uuid: a638a992-8745-4ed2-bfed-8b246ff98695
 ---
 
 # Campaign and world deletion guardrails
@@ -235,3 +235,19 @@ _None recorded._
 > Let me know what you find.
 
 **Commands run:** 3
+
+### 11. 2026-12-10 15:57
+
+**Robert:**
+> Deleting everything worked, ship it
+
+**Claude:**
+> Shipped: `main` is now at **`1d07250`** and pushed to GitHub. The feature branch is deleted, and `production` is unchanged.
+> 
+> Before shipping I re-ran the checks: all 4,135 frontend tests pass, the frontend build succeeds and the feat-coverage gate is OK. The backend suite passed earlier and no backend code changed since. Your delete-everything run in the app was the end-to-end check. The session log is written and included in the commit.
+> 
+> Two things for next time:
+> - **When you next run `/release`,** migration `2d13cfb80752` will permanently delete leftovers in production that nothing can reach any more. That covers orphaned homebrew, old or broken location links, and grants that point at deleted things or at players who are no longer in any campaign of that world. Production data is test-only, so it should be harmless, but it belongs in the release notes.
+> - **The security-reviewer agent …
+
+**Files edited:** `docs/sessions/2026-12/10/1306_campaign-and-world-deletion-guardrails.md` · **Commands run:** 7

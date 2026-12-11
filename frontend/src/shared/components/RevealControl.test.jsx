@@ -160,4 +160,51 @@ describe('RevealControl', () => {
     });
 
   });
+
+  describe('Can edit (a player row, editable types only)', () => {
+    const PLAYER_GRANT = {
+      grantee_type: 'user', grantee_id: 7, name: 'mira', campaign_status: null, piece: true, sections: ['identity'],
+      can_edit: false,
+    };
+
+    it('a player row on an editable type offers Can edit; a campaign row does not', async () => {
+      revealService.getGrants.mockResolvedValue({ ...grants([CAMPAIGN_GRANT, PLAYER_GRANT]), editable: true });
+      renderControl();
+      await screen.findByTestId('grant-user:7');
+      expect(screen.getAllByRole('button', { name: /Can edit/ })).toHaveLength(1);
+    });
+
+    it('no Can edit on a type players cannot edit', async () => {
+      revealService.getGrants.mockResolvedValue({ ...grants([PLAYER_GRANT]), editable: false });
+      renderControl();
+      await screen.findByTestId('grant-user:7');
+      expect(screen.queryByRole('button', { name: /Can edit/ })).toBeNull();
+    });
+
+    it('ticking it saves the same piece and sections with can_edit', async () => {
+      revealService.getGrants.mockResolvedValue({ ...grants([PLAYER_GRANT]), editable: true });
+      revealService.setGrant.mockResolvedValue({ ...grants([{ ...PLAYER_GRANT, can_edit: true }]), editable: true });
+      renderControl();
+      fireEvent.click(await screen.findByRole('button', { name: /Can edit/ }));
+      await waitFor(() => expect(revealService.setGrant).toHaveBeenCalledWith(5, 'npc', 9, {
+        grantee_type: 'user', grantee_id: 7, piece: true, sections: ['identity'], can_edit: true,
+      }));
+      expect(await screen.findByText('mira can edit the name and the sections shared with them.')).toBeTruthy();
+    });
+
+    it('toggling a section keeps can_edit; unsharing the piece drops it', async () => {
+      const editor = { ...PLAYER_GRANT, can_edit: true };
+      revealService.getGrants.mockResolvedValue({ ...grants([editor]), editable: true });
+      revealService.setGrant.mockResolvedValue({ ...grants([editor]), editable: true });
+      renderControl();
+      fireEvent.click(await screen.findByRole('button', { name: 'Backstory' }));
+      await waitFor(() => expect(revealService.setGrant).toHaveBeenLastCalledWith(5, 'npc', 9, {
+        grantee_type: 'user', grantee_id: 7, piece: true, sections: ['identity', 'backstory'], can_edit: true,
+      }));
+      fireEvent.click(screen.getByRole('button', { name: /Name & existence/ }));
+      await waitFor(() => expect(revealService.setGrant).toHaveBeenLastCalledWith(5, 'npc', 9, {
+        grantee_type: 'user', grantee_id: 7, piece: false, sections: ['identity'],
+      }));
+    });
+  });
 });

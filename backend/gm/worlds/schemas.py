@@ -48,6 +48,9 @@ class GrantSet(BaseModel):
     grantee_id: int
     piece: bool = False
     sections: List[str] = []
+    # The player may edit the piece (docs/tickets/player-legend-editing.md). Only for a user grantee with `piece`, on
+    # a player-editable type; otherwise 400.
+    can_edit: bool = False
 
 
 class SectionInfo(BaseModel):
@@ -62,6 +65,7 @@ class GranteeGrants(BaseModel):
     campaign_status: Optional[str] = None  # a campaign grantee's active | ended
     piece: bool
     sections: List[str]
+    can_edit: bool = False
 
 
 class ContentGrantsResponse(BaseModel):
@@ -69,6 +73,18 @@ class ContentGrantsResponse(BaseModel):
     content_id: int
     sections: List[SectionInfo]
     grants: List[GranteeGrants]
+    # Players can be given edit rights on this type (the picker shows "Can edit" on player rows).
+    editable: bool = False
+
+
+# ── History of editable content (gm/worlds/revisions.py) ─────────────────────
+
+class ContentRevisionResponse(BaseModel):
+    id: int
+    editor_user_id: Optional[int] = None
+    editor_name: Optional[str] = None  # None: the version from before history was kept, or a deleted user
+    created_at: datetime
+    snapshot: dict  # the whole piece as saved; for a player, redacted like the piece itself
 
 
 class GranteeCampaign(BaseModel):

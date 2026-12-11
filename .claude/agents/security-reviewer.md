@@ -24,6 +24,10 @@ A user can be GM of campaign A and a player in campaign B simultaneously. Never 
   `redact()` for sections). Check every OTHER surface that names the content (relationships, junction links, cards) uses
   it too, and that a grant to campaign A never reaches campaign B's players. Nested pieces: a map shows only while its
   location is visible and a pin only while its map is — check a child route can't bypass the parent's grant
+- **Player writes to world content** (a player's legend NPC — `content_grants.can_edit`): every write path must go
+  through `visibility.require_editable` (can_edit on a player PIECE grant only; fields limited to name + shared sections
+  − `player_never_edits`; references only to visible content). Check a new write path (upload, link, delete) doesn't
+  skip it, and that `content_revisions` snapshots reach a player only redacted (`gm/worlds/revisions.py`)
 - Admin-only fields or system content management endpoints
 
 ### Ownership Model
