@@ -142,8 +142,8 @@ always granted it themselves.
 | GET | /api/gm/campaigns/npcs/{id} | Yes (member) |
 | PUT | /api/gm/campaigns/npcs/{id} | Yes (GM of world, or a player with `can_edit` on it) — a player changes only the name + the fields of their shared sections, never gm_notes/stats/theme music (`visibility.require_editable`; a field equal to what they were shown is ignored, anything else outside the set → 403; a last known location must be one they can see). Every save writes a revision. Responses carry `can_edit` and, for a player, `editable_fields` |
 | DELETE | /api/gm/campaigns/npcs/{id} | Yes (GM of campaign) |
-| POST | /api/gm/campaigns/npcs/{id}/image | Yes (GM, multipart) |
-| DELETE | /api/gm/campaigns/npcs/{id}/image | Yes (GM of campaign) |
+| POST | /api/gm/campaigns/npcs/{id}/image | Yes (GM, or a player with `can_edit` who sees its Appearance — `visibility.require_upload`; multipart; a revision) |
+| DELETE | /api/gm/campaigns/npcs/{id}/image | Yes (as the POST; a revision when there was one) |
 | POST | /api/gm/campaigns/npcs/{id}/music | Yes (GM, multipart); stores uploaded audio path into `theme_music_url` |
 | DELETE | /api/gm/campaigns/npcs/{id}/music | Yes (GM of campaign); clears `theme_music_url` |
 | GET/POST | /api/gm/campaigns/npcs/{id}/relationships | Yes (member / GM) |

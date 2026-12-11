@@ -14,7 +14,7 @@ from gm.worlds.models import World
 from gm.worlds.access import require_world_access, require_world_gm, world_of_campaign, world_role
 from gm.worlds.revisions import record_revision, snapshot
 from gm.worlds.visibility import (
-    ContentView, content_view, delete_grants, grant_everything, require_editable, shared_ids,
+    ContentView, content_view, delete_grants, grant_everything, require_editable, require_upload, shared_ids,
 )
 from auth.models import User
 
@@ -182,30 +182,41 @@ def delete_npc(db: Session, npc_id: int, current_user_id: int) -> dict:
 
 # ── Image upload ───────────────────────────────────────────────────────────────
 
-async def upload_npc_image(db: Session, npc_id: int, file: UploadFile, current_user_id: int) -> dict:
+def _portrait_writer(db: Session, npc_id: int, user_id: int):
+    """The NPC and its reader's view, once they may change its portrait: the GM, or a player with edit rights who can
+    see its Appearance (visibility.require_upload)."""
     npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
+    role = require_world_access(db, npc.world_id, user_id)
+    view = content_view(db, user_id, npc.world_id, "npc", role)
+    require_upload(view, npc.id, "image_path")
+    return npc, view, role
 
-    if npc.image_path:
-        delete_upload(npc.image_path)
 
-    npc.image_path = await save_upload(file, NPC_IMAGE, npc.world_id, npc_id)
+def _after_portrait_change(db: Session, npc: NPC, view: ContentView, role: str, user_id: int, before: dict) -> dict:
+    record_revision(db, "npc", npc, user_id, before)
     db.commit()
     db.refresh(npc)
-    return _gm_view(db, npc, current_user_id)
+    location_view = None if view.is_gm else content_view(db, user_id, npc.world_id, "location", role)
+    return _serialize_one(db, npc, view, location_view)
+
+
+async def upload_npc_image(db: Session, npc_id: int, file: UploadFile, current_user_id: int) -> dict:
+    npc, view, role = _portrait_writer(db, npc_id, current_user_id)
+    before = snapshot(npc)
+    new_path = await save_upload(file, NPC_IMAGE, npc.world_id, npc_id)
+    if npc.image_path:
+        delete_upload(npc.image_path)
+    npc.image_path = new_path
+    return _after_portrait_change(db, npc, view, role, current_user_id, before)
 
 
 def delete_npc_image_endpoint(db: Session, npc_id: int, current_user_id: int) -> dict:
-    npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
-
+    npc, view, role = _portrait_writer(db, npc_id, current_user_id)
+    before = snapshot(npc)
     if npc.image_path:
         delete_upload(npc.image_path)
         npc.image_path = None
-        db.commit()
-        db.refresh(npc)
-
-    return _gm_view(db, npc, current_user_id)
+    return _after_portrait_change(db, npc, view, role, current_user_id, before)
 
 
 # ── Theme music upload ───────────────────────────────────────────────────────

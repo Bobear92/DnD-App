@@ -11,7 +11,7 @@ thinking about their new characters. Planned in conversation, grilled GO the sam
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 1/6 done (T1 built 2026-12-10, awaiting Robert's in-app QA).
+**Status:** 2/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T1 awaiting Robert's in-app QA).
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -76,12 +76,15 @@ thinking about their new characters. Planned in conversation, grilled GO the sam
   the shared sections are editable, saving works; the GM sees the change in History and restores the old version;
   a section hidden from the player keeps its text after the player's save.
 
-## T2 — The player uploads their legend's portrait  ⬜
+## T2 — The player uploads their legend's portrait  ✅ (QA'd 2026-12-11)
 - deps: T1
 - scope: `npcs/service.py` `upload_npc_image` / `delete_npc_image` (GM or can_edit grantee who can see the
   `appearance` section); NPCDetail image controls for that player; revision on change.
 - guard: security tests (no can_edit → 403; appearance hidden → 403); frontend test.
 - done: the player replaces the portrait; music upload stays GM-only.
+- built as: `image_path` left `player_never_edits` (so it is in `editable_fields` when Appearance is shared) and
+  `require_editable` refuses every `file_fields` key; the new `visibility.require_upload(view, id, field)` is the one
+  upload guard. T3/T4 have no files; a future player upload is a `require_upload` call, nothing more.
 
 ## T3 — Create or link a location from the legend's page  ⬜
 - deps: T1

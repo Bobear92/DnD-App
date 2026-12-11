@@ -250,7 +250,8 @@ export default function NPCDetail() {
         stats: statsValue,
       };
       // A player sends only what they may change (the server enforces the same set and refuses anything else).
-      if (!isGm) payload = Object.fromEntries((npc.editable_fields || []).map(k => [k, payload[k]]));
+      // (A file field — the portrait — is in that set but changes only through its upload, so it is not in the form.)
+      if (!isGm) payload = Object.fromEntries((npc.editable_fields || []).filter(k => k in payload).map(k => [k, payload[k]]));
       const updated = await npcService.updateNpc(npcId, payload);
       setNpc(updated);
       setEditForm(toEditForm(updated));
@@ -509,6 +510,8 @@ export default function NPCDetail() {
   // (their shared sections + the name; never gm_notes, stats or music).
   const canEditField = (key) => isGm || (npc?.editable_fields ?? []).includes(key);
   const editsAny = (keys) => keys.some(canEditField);
+  // The portrait: the GM, or a player editing their legend with its Appearance shared (the server's require_upload).
+  const canChangePortrait = !viewOnly && canEditField('image_path');
   // Which sections this reader may see: the GM gets all of them; a player only what was shared
   // (gm/worlds/visibility.py — the backend also blanks the rest, this keeps whole cards from rendering empty).
   const revealed = new Set(npc?.revealed_sections ?? []);
@@ -586,20 +589,20 @@ export default function NPCDetail() {
             <div
               className={cn(
                 'w-36 h-44 rounded-lg border-2 border-dashed overflow-hidden flex items-center justify-center bg-muted relative transition-colors',
-                isGm && !playerView && 'cursor-pointer hover:border-primary',
+                canChangePortrait && 'cursor-pointer hover:border-primary',
                 isDragging && 'border-primary bg-primary/5',
               )}
-              onClick={() => isGm && !playerView && fileInputRef.current?.click()}
-              onDragOver={(e) => { e.preventDefault(); if (isGm && !playerView) setIsDragging(true); }}
+              onClick={() => canChangePortrait && fileInputRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); if (canChangePortrait) setIsDragging(true); }}
               onDragLeave={() => setIsDragging(false)}
-              onDrop={isGm && !playerView ? onDrop : undefined}
+              onDrop={canChangePortrait ? onDrop : undefined}
             >
               {imgUrl ? (
                 <img src={imgUrl} alt={npc.name} className="w-full h-full object-cover" />
               ) : (
                 <div className="flex flex-col items-center gap-1 text-muted-foreground p-2 text-center">
                   <UserCircle className="w-10 h-10 opacity-40" />
-                  {isGm && !playerView && <span className="text-xs">Click or drop</span>}
+                  {canChangePortrait && <span className="text-xs">Click or drop</span>}
                 </div>
               )}
               {uploading && (
@@ -608,7 +611,7 @@ export default function NPCDetail() {
                 </div>
               )}
             </div>
-            {isGm && !playerView && (
+            {canChangePortrait && (
               <div className="mt-2 flex flex-col gap-1">
                 <button
                   className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"

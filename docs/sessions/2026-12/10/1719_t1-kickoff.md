@@ -3,14 +3,14 @@ session_id: 5191772e-aa63-40b7-9ce0-0ec9bbfcdc06
 title: Players edit their legend NPCs, with history
 date: 2026-12-10
 started: 17:19
-branch: feature/player-legend-editing
+branch: main
 area: campaign-tools
 tags: [build, qa, campaign-tools, worlds, visibility, player-editing, rich-text, security, migration, worldbuilding-demo]
 issues: []
 summary: T1 player legends — can_edit grants, require_editable, revisions + History/restore; NPC backstory rich-text tab
-turns: 6
+turns: 7
 stepped_in: true
-last_uuid: f5d6f02f-d9ec-44c7-822d-213997e8490e
+last_uuid: c70a7bde-c541-47c6-a699-4b6db682afc3
 ---
 
 # Players edit their legend NPCs, with history
@@ -182,3 +182,22 @@ last_uuid: f5d6f02f-d9ec-44c7-822d-213997e8490e
 > - **Older backstories:** existing plain-text backstories, like the ones you just typed, open as paragraphs with their line breaks kept. Simply opening one doesn't count as an edit, so Save won' …
 
 **Commands run:** 21
+
+### 7. 2026-12-11 12:38
+
+**Robert:**
+> everything looks good. /ship-it
+
+**Claude:**
+> Shipped: player legend editing (ticket T1) and the Backstory tab are on `main` and pushed, at commit **`162a80d`**. The feature branch is deleted. Production is untouched; it only moves when you run `/release`.
+> 
+> **Checks before shipping:**
+> - **Tests:** all 4161 frontend tests pass. The backend suite passed (1434 passed, 1 skipped) after T1, and no backend code changed afterwards.
+> - **Gates:** the feat-coverage check is OK, and the production frontend build succeeds.
+> - **Running app:** besides your QA, I called the live NPC, grants and history endpoints. They return the new edit-rights fields and Test NPC's 7 saved versions.
+> - **Docs:** updated, and the session log is written. I added two session-log tags, `player-editing` and `rich-text`.
+> 
+> **Still open:**
+> - **Your decision:** should only players who can edit an NPC be able to read its history? Right now the server serves it to any player …
+
+**Commands run:** 8
