@@ -20,6 +20,8 @@ vi.mock('../npcService', () => ({
     getCampaignDetails: vi.fn(),
     createRelationship: vi.fn(),
     updateNpc: vi.fn(),
+    uploadImage: vi.fn(),
+    deleteImage: vi.fn(),
   },
   mapNpcImageUrl: () => null,
 }));
@@ -476,6 +478,48 @@ describe('NPCDetail — a player edits their legend (can_edit)', () => {
     const [, payload] = npcService.updateNpc.mock.calls[0];
     expect(Object.keys(payload).sort()).toEqual(LEGEND.editable_fields);
     expect(payload.backstory).toBe('<p>Born in a storm.</p>');
+  });
+
+  // T2: the portrait is theirs when Appearance is shared (the server puts image_path in editable_fields).
+  const WITH_LOOKS = {
+    ...LEGEND, revealed_sections: ['identity', 'appearance', 'backstory'],
+    editable_fields: [...LEGEND.editable_fields, 'age', 'appearance', 'gender', 'height', 'image_path', 'weight'],
+  };
+
+  it('a player with Appearance shared uploads the portrait once editing', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue(WITH_LOOKS);
+    npcService.uploadImage.mockResolvedValue({ ...WITH_LOOKS, image_path: 'npcs/1/1/p.png' });
+    renderDetail();
+    const toggle = await screen.findByTestId('npc-edit-toggle');
+    expect(screen.queryByText('Upload portrait')).toBeNull();           // not before pressing Edit
+    fireEvent.click(toggle);
+    expect(screen.getByText('Upload portrait')).toBeTruthy();
+    const file = new File(['x'], 'p.png', { type: 'image/png' });
+    fireEvent.change(document.querySelector('input[type="file"][accept="image/*"]'), { target: { files: [file] } });
+    await waitFor(() => expect(npcService.uploadImage).toHaveBeenCalledWith('1', file));
+  });
+
+  it('no portrait controls for a player without Appearance shared, and the save never sends image_path', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue(LEGEND);
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-edit-toggle'));
+    expect(screen.queryByText('Upload portrait')).toBeNull();
+    expect(screen.queryByText('Click or drop')).toBeNull();
+  });
+
+  it('the saved payload leaves the portrait key out (it changes only through its upload)', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue(WITH_LOOKS);
+    npcService.updateNpc.mockResolvedValue(WITH_LOOKS);
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-edit-toggle'));
+    await openTab('backstory-tab');
+    fireEvent.change(await screen.findByLabelText('Backstory editor'), { target: { value: '<p>Storm.</p>' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(npcService.updateNpc).toHaveBeenCalled());
+    expect(npcService.updateNpc.mock.calls[0][1]).not.toHaveProperty('image_path');
   });
 
   it('the player reads the History; only the GM gets Restore', async () => {

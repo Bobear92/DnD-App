@@ -63,6 +63,8 @@ backend/tests/
                                     #   TestLeakNpcEdit (player legend editing): no can_edit 403, a campaign share never edits,
                                     #   hidden-section field / gm_notes / stats / music 403, nothing written when one field is
                                     #   refused, delete 403, another world 403, unshared piece loses edit, hidden NPC's history 403
+                                    #   TestLeakNpcPortrait (T2): upload/delete without can_edit 403, Appearance hidden 403,
+                                    #   hidden NPC 403, music upload/delete 403, image_path through an update never written
 ├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; campaign grant reaches its players, not
                                     #   campaign B's; player grant reaches only them; revoking the campaign grant keeps a player grant;
                                     #   ended campaigns' grants still apply; a removed player loses the campaign grant; piece without
@@ -75,6 +77,8 @@ backend/tests/
                                     #   every player-editable type's fields are columns. TestCanEditGrant: can_edit on a player piece
                                     #   grant, re-saving without it removes it, 400 on a campaign / section-only / non-editable type
 ├── test_content_revisions.py       # Player-edited legends T1: the response's can_edit + editable_fields; a can-edit player saves
+                                    #   TestPlayerPortrait (T2): Appearance shared → image_path editable (music never); the player
+                                    #   uploads, replaces, removes it; every change a version by its editor; removing none = no version;
                                     #   their shared sections; a whole-form save keeps hidden sections' text; last known location only
                                     #   a visible one (and a hidden one survives their save). History: create + every save by its
                                     #   editor; no-op save = no version; pre-history content gets its old version on first save; the

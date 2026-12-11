@@ -439,6 +439,54 @@ class TestLeakNpcEdit:
         assert client.get(f"/api/gm/worlds/{wid}/revisions/npc/{hidden}", headers=h_p).status_code == 403
 
 
+class TestLeakNpcPortrait:
+    """A player changes a legend's portrait only with edit rights and its Appearance shared; never its theme music,
+    and never by writing the file key (visibility.require_upload / require_editable). Player legends T2."""
+
+    def _setup(self, client, can_edit=True, sections=("identity", "appearance", "personality")):
+        h_gm, _ = make_user(client, 1)
+        h_p, uid_p = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid_p)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        npc = client.post("/api/gm/campaigns/npcs", json={"world_id": wid, "name": "Legend", "race": "Elf"},
+                          headers=h_gm).json()["id"]
+        share(client, h_gm, wid, "npc", npc, user_id=uid_p, sections=list(sections), can_edit=can_edit)
+        return h_gm, h_p, wid, npc
+
+    def _upload(self, client, h, npc, kind="image"):
+        name, mime = ("p.png", "image/png") if kind == "image" else ("t.mp3", "audio/mpeg")
+        return client.post(f"/api/gm/campaigns/npcs/{npc}/{kind}",
+                           files={"file": (name, io.BytesIO(TINY_PNG), mime)}, headers=h)
+
+    def test_no_edit_rights_is_403(self, client):
+        _, h_p, _, npc = self._setup(client, can_edit=False)
+        assert self._upload(client, h_p, npc).status_code == 403
+        assert client.delete(f"/api/gm/campaigns/npcs/{npc}/image", headers=h_p).status_code == 403
+
+    def test_appearance_hidden_is_403(self, client):
+        _, h_p, _, npc = self._setup(client, sections=("identity", "backstory"))
+        assert self._upload(client, h_p, npc).status_code == 403
+        assert client.delete(f"/api/gm/campaigns/npcs/{npc}/image", headers=h_p).status_code == 403
+
+    def test_a_hidden_npc_is_403(self, client):
+        h_gm, h_p, wid, _ = self._setup(client)
+        hidden = client.post("/api/gm/campaigns/npcs", json={"world_id": wid, "name": "Hidden", "race": "Elf"},
+                             headers=h_gm).json()["id"]
+        assert self._upload(client, h_p, hidden).status_code == 403
+
+    def test_theme_music_stays_gm_only(self, client):
+        _, h_p, _, npc = self._setup(client)
+        assert self._upload(client, h_p, npc, kind="music").status_code == 403
+        assert client.delete(f"/api/gm/campaigns/npcs/{npc}/music", headers=h_p).status_code == 403
+
+    def test_the_file_key_is_never_written_through_an_update(self, client):
+        h_gm, h_p, _, npc = self._setup(client)
+        # NPCUpdate has no image_path (it is dropped); require_editable would also refuse a file field.
+        client.put(f"/api/gm/campaigns/npcs/{npc}", json={"image_path": "npcs/1/1/other.png"}, headers=h_p)
+        assert client.get(f"/api/gm/campaigns/npcs/{npc}", headers=h_gm).json()["image_path"] is None
+
+
 def _player_setup(client):
     """GM + one player in one campaign. Returns (h_gm, h_p, uid_p, cid)."""
     h_gm, _ = make_user(client, 1)

@@ -63,7 +63,7 @@ def delete_npc(npc_id: int, db: Session = Depends(get_db),
 # ── Image ──────────────────────────────────────────────────────────────────────
 
 @router.post("/{npc_id}/image", response_model=NPCResponse,
-             summary="Upload NPC portrait image (GM only)")
+             summary="Upload NPC portrait image (GM, or a player with edit rights who sees its Appearance)")
 async def upload_npc_image(npc_id: int, file: UploadFile = File(...),
                             db: Session = Depends(get_db),
                             current_user: User = Depends(get_current_user)):
@@ -71,7 +71,7 @@ async def upload_npc_image(npc_id: int, file: UploadFile = File(...),
 
 
 @router.delete("/{npc_id}/image", response_model=NPCResponse,
-               summary="Delete NPC portrait image (GM only)")
+               summary="Delete NPC portrait image (GM, or a player with edit rights who sees its Appearance)")
 def delete_npc_image(npc_id: int, db: Session = Depends(get_db),
                      current_user: User = Depends(get_current_user)):
     return service.delete_npc_image_endpoint(db, npc_id, current_user.id)

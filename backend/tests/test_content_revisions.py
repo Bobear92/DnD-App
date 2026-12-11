@@ -4,6 +4,8 @@ they change only what they can see; every save — the GM's too — is a revisio
 The 403 cases a player must never get through are in test_security_leaks.py `TestLeakNpcEdit`; the grant API's
 can_edit rules in test_content_grants.py `TestCanEditGrant`.
 """
+import io
+
 from gm.worlds.models import ContentRevision
 from tests.conftest import (
     _SessionLocal, invite_player, make_campaign, make_user, share, world_of,
@@ -91,6 +93,55 @@ class TestPlayerEditsTheirLegend:
                           headers=h_p)
         assert resp.status_code == 200, resp.text
         assert client.get(f"{NPCS}/{npc}", headers=h_gm).json()["last_known_location_id"] == lair
+
+
+_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00"
+    b"\x00\x01\x01\x00\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+def _upload_portrait(client, h, npc):
+    return client.post(f"{NPCS}/{npc}/image", files={"file": ("p.png", io.BytesIO(_PNG), "image/png")}, headers=h)
+
+
+class TestPlayerPortrait:
+    """T2: the player replaces their legend's portrait (with edit rights and Appearance shared). The 403s are in
+    test_security_leaks.py `TestLeakNpcPortrait`."""
+
+    def test_appearance_shared_puts_the_portrait_in_their_editable_fields(self, client):
+        _, h_p, _, _, npc = _legend_setup(client, sections=["identity", "appearance"])
+        fields = client.get(f"{NPCS}/{npc}", headers=h_p).json()["editable_fields"]
+        assert "image_path" in fields and "theme_music_url" not in fields
+
+    def test_the_player_uploads_replaces_and_removes_it(self, client):
+        h_gm, h_p, uid_p, wid, npc = _legend_setup(client)
+        first = _upload_portrait(client, h_p, npc)
+        assert first.status_code == 200, first.text
+        assert first.json()["image_path"] and first.json()["gm_notes"] is None  # the player's own redacted view
+        second = _upload_portrait(client, h_p, npc).json()["image_path"]
+        assert second != first.json()["image_path"]
+        assert client.get(f"{NPCS}/{npc}", headers=h_gm).json()["image_path"] == second
+        removed = client.delete(f"{NPCS}/{npc}/image", headers=h_p)
+        assert removed.status_code == 200 and removed.json()["image_path"] is None
+
+    def test_each_portrait_change_is_a_version_by_its_editor(self, client):
+        h_gm, h_p, uid_p, wid, npc = _legend_setup(client)
+        before = len(_history(client, h_gm, wid, npc))
+        _upload_portrait(client, h_p, npc)
+        _upload_portrait(client, h_gm, npc)
+        client.delete(f"{NPCS}/{npc}/image", headers=h_p)
+        history = _history(client, h_gm, wid, npc)
+        assert len(history) == before + 3
+        assert [v["editor_user_id"] for v in history[:3]] == [uid_p, history[1]["editor_user_id"], uid_p]
+        assert history[1]["editor_user_id"] != uid_p and history[0]["snapshot"]["image_path"] is None
+
+    def test_removing_no_portrait_is_not_a_version(self, client):
+        h_gm, h_p, _, wid, npc = _legend_setup(client)
+        before = len(_history(client, h_gm, wid, npc))
+        assert client.delete(f"{NPCS}/{npc}/image", headers=h_p).status_code == 200
+        assert len(_history(client, h_gm, wid, npc)) == before
 
 
 class TestHistory:

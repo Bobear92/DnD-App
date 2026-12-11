@@ -12,6 +12,7 @@ abstraction is not finished.
 Player editing (docs/tickets/player-legend-editing.md): a piece granted to a player with `can_edit` may be changed by
 them — its `player_piece_fields` plus the fields of the sections they can see, minus `player_never_edits`. That set is
 DERIVED here (`ContentView.editable_fields`) and enforced by `require_editable`; no service lists fields of its own.
+A file field (`file_fields`) in that set is changed only through its upload route, guarded by `require_upload`.
 """
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
@@ -58,7 +59,8 @@ class RevealableType:
     # field -> the content type it names. A player may point it only at one they can see; a restore drops a pointer
     # to a row that is gone; a player's history never names one they cannot see.
     references: Dict[str, str] = field(default_factory=dict)
-    # Fields holding an uploaded file's key: never restored from history (the file may be gone).
+    # Fields holding an uploaded file's key: never restored from history (the file may be gone), and never written by
+    # a player through an update — only through the upload route (`require_upload`), when it is in their editable set.
     file_fields: Tuple[str, ...] = ()
 
     @property
@@ -98,10 +100,10 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
             "whereabouts": ("Whereabouts", ("last_known_location_id", "last_seen_notes")),
             "stats": ("Combat stats", ("stats",)),
         },
-        # A player's legend (Robert, 2026-12-10): never the GM's notes, combat stats or theme music; the portrait
-        # only through its upload (T2), never by writing the key.
+        # A player's legend (Robert, 2026-12-10): never the GM's notes, combat stats or theme music. The portrait is
+        # theirs when they can see Appearance — through its upload only, never by writing the key (file_fields).
         player_piece_fields=("name",),
-        player_never_edits=("stats", "theme_music_url", "image_path"),
+        player_never_edits=("stats", "theme_music_url"),
         references={"last_known_location_id": "location"},
         file_fields=("image_path", "theme_music_url"),
     ),
@@ -314,7 +316,7 @@ def require_editable(view: ContentView, content_id: int, payload: dict, seen: Op
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"You cannot edit this {view.spec.label}")
     seen = seen or {}
     changes = {k: v for k, v in payload.items() if seen.get(k) != v}
-    refused = sorted(set(changes) - view.editable_fields(content_id))
+    refused = sorted((set(changes) - view.editable_fields(content_id)) | (set(changes) & set(view.spec.file_fields)))
     if refused:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail=f"You cannot change: {', '.join(refused)}")
@@ -322,6 +324,17 @@ def require_editable(view: ContentView, content_id: int, payload: dict, seen: Op
         if changes.get(field_name) is not None:
             content_view(view.db, view.user_id, view.world_id, ref_type, view.role).require(changes[field_name])
     return changes
+
+
+def require_upload(view: ContentView, content_id: int, file_field: str) -> None:
+    """THE upload guard for world content (a portrait, theme music): the GM always; a player only when the file's
+    field is in their `editable_fields` (can_edit + its section shared + not `player_never_edits`), else 403."""
+    view.require(content_id)
+    if view.is_gm:
+        return
+    if file_field not in view.spec.file_fields or file_field not in view.editable_fields(content_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail=f"You cannot change this {view.spec.label}'s {file_field.replace('_', ' ')}")
 
 
 def content_view(db: Session, user_id: int, world_id: int, content_type: str,
