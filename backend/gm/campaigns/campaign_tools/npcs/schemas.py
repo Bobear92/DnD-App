@@ -130,6 +130,10 @@ class NPCResponse(BaseModel):
     revealed_sections: List[str] = []
     # GM only: shared with at least one campaign or player. None for a player.
     is_shared: Optional[bool] = None
+    # This reader may edit it (the GM always; a player with edit rights on it). For a player, the fields they may
+    # change (docs/tickets/player-legend-editing.md); None for the GM (everything).
+    can_edit: bool = False
+    editable_fields: Optional[List[str]] = None
 
     created_at: datetime
     updated_at: Optional[datetime] = None

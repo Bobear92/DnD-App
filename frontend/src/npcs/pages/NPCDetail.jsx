@@ -19,12 +19,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   ArrowLeft, Eye, EyeOff, Upload, Plus, X, Loader2,
   UserCircle, Trash2, MapPin, Music, Heart, BookOpen,
-  Users, ExternalLink, Shield, Scroll, Clock,
+  Users, ExternalLink, Shield, Scroll, Clock, Pencil,
 } from 'lucide-react';
 import settingsService from '../../settings/settingsService';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
+import RevisionHistory from '@/shared/components/RevisionHistory';
+import RichTextEditor from '@/shared/components/RichTextEditor';
+import { normalizeRichHtml, toRichHtml } from '@/lib/richText';
+import { sanitizeHtml } from '@/lib/sanitizeHtml';
 
 const STATUS_STYLES = {
   alive: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
@@ -71,7 +75,8 @@ const toEditForm = (npc) => ({
   languages: Array.isArray(npc.languages) ? npc.languages : [],
   summary: npc.summary || '',
   description: npc.description || '',
-  backstory: npc.backstory || '',
+  // Rich text (the session-notes editor); an older plain-text backstory opens as paragraphs.
+  backstory: toRichHtml(npc.backstory),
   gm_notes: npc.gm_notes || '',
   last_known_location_id: npc.last_known_location_id ?? '',
   last_seen_notes: npc.last_seen_notes || '',
@@ -86,14 +91,25 @@ function sectionFields(form, keys) {
 const CORE_KEYS = ['name', 'race', 'occupation', 'alignment', 'status'];
 const PHYSICAL_KEYS = ['age', 'gender', 'height', 'weight', 'appearance'];
 const PERSONALITY_KEYS = ['voice', 'personality_traits', 'ideals', 'bonds', 'flaws', 'languages'];
-const NARRATIVE_KEYS = ['summary', 'description', 'backstory'];
+const NARRATIVE_KEYS = ['summary', 'description'];
+const BACKSTORY_KEYS = ['backstory'];
 const NOTES_KEYS = ['gm_notes'];
 const LOCATION_KEYS = ['last_known_location_id', 'last_seen_notes', 'theme_music_url'];
+
+// How History names a field: the same labels this page uses.
+const FIELD_LABELS = {
+  name: 'Name', race: 'Race', occupation: 'Occupation', alignment: 'Alignment', status: 'Status',
+  age: 'Age', gender: 'Gender', height: 'Height', weight: 'Weight', appearance: 'Appearance',
+  voice: 'Voice & Mannerisms', personality_traits: 'Personality Traits', ideals: 'Ideals', bonds: 'Bonds',
+  flaws: 'Flaws', languages: 'Languages', summary: 'Summary', description: 'Description', backstory: 'Backstory',
+  last_known_location_id: 'Last Known Location', last_seen_notes: 'Last Seen Notes', theme_music_url: 'Theme Music',
+  stats: 'Combat Stats', gm_notes: 'GM Notes',
+};
 
 function isDirty(editForm, npc, keys) {
   return keys.some(k => {
     const a = editForm[k];
-    const b = npc[k] ?? (Array.isArray(editForm[k]) ? [] : '');
+    const b = k === 'backstory' ? toRichHtml(npc[k]) : npc[k] ?? (Array.isArray(editForm[k]) ? [] : '');
     if (Array.isArray(a)) return JSON.stringify(a) !== JSON.stringify(b);
     return String(a ?? '') !== String(b ?? '');
   });
@@ -137,6 +153,8 @@ export default function NPCDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [playerView, setPlayerView] = useState(false);
+  // A player the GM gave edit rights to (their legend) switches the page into its editors with this.
+  const [editing, setEditing] = useState(false);
 
   const [editForm, setEditForm] = useState({});
   const [saving, setSaving] = useState(false);
@@ -226,11 +244,13 @@ export default function NPCDetail() {
       if (editForm.stats && editForm.stats.trim()) {
         try { statsValue = JSON.parse(editForm.stats); } catch { statsValue = null; }
       }
-      const payload = {
+      let payload = {
         ...editForm,
         last_known_location_id: editForm.last_known_location_id || null,
         stats: statsValue,
       };
+      // A player sends only what they may change (the server enforces the same set and refuses anything else).
+      if (!isGm) payload = Object.fromEntries((npc.editable_fields || []).map(k => [k, payload[k]]));
       const updated = await npcService.updateNpc(npcId, payload);
       setNpc(updated);
       setEditForm(toEditForm(updated));
@@ -483,11 +503,18 @@ export default function NPCDetail() {
   }
 
   const imgUrl = mapNpcImageUrl(npc?.image_path);
-  const viewOnly = playerView || !isGm;
+  // A player edits only with edit rights from the GM, and only once they press Edit.
+  const viewOnly = playerView || !(isGm || (editing && npc?.can_edit));
+  // Which fields this reader may change: the GM all of them; a player exactly the server's `editable_fields`
+  // (their shared sections + the name; never gm_notes, stats or music).
+  const canEditField = (key) => isGm || (npc?.editable_fields ?? []).includes(key);
+  const editsAny = (keys) => keys.some(canEditField);
   // Which sections this reader may see: the GM gets all of them; a player only what was shared
   // (gm/worlds/visibility.py — the backend also blanks the rest, this keeps whole cards from rendering empty).
   const revealed = new Set(npc?.revealed_sections ?? []);
   const shows = (section) => revealed.has(section);
+  // Its own tab: the GM's always (to write it); a reader's once there is something shared to read.
+  const showBackstoryTab = viewOnly ? shows('backstory') && Boolean(npc?.backstory) : canEditField('backstory');
 
   // Per-section save/reset controls — rendered as a function call, not a component,
   // so React doesn't treat it as a new component type on every render.
@@ -525,6 +552,17 @@ export default function NPCDetail() {
               )}
             </div>
           </div>
+          {!isGm && npc?.can_edit && (
+            <Button
+              variant={editing ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => { setEditing(v => !v); handleReset(); }}
+              data-testid="npc-edit-toggle"
+            >
+              <Pencil className="w-4 h-4 mr-2" />
+              {editing ? 'Done editing' : 'Edit'}
+            </Button>
+          )}
           {isGm && (
             <Button
               variant={playerView ? 'default' : 'outline'}
@@ -613,11 +651,11 @@ export default function NPCDetail() {
             ) : (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
+                  {canEditField('name') && <div className="space-y-1">
                     <Label>Name</Label>
                     <Input value={editForm.name || ''} onChange={e => setField('name', e.target.value)} />
-                  </div>
-                  <div className="space-y-1">
+                  </div>}
+                  {canEditField('status') && <div className="space-y-1">
                     <Label>Status</Label>
                     <Select value={editForm.status || 'alive'} onValueChange={v => setField('status', v)}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
@@ -628,9 +666,9 @@ export default function NPCDetail() {
                         <SelectItem value="unknown">Unknown</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </div>}
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                {editsAny(['race', 'occupation', 'alignment']) && <><div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label>Race</Label>
                     <Input value={editForm.race || ''} onChange={e => setField('race', e.target.value)} placeholder="e.g. Elf" />
@@ -645,7 +683,7 @@ export default function NPCDetail() {
                     <Label>Alignment</Label>
                     <Input value={editForm.alignment || ''} onChange={e => setField('alignment', e.target.value)} placeholder="e.g. Neutral Good" />
                   </div>
-                </div>
+                </div></>}
                 {renderSectionActions(CORE_KEYS)}
               </div>
             )}
@@ -656,10 +694,15 @@ export default function NPCDetail() {
         <Tabs defaultValue="info">
           <TabsList className="mb-4">
             <TabsTrigger value="info">Info</TabsTrigger>
+            {showBackstoryTab && <TabsTrigger value="backstory" data-testid="backstory-tab">Backstory</TabsTrigger>}
             <TabsTrigger value="relationships">Relationships</TabsTrigger>
             {isGm && !isWorld && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
             {/* What players can see of this NPC — its own tab, since one row per campaign/player grows long */}
             {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
+            {/* Every saved version: the GM restores; a player who can edit it reads it */}
+            {((isGm && !playerView) || npc?.can_edit) && (
+              <TabsTrigger value="history" data-testid="history-tab">History</TabsTrigger>
+            )}
           </TabsList>
 
           {/* ── Info Tab ── */}
@@ -668,7 +711,7 @@ export default function NPCDetail() {
             {/* Physical */}
             {(viewOnly
               ? shows('appearance') && (npc.age || npc.gender || npc.height || npc.weight || npc.appearance)
-              : true) && (
+              : editsAny(PHYSICAL_KEYS)) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -723,7 +766,7 @@ export default function NPCDetail() {
             {/* Personality */}
             {(viewOnly
               ? shows('personality') && (npc.voice || npc.personality_traits || npc.ideals || npc.bonds || npc.flaws || (npc.languages && npc.languages.length > 0))
-              : true) && (
+              : editsAny(PERSONALITY_KEYS)) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -808,8 +851,8 @@ export default function NPCDetail() {
 
             {/* Narrative — player-visible */}
             {(viewOnly
-              ? (shows('identity') && npc.summary) || (shows('backstory') && (npc.description || npc.backstory))
-              : true) && (
+              ? (shows('identity') && npc.summary) || (shows('backstory') && npc.description)
+              : editsAny(NARRATIVE_KEYS)) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -821,22 +864,17 @@ export default function NPCDetail() {
                     <div className="space-y-3">
                       {shows('identity') && npc.summary && <ReadOnlyField label="Summary" value={npc.summary} />}
                       {shows('backstory') && npc.description && <ReadOnlyField label="Description" value={npc.description} />}
-                      {shows('backstory') && npc.backstory && <ReadOnlyField label="Backstory" value={npc.backstory} />}
                     </div>
                   ) : (
                     <>
-                      <div className="space-y-1">
+                      {canEditField('summary') && <div className="space-y-1">
                         <Label>Summary</Label>
                         <Textarea rows={2} value={editForm.summary || ''} onChange={e => setField('summary', e.target.value)} placeholder="Short blurb shown on NPC cards…" />
-                      </div>
-                      <div className="space-y-1">
+                      </div>}
+                      {canEditField('description') && <div className="space-y-1">
                         <Label>Description</Label>
                         <Textarea rows={3} value={editForm.description || ''} onChange={e => setField('description', e.target.value)} placeholder="Detailed description…" />
-                      </div>
-                      <div className="space-y-1">
-                        <Label>Backstory</Label>
-                        <Textarea rows={4} value={editForm.backstory || ''} onChange={e => setField('backstory', e.target.value)} placeholder="History and background…" />
-                      </div>
+                      </div>}
                       {renderSectionActions(NARRATIVE_KEYS)}
                     </>
                   )}
@@ -868,7 +906,7 @@ export default function NPCDetail() {
             {/* Location & Media */}
             {(viewOnly
               ? (shows('whereabouts') && npc.last_known_location_id) || (shows('personality') && npc.theme_music_url)
-              : true) && (
+              : editsAny(LOCATION_KEYS)) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -904,7 +942,7 @@ export default function NPCDetail() {
                     </div>
                   ) : (
                     <>
-                      <div className="space-y-1">
+                      {editsAny(['last_known_location_id', 'last_seen_notes']) && <><div className="space-y-1">
                         <Label>Last Known Location</Label>
                         <Select
                           value={String(editForm.last_known_location_id || '__none__')}
@@ -928,8 +966,8 @@ export default function NPCDetail() {
                           onChange={e => setField('last_seen_notes', e.target.value)}
                           placeholder="e.g. Spotted near the docks, heading east…"
                         />
-                      </div>
-                      <div className="space-y-2">
+                      </div></>}
+                      {canEditField('theme_music_url') && <div className="space-y-2">
                         <Label>Theme Music</Label>
                         <Input
                           value={editForm.theme_music_url || ''}
@@ -956,7 +994,7 @@ export default function NPCDetail() {
                           )}
                         </div>
                         {npc.theme_music_url && <MusicPlayer src={npc.theme_music_url} />}
-                      </div>
+                      </div>}
                       {renderSectionActions(LOCATION_KEYS)}
                     </>
                   )}
@@ -965,7 +1003,7 @@ export default function NPCDetail() {
             )}
 
             {/* Combat Stats — read-only for a player the GM shared them with */}
-            {viewOnly && showCombatStats && shows('stats') && npc.stats && (
+            {(viewOnly || !isGm) && showCombatStats && shows('stats') && npc.stats && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -1001,7 +1039,7 @@ export default function NPCDetail() {
             )}
 
             {/* Timeline Events */}
-            {(viewOnly ? timelineEvents.length > 0 : true) && (
+            {(viewOnly || !isGm ? timelineEvents.length > 0 : true) && (
               <Card>
                 <CardHeader className="pb-3 flex flex-row items-center justify-between">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -1223,7 +1261,7 @@ export default function NPCDetail() {
             )}
 
             {/* Sessions — a campaign's; not shown when building the world on its own */}
-            {!isWorld && (viewOnly ? sessions.length > 0 : true) && (
+            {!isWorld && (viewOnly || !isGm ? sessions.length > 0 : true) && (
               <Card>
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -1329,6 +1367,51 @@ export default function NPCDetail() {
                 contentId={npc.id}
                 label="this NPC"
                 onSharedChange={shared => setNpc(n => ({ ...n, is_shared: shared }))}
+              />
+            </TabsContent>
+          )}
+
+          {/* ── Backstory Tab: rich text, the same editor as session notes ── */}
+          {showBackstoryTab && (
+            <TabsContent value="backstory">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <BookOpen className="w-4 h-4" /> Backstory
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <RichTextEditor
+                    // The editor is built editable or not once; remount it when that changes (Edit / Player View).
+                    key={viewOnly || !canEditField('backstory') ? 'read' : 'edit'}
+                    content={viewOnly || !canEditField('backstory') ? toRichHtml(npc.backstory) : editForm.backstory}
+                    onChange={html => setField('backstory', normalizeRichHtml(html))}
+                    readOnly={viewOnly || !canEditField('backstory')}
+                    placeholder="History and background…"
+                  />
+                  {renderSectionActions(BACKSTORY_KEYS)}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          )}
+
+          {/* ── History Tab: every saved version (gm/worlds/revisions.py) ── */}
+          {((isGm && !playerView) || npc?.can_edit) && (
+            <TabsContent value="history">
+              <RevisionHistory
+                worldId={npc.world_id}
+                contentType="npc"
+                contentId={npc.id}
+                isGm={isGm}
+                fieldLabels={FIELD_LABELS}
+                formatField={(key, value) => {
+                  if (key === 'last_known_location_id') return allLocations.find(l => l.id === value)?.name;
+                  if (key === 'backstory') {
+                    return <div className="rich-content" dangerouslySetInnerHTML={{ __html: sanitizeHtml(toRichHtml(value)) }} />;
+                  }
+                  return undefined;
+                }}
+                onRestored={loadAll}
               />
             </TabsContent>
           )}

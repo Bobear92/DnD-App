@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Index, text
+from sqlalchemy import Boolean, Column, Integer, String, Text, ForeignKey, DateTime, Index, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from shared.database import Base
@@ -43,6 +44,10 @@ class ContentGrant(Base):
     section = Column(String(40), nullable=True)  # NULL = the piece itself
     grantee_type = Column(String(20), nullable=False)  # 'campaign' | 'user'
     grantee_id = Column(Integer, nullable=False)
+    # The player may edit this piece (docs/tickets/player-legend-editing.md). Only on a piece grant (`section` NULL)
+    # to a user — never a campaign, which would let every player of it edit. What they may change is derived from the
+    # registry (visibility.ContentView.editable_fields).
+    can_edit = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -59,3 +64,30 @@ class ContentGrant(Base):
     def __repr__(self):
         return (f"<ContentGrant({self.content_type}:{self.content_id} section={self.section} "
                 f"-> {self.grantee_type}:{self.grantee_id})>")
+
+
+class ContentRevision(Base):
+    """One saved version of a piece of editable world content (an NPC, a location, a timeline event): who saved it,
+    when, and the whole row as it was after the save (`snapshot`). Written on every save, by the GM or a player
+    (gm/worlds/revisions.py); players may read an item's history, only the GM restores.
+
+    Polymorphic like `content_grants` (no FK to the content), and on purpose it OUTLIVES the content: a deleted
+    piece's last text stays readable by the GM. It goes with its world (FK cascade).
+    """
+    __tablename__ = "content_revisions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    world_id = Column(Integer, ForeignKey("worlds.id", ondelete="CASCADE"), nullable=False, index=True)
+    content_type = Column(String(40), nullable=False)
+    content_id = Column(Integer, nullable=False)
+    # NULL = the version that existed before history was kept (recorded on the first save), or a deleted user.
+    editor_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    snapshot = Column(JSONB, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_content_revisions_content", "content_type", "content_id"),
+    )
+
+    def __repr__(self):
+        return f"<ContentRevision({self.content_type}:{self.content_id} by={self.editor_user_id})>"

@@ -12,7 +12,10 @@ from .schemas import (
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, delete_upload_folder, NPC_IMAGE, MUSIC
 from gm.worlds.models import World
 from gm.worlds.access import require_world_access, require_world_gm, world_of_campaign, world_role
-from gm.worlds.visibility import ContentView, content_view, delete_grants, grant_everything, shared_ids
+from gm.worlds.revisions import record_revision, snapshot
+from gm.worlds.visibility import (
+    ContentView, content_view, delete_grants, grant_everything, require_editable, shared_ids,
+)
 from auth.models import User
 
 
@@ -47,6 +50,10 @@ def _serialize(npc: NPC, view: ContentView, shared: set, location_view: ContentV
     if loc_id is not None and location_view is not None and not location_view.can_see(loc_id):
         data["last_known_location_id"] = None
     data["is_shared"] = (npc.id in shared) if view.is_gm else None
+    # Player editing (docs/tickets/player-legend-editing.md): whether this reader may edit it, and — for a player —
+    # exactly which fields (derived from the registry; the server enforces the same set in require_editable).
+    data["can_edit"] = view.can_edit(npc.id)
+    data["editable_fields"] = None if view.is_gm else sorted(view.editable_fields(npc.id))
     return data
 
 
@@ -96,9 +103,10 @@ def create_npc(db: Session, npc_data: NPCCreate, current_user_id: int) -> dict:
     db_npc = NPC(world_id=world_id, **npc_data.model_dump(exclude={"campaign_id", "world_id", "share_with_campaign"}))
     db.add(db_npc)
     try:
+        db.flush()
         if npc_data.share_with_campaign:
-            db.flush()
             grant_everything(db, world_id, "npc", db_npc.id, "campaign", npc_data.campaign_id)
+        record_revision(db, "npc", db_npc, current_user_id)
         db.commit()
         db.refresh(db_npc)
         return _gm_view(db, db_npc, current_user_id)
@@ -135,16 +143,24 @@ def get_npc_by_id(db: Session, npc_id: int, current_user_id: int) -> dict:
 
 
 def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: int) -> dict:
+    """The GM, or a player the GM gave edit rights to (their legend): they change only the name and the fields of the
+    sections they can see (visibility.require_editable). Every save is a revision."""
     npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
+    role = require_world_access(db, npc.world_id, current_user_id)
+    view = content_view(db, current_user_id, npc.world_id, "npc", role)
+    location_view = None if view.is_gm else content_view(db, current_user_id, npc.world_id, "location", role)
+    seen = None if view.is_gm else _serialize(npc, view, set(), location_view)
+    changes = require_editable(view, npc.id, npc_data.model_dump(exclude_unset=True), seen)
 
-    for field, value in npc_data.model_dump(exclude_unset=True).items():
+    before = snapshot(npc)
+    for field, value in changes.items():
         setattr(npc, field, value)
 
     try:
+        record_revision(db, "npc", npc, current_user_id, before)
         db.commit()
         db.refresh(npc)
-        return _gm_view(db, npc, current_user_id)
+        return _serialize_one(db, npc, view, location_view)
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,

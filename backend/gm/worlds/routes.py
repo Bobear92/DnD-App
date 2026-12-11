@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 
 from auth.models import User
 from gm.campaigns import teardown
-from gm.worlds import service
+from gm.worlds import revisions, service
 from gm.worlds.schemas import (
-    ContentGrantsResponse, GranteesResponse, GrantSet, WorldCreate, WorldDeletePreview, WorldListItem, WorldResponse,
+    ContentGrantsResponse, ContentRevisionResponse, GranteesResponse, GrantSet, WorldCreate, WorldDeletePreview, WorldListItem, WorldResponse,
     WorldUpdate,
 )
 from shared.database import get_db
@@ -77,3 +77,21 @@ def set_grant(world_id: int, content_type: str, content_id: int, data: GrantSet,
               current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Replace what one campaign or player is given of a piece (GM only). Returns the piece's grants."""
     return service.set_grant(db, world_id, content_type, content_id, data, current_user.id)
+
+
+# ── History of editable content (gm/worlds/revisions.py) ─────────────────────
+
+@router.get("/{world_id}/revisions/{content_type}/{content_id}", response_model=List[ContentRevisionResponse])
+def list_revisions(world_id: int, content_type: str, content_id: int,
+                   current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Every saved version of an NPC, location or timeline event, newest first: the GM, or a player who can see it
+    (each version redacted like the piece itself)."""
+    return revisions.list_revisions(db, world_id, content_type, content_id, current_user.id)
+
+
+@router.post("/{world_id}/revisions/{content_type}/{content_id}/{revision_id}/restore",
+             response_model=List[ContentRevisionResponse])
+def restore_revision(world_id: int, content_type: str, content_id: int, revision_id: int,
+                     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Write an older version back (GM only); recorded as a new version. Returns the history."""
+    return revisions.restore_revision(db, world_id, content_type, content_id, revision_id, current_user.id)

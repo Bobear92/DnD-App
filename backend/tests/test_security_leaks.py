@@ -370,6 +370,75 @@ class TestLeakNpc:
         assert links[0]["npc_race"] is None  # identity not shared
 
 
+class TestLeakNpcEdit:
+    """A player edits world content only with edit rights, and only what they can see (visibility.require_editable).
+    docs/tickets/player-legend-editing.md T1."""
+
+    def _setup(self, client, can_edit=True, sections=("identity", "backstory")):
+        h_gm, _ = make_user(client, 1)
+        h_p, uid_p = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid_p)
+        wid = client.get(f"/api/gm/campaigns/{cid}", headers=h_gm).json()["world_id"]
+        npc = client.post("/api/gm/campaigns/npcs", json={
+            "world_id": wid, "name": "Legend", "race": "Elf", "summary": "Known", "appearance": "Hidden look",
+            "gm_notes": "Secret",
+        }, headers=h_gm).json()["id"]
+        share(client, h_gm, wid, "npc", npc, user_id=uid_p, sections=list(sections), can_edit=can_edit)
+        return h_gm, h_p, uid_p, cid, wid, npc
+
+    def _put(self, client, h, npc, body):
+        return client.put(f"/api/gm/campaigns/npcs/{npc}", json=body, headers=h)
+
+    def test_no_edit_rights_is_403(self, client):
+        _, h_p, _, _, _, npc = self._setup(client, can_edit=False)
+        assert self._put(client, h_p, npc, {"summary": "Mine now"}).status_code == 403
+
+    def test_edit_rights_through_a_campaign_share_do_not_exist(self, client):
+        """Seeing it through the campaign is not editing it, even with a player share without can_edit."""
+        h_gm, h_p, uid_p, cid, wid, npc = self._setup(client, can_edit=False)
+        share(client, h_gm, wid, "npc", npc, campaign_id=cid)
+        assert self._put(client, h_p, npc, {"summary": "Mine now"}).status_code == 403
+
+    def test_a_hidden_section_field_is_403(self, client):
+        _, h_p, _, _, _, npc = self._setup(client)
+        assert self._put(client, h_p, npc, {"appearance": "New look"}).status_code == 403
+
+    def test_gm_notes_stats_and_music_are_403(self, client):
+        _, h_p, _, _, _, npc = self._setup(client, sections=("identity", "personality", "stats", "backstory"))
+        for body in ({"gm_notes": "Mine"}, {"stats": {"AC": 30}}, {"theme_music_url": "http://x"}):
+            assert self._put(client, h_p, npc, body).status_code == 403, body
+
+    def test_nothing_is_written_when_one_field_is_refused(self, client):
+        h_gm, h_p, _, _, _, npc = self._setup(client)
+        assert self._put(client, h_p, npc, {"summary": "Changed", "gm_notes": "Mine"}).status_code == 403
+        gm = client.get(f"/api/gm/campaigns/npcs/{npc}", headers=h_gm).json()
+        assert (gm["summary"], gm["gm_notes"]) == ("Known", "Secret")
+
+    def test_delete_is_403(self, client):
+        _, h_p, _, _, _, npc = self._setup(client)
+        assert client.delete(f"/api/gm/campaigns/npcs/{npc}", headers=h_p).status_code == 403
+
+    def test_another_worlds_npc_is_403(self, client):
+        _, h_p, _, _, _, _ = self._setup(client)
+        h_other, _ = make_user(client, 3)
+        other_world = make_world(client, h_other, name="Elsewhere")
+        other = client.post("/api/gm/campaigns/npcs", json={"world_id": other_world, "name": "Stranger",
+                                                            "race": "Orc"}, headers=h_other).json()["id"]
+        assert self._put(client, h_p, other, {"summary": "Mine"}).status_code == 403
+
+    def test_revoked_piece_takes_the_edit_rights_with_it(self, client):
+        h_gm, h_p, uid_p, _, wid, npc = self._setup(client)
+        share(client, h_gm, wid, "npc", npc, user_id=uid_p, piece=False, sections=[])
+        assert self._put(client, h_p, npc, {"summary": "Mine"}).status_code == 403
+
+    def test_history_of_a_hidden_npc_is_403(self, client):
+        h_gm, h_p, _, _, wid, _ = self._setup(client)
+        hidden = client.post("/api/gm/campaigns/npcs", json={"world_id": wid, "name": "Hidden", "race": "Elf"},
+                             headers=h_gm).json()["id"]
+        assert client.get(f"/api/gm/worlds/{wid}/revisions/npc/{hidden}", headers=h_p).status_code == 403
+
+
 def _player_setup(client):
     """GM + one player in one campaign. Returns (h_gm, h_p, uid_p, cid)."""
     h_gm, _ = make_user(client, 1)

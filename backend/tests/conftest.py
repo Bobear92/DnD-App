@@ -199,7 +199,7 @@ ALL_SECTIONS = {
 
 
 def share(client, gm_headers, world_id, content_type, content_id, *, campaign_id=None, user_id=None,
-          piece=True, sections=None):
+          piece=True, sections=None, can_edit=False):
     """Grant a piece of world content (and sections; every section of its type by default) to a campaign or a
     player. Replaces what that grantee had of the piece. Returns the piece's grants."""
     assert (campaign_id is None) != (user_id is None), "give exactly one grantee"
@@ -210,6 +210,7 @@ def share(client, gm_headers, world_id, content_type, content_id, *, campaign_id
         "grantee_id": campaign_id if campaign_id is not None else user_id,
         "piece": piece,
         "sections": sections,
+        "can_edit": can_edit,
     }
     resp = client.put(f"/api/gm/worlds/{world_id}/grants/{content_type}/{content_id}", json=body, headers=gm_headers)
     assert resp.status_code == 200, resp.text

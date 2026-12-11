@@ -161,4 +161,6 @@ Open-ended: add a feat, named feature or pool option when a session does real wo
 - `campaign-mode` — world-building-only mode (`campaign_mode`, `campaignFeatures.js`, `FeatureRoute`)
 - `worlds` — the World → Campaign structure (a GM's World holds several campaigns; `docs/tickets/world-vs-campaign.md`)
 - `visibility` — what players can see: `content_grants`, campaign/player grants, revealable sections, `<RevealControl>`
+- `player-editing` — players editing world content the GM granted them (`can_edit`, `require_editable`, `content_revisions` history)
+- `rich-text` — the shared `RichTextEditor` (tiptap) and rich-text fields (session notes, NPC backstory)
 - `race-traits` — racial traits and where they surface (`raceTraitsData.js`)

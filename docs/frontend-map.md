@@ -10,6 +10,8 @@ frontend/src/
 ├── index.css                    # Tailwind import + shadcn CSS variables (light/dark)
 ├── lib/
 │   ├── utils.js                 # cn() helper for class merging
+│   ├── richText.js              # toRichHtml (plain text → <p> paragraphs, HTML unchanged; for fields that became rich, e.g.
+│   │                            #   an NPC backstory) + normalizeRichHtml (editor's empty doc → ''). richText.test.js
 │   ├── sanitizeHtml.js          # DOMPurify wrapper — EVERY dangerouslySetInnerHTML goes through it (session content is
 │   │                            #   shown to players; deploy-T10 XSS fix). sanitizeHtml.test.js; src/test/noUnsanitizedHtml.test.js
 │   │                            #   fails the build on a raw-HTML render that skips it
@@ -271,7 +273,7 @@ frontend/src/
 │   ├── npcService.js            # Full API client: NPCs, relationships, player relationships, image upload, music upload (uploadMusic/deleteMusic)
 │   └── pages/
 │       ├── NPCList.jsx          # Campaign NPC grid + create dialog + read-only shared marker (is_shared) + player view ✅
-│       └── NPCDetail.jsx        # Portrait upload, section cards with Save/Reset, GM-only Sharing tab holding <RevealControl>, players see only revealed_sections, relationships tabs ✅
+│       └── NPCDetail.jsx        # Portrait upload, section cards with Save/Reset, GM-only Sharing tab holding <RevealControl>, players see only revealed_sections, relationships tabs; a `can_edit` player gets Edit (`npc-edit-toggle`) → the same section editors limited to `editable_fields`; History tab (`history-tab`, GM or can_edit player) → <RevisionHistory>; **Backstory tab** (`backstory-tab`) → <RichTextEditor> (no image upload yet), read-only for a reader, shown to the GM / a can-edit player, else only when shared and non-empty ✅
 ├── locations/
 │   ├── locationService.js       # Full API client: locations, maps, pins, relationships, location NPCs
 │   └── pages/
@@ -282,7 +284,7 @@ frontend/src/
 │   ├── sessionService.js        # Full API client: sessions CRUD (sharing is revealService, type `session`), image upload, music upload (uploadMusic/deleteMusic), 4 link CRUD sets
 │   └── pages/
 │       ├── SessionList.jsx      # Session cards grid + create dialog ("Share with this campaign") + Not shared badge + delete control + player view ✅
-│       └── SessionDetail.jsx    # Markdown editor + image upload at cursor + metadata card + GM Notes + 4 LinkCards + Sharing dialog (<RevealControl>) ✅
+│       └── SessionDetail.jsx    # Rich text editor (shared/components/RichTextEditor) + image upload at cursor + metadata card + GM Notes + 4 LinkCards + Sharing dialog (<RevealControl>) ✅
 ├── encounters/
 │   ├── encounterService.js      # Axios client for the GM combat tool (baseURL http://localhost:8000/api/gm/campaigns): getEncounters, getEncounter, createEncounter({name, character_ids}), deleteEncounter, addCombatant, setInitiative, removeCombatant. Every endpoint is GM-only (reads included) so a player's call surfaces as `{success:false}`. Combatants arrive already sorted — the SERVER owns the order — which is why setInitiative returns the whole re-sorted encounter rather than the one row
 │   └── pages/
@@ -340,9 +342,11 @@ frontend/src/
 └── shared/
     ├── contentScope.jsx         # WHERE the world-tool pages work: useContentScope() → {scope, isWorld, isGm, name, basePath}; inside a campaign the scope is the campaign id (isGm/name from CampaignContext, as before), on /worlds/:worldId it is {kind:'world', id} (isGm = world creator). WorldScopeProvider loads the world and renders the page only once it is known
     ├── contentScopePaths.js     # pure helpers the services use: worldScope, isWorldScope, scopeApiPath, scopeBasePath, scopeNpcBody, scopeKey
-    ├── revealService.js         # grants API: getGrants / setGrant / getGrantees(worldId, contentType?, contentId?) → /api/gm/worlds/{world_id}/grants|grantees; callers pass the row's own world_id, so it works on both addresses (revealService.test.js)
+    ├── revealService.js         # grants API: getGrants / setGrant (`can_edit` sent only when true) / getGrantees(worldId, contentType?, contentId?) → /api/gm/worlds/{world_id}/grants|grantees; history: getRevisions / restoreRevision → /revisions/{type}/{id}; callers pass the row's own world_id, so it works on both addresses (revealService.test.js)
     └── components/
-        ├── RevealControl.jsx    # THE "Shared with" card (GM only): one row per campaign/player with "Name & existence" + a toggle chip per section; "Share with…" select adds a grantee with everything; X removes; Ended badge; onSharedChange(bool). Used by NPCDetail, LocationDetail, TimelinePage, SessionDetail; asks `getGrantees` with the piece so a session's picker lists only its campaign (RevealControl.test.jsx)
+        ├── RevealControl.jsx    # THE "Shared with" card (GM only): one row per campaign/player with "Name & existence" + a toggle chip per section; "Share with…" select adds a grantee with everything; X removes; Ended badge; onSharedChange(bool). Used by NPCDetail, LocationDetail, TimelinePage, SessionDetail; asks `getGrantees` with the piece so a session's picker lists only its campaign; a "Can edit" chip on a PLAYER row with the piece, when the type is `editable` (section toggles keep it, unsharing the piece drops it) (RevealControl.test.jsx)
+        ├── RichTextEditor.jsx   # tiptap editor (bold/italic/underline/lists/quote/link; image button only with onImageUpload); readOnly renders sanitizeHtml'd HTML. Used by SessionDetail and NPCDetail's Backstory tab — remount it (key) when readOnly flips, it is built editable-or-not once (RichTextEditor.test.jsx)
+        ├── RevisionHistory.jsx  # History card for editable world content: versions newest first (editor, when, "(current)"), View shows the snapshot with the page's `fieldLabels`/`formatField`, GM-only Restore on older versions → onRestored (RevisionHistory.test.jsx)
         ├── TypeNameToConfirmDialog.jsx # THE confirm step for a permanent delete (campaign, world): lists what goes (`describeCounts` — non-zero counts, pluralised), Delete enables only once the exact name is typed (trimmed, as the server checks), `blockedReason` replaces the form (a world with campaigns), shows the service error (TypeNameToConfirmDialog.test.jsx)
         ├── VisibilityButton.jsx # THE button that opens the sharing picker: eye icon + the word "Visibility" (green eye when shared, struck eye when not), aria-label "Visibility: <name>"; size 'xs' for timeline event cards. Used by SessionDetail and TimelinePage (events, eras). Never a bare share icon — Robert, 2026-12-09: hard to find and reads as "send a link" (VisibilityButton.test.jsx)
         ├── ProtectedRoute.jsx   # Redirects to /login if AuthContext user is null
@@ -394,7 +398,7 @@ frontend/src/
 - **Shared marker (GM):** read-only eye / eye-off per card from `is_shared`; sharing is set only on NPCDetail. Player View previews the NPCs shared with anyone
 - **NPCDetail portrait:** click or drag-drop to upload (10 MB limit, client-side check); remove button; upload overlay while in progress
 - **NPCDetail core fields:** name, status, race, occupation, alignment — inline editing in portrait row; per-section Save/Reset appear only when dirty
-- **Sharing tab (GM, NPCDetail):** its own tab (beside Relationships; hidden in Player View) holding `<RevealControl worldId={npc.world_id} contentType="npc">` — a tab because one row per campaign/player grows long; replaces the old visibility checkbox. A player's page renders a card only for a revealed section (`revealed_sections`): Physical = appearance, Personality = personality (+ theme music), Narrative = identity (summary) / backstory, Location = whereabouts, Combat Stats read-only when `stats` is shared
+- **Sharing tab (GM, NPCDetail):** its own tab (beside Relationships; hidden in Player View) holding `<RevealControl worldId={npc.world_id} contentType="npc">` — a tab because one row per campaign/player grows long; replaces the old visibility checkbox. A player's page renders a card only for a revealed section (`revealed_sections`): Physical = appearance, Personality = personality (+ theme music), Narrative = identity (summary) / backstory, Location = whereabouts, Combat Stats read-only when `stats` is shared. **A player with edit rights (their legend — docs/tickets/player-legend-editing.md)** gets an Edit / Done editing button; editing opens the SAME section editors (never a second form), showing only the inputs in the server's `editable_fields` (name + shared sections; never GM Notes, Combat Stats or Theme Music) and saving only those fields. The History tab lists every version (GM restores; the player reads)
 - **Info tab sections:** Physical (age, gender, height, weight, appearance) | Personality (voice, traits, ideals, bonds, flaws, languages as removable tags) | Narrative (summary, description, backstory) | GM Notes (amber-tinted "Private" card, GM only) | Location & Media (last known location select, last-seen notes, theme music — paste-a-link input + "Upload audio" button via `musicInputRef`/`npcService.uploadMusic` + Remove + inline `<MusicPlayer>` that plays Spotify/YouTube/uploaded audio in-browser; the old quick-info grid "Listen" link was removed in favour of the player) | Combat Stats (freeform JSON textarea, GM only) | Timeline Events (loaded on mount via `GET /timeline?npc_id=N`)
 - **Timeline Events card (Info tab — NPCDetail):** GM view always shows the card (with count) and a `+` toggle button in the header; clicking `+` shows an inline form with two modes — "Link existing" (select from all campaign events not already linked, optional description) and "Create new" (title required, description, era/year/month/day date fields, visible-to-players checkbox); each event row has a `×` unlink button (GM only); remove fetches the junction link ID via `getEventNpcs` then calls `removeEventNpc`; player view shows only when events exist and has no add/remove controls; event titles link to the Timeline page; data-testid `timeline-events-toggle` on `+` button, `unlink-event-{id}` on remove buttons
 - **Sessions card (Info tab — NPCDetail):** loaded on mount via `GET /sessions?npc_id=N`; GM view always shows (empty state: "No session notes linked to this NPC.") with Not shared badges (`is_shared: false`); player view shows only when sessions exist; each row shows `#N — Title` (or just title if no number) + real_world_date; clickable → SessionDetail
@@ -654,7 +658,7 @@ frontend/src/
 ├── npcs/
 │   └── pages/
 │       ├── NPCDetail.jsx
-│       ├── NPCDetail.test.jsx        # render smoke test, SelectItem regression, error state, GM vs player visibility, Timeline Events card (GM empty/events/hidden badge, player hide/show), Sessions card (GM empty/sessions/hidden badge, player hide/show), Timeline Events link/create/remove (GM toggle, create new flow, unlink, player view guards), sharing (GM Shared with picker on its own Sharing tab, keyed by world, old checkbox gone, no picker for players, player sees only revealed sections, shared stats read-only) (28 tests)
+│       ├── NPCDetail.test.jsx        # render smoke test, SelectItem regression, error state, GM vs player visibility, Timeline Events card (GM empty/events/hidden badge, player hide/show), Sessions card (GM empty/sessions/hidden badge, player hide/show), Timeline Events link/create/remove (GM toggle, create new flow, unlink, player view guards), sharing (GM Shared with picker on its own Sharing tab, keyed by world, old checkbox gone, no picker for players, player sees only revealed sections, shared stats read-only), a player edits their legend (no Edit/History without can_edit, Edit opens only shared sections, save sends only editable_fields, History read-only for a player), Backstory tab (own tab, plain text opens as paragraphs without dirtying, GM saves HTML, player read-only, hidden when not shared) (37 tests)
 │       ├── NPCList.jsx
 │       └── NPCList.test.jsx          # render, search (includes summary), location filter (unplaced + hierarchy subtree), sort, GM vs player view, shared marker (GM eye per is_shared, Player View shows only shared, create dialog has no visibility checkbox) (13 tests)
 ├── locations/
@@ -681,10 +685,11 @@ frontend/src/
 │       └── CalendarTab.test.jsx      # 404→landing, GM vs player landing, setup form, management UI, use_weeks toggle, Month N placeholder, seasons, CalendarInfoPanel toggle, a world has no current date vs a campaign's editor (18 tests)
 └── shared/
     ├── contentScope.test.jsx      # path helpers for a campaign id vs a world; hook inside a campaign (CampaignContext role/name), on a world (creator = GM, other = player), waits for the world, load error (7 tests)
-    ├── revealService.test.js      # client URL, getGrants/setGrant (only the four body fields)/getGrantees paths (4 tests)
+    ├── revealService.test.js      # client URL, getGrants/setGrant (only the four body fields; can_edit only when true)/getGrantees paths, getRevisions/restoreRevision (7 tests)
     ├── worldPages.test.jsx        # world routes: NPCList lists the world's NPCs, creates with world_id (no campaign_id) and opens /worlds/5/npcs/42; Sidebar shows only the 5 world tools (Characters first, T7) linked to /worlds/5 and ignores a stale campaign in context; TimelinePage on a world shows the "a world has no current date" note and no date editor (4 tests)
     └── components/
-        ├── RevealControl.test.jsx    # loads grants + grantees for the world, rows with pressed toggles, section toggle saves + onSharedChange, remove → not shared, sections-only hint, Ended badge, load error (7 tests)
+        ├── RevealControl.test.jsx    # loads grants + grantees for the world, rows with pressed toggles, section toggle saves + onSharedChange, remove → not shared, sections-only hint, Ended badge, load error; child pieces (maps); Can edit (player rows of editable types only, ticking saves can_edit, section toggles keep it, unsharing the piece drops it)
+        ├── RevisionHistory.test.jsx  # versions newest first with editor / "Before history was kept" / (current), View with labels + formatter, GM restores an older version (not the current) → onRestored, no Restore for a player, load error (5 tests)
         ├── ProtectedRoute.jsx
         ├── ProtectedRoute.test.jsx   # loading/null/authenticated cases (3 tests)
         ├── FeatureRoute.test.jsx     # renders when on, redirects to dashboard in world-building mode (2 tests)

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
-import RichTextEditor from '../components/RichTextEditor';
+import RichTextEditor from '@/shared/components/RichTextEditor';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { campaignFeatures } from '../../campaigns/campaignFeatures';
 import sessionService, { mapSessionImageUrl } from '../sessionService';

@@ -43,4 +43,26 @@ describe('revealService', () => {
     await revealService.getGrantees(5, 'session', 12);
     expect(mockApi.get).toHaveBeenCalledWith('/5/grantees', { params: { content_type: 'session', content_id: 12 } });
   });
+
+  it('setGrant sends can_edit only when giving edit rights', async () => {
+    mockApi.put.mockResolvedValue({ data: { grants: [] } });
+    await revealService.setGrant(5, 'npc', 9, {
+      grantee_type: 'user', grantee_id: 7, piece: true, sections: [], can_edit: true,
+    });
+    expect(mockApi.put).toHaveBeenCalledWith('/5/grants/npc/9', {
+      grantee_type: 'user', grantee_id: 7, piece: true, sections: [], can_edit: true,
+    });
+  });
+
+  it('getRevisions reads a piece\'s history on its world', async () => {
+    mockApi.get.mockResolvedValue({ data: [{ id: 1 }] });
+    expect(await revealService.getRevisions(5, 'npc', 9)).toEqual([{ id: 1 }]);
+    expect(mockApi.get).toHaveBeenCalledWith('/5/revisions/npc/9');
+  });
+
+  it('restoreRevision posts the restore and returns the history', async () => {
+    mockApi.post.mockResolvedValue({ data: [{ id: 2 }] });
+    expect(await revealService.restoreRevision(5, 'npc', 9, 1)).toEqual([{ id: 2 }]);
+    expect(mockApi.post).toHaveBeenCalledWith('/5/revisions/npc/9/1/restore');
+  });
 });
