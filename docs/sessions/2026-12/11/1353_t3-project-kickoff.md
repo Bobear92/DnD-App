@@ -3,14 +3,14 @@ session_id: 0bd838fb-b647-445f-94c4-aafcfd8ee114
 title: Player legends T3 shared create path
 date: 2026-12-11
 started: 13:53
-branch: feature/player-legends-t3
+branch: feature/player-legends-t3-decisions
 area: campaign-tools
 tags: [build, qa, campaign-tools, worlds, visibility, player-editing, starting-points, narrative-tab, migration, security, worldbuilding-demo]
 issues: []
-summary: One create path from a character or legend NPC (anchors.py + LinkedContentBlock); players edit/delete their locations
-turns: 4
+summary: One create path from a character or legend NPC (anchors.py + LinkedContentBlock); player delete blocked once others edit
+turns: 8
 stepped_in: true
-last_uuid: 57e4e8b9-098b-4a5e-89a2-cdf468e36fd5
+last_uuid: 50d49000-d222-46df-afcf-bf4a8171d850
 ---
 
 # Player legends T3 shared create path
@@ -23,7 +23,8 @@ last_uuid: 57e4e8b9-098b-4a5e-89a2-cdf468e36fd5
 - Backend: `gm/worlds/anchors.py` (`ANCHORS` character/npc, `CREATABLE` location, `LinkSpec`) + `/api/anchors/…` routes; migration `d8f2b4c6e1a3` (`created_by_user_id` on npcs/locations/timeline_events/location_npcs, new `character_locations`); `update_location` via `require_editable` + revisions (GM saves too); delete by creator or GM; `can_edit`/`editable_fields`/`can_delete` on location responses; move copies location links.
 - Frontend: `anchorService.js`, `LinkedContentBlock` (list, quick create, "Do you mean …?", link existing, unlink) on CharacterDetail (Backstory) and NPCDetail (Relationships); LocationDetail player Edit / Delete / History.
 - Tests: `test_anchors.py` (matrix over starting point × type, 39), `TestLeakLocationEdit` (5), frontend block/service/page tests. Backend 1487 pass, frontend 4187 pass.
-- Robert QA'd the full flow in the app: all as described.
+- Robert QA'd the full flow in the app: all as described. T3 shipped as `131550a`.
+- Follow-up (Robert's rulings on the 4 build decisions): a player's delete is now blocked once the GM or another player changes the piece (`revisions.edited_by_others` + a GM map). Robert QA'd it in the app. Tests: `TestPlayerDeleteIsBlockedOnceSomeoneElseEdits`, `TestOwnerSeesNoGmOnlyText`.
 
 ## Where Claude struggled / where Robert stepped in
 
@@ -40,10 +41,11 @@ last_uuid: 57e4e8b9-098b-4a5e-89a2-cdf468e36fd5
 - A character in an ended campaign is refused as a starting point, the same as a frozen one.
 - Locations made by the GM through the existing create route also write a first revision.
 - One generic router at `/api/anchors/{anchor}/{id}/{type}` rather than a route per page.
+- Robert's rulings: (1) the owner sees GM-made pieces, never GM-only text; (2) on an NPC a player never removes the GM's or another player's link; (3) only active characters in active campaigns add to the world; (4) a player's delete is blocked once someone else edits it (GM save, another player's save, GM restore, GM map).
 
 ## Open threads
 
-- Robert to confirm the four build decisions in the T3 report: owner sees what the GM made from their sheet; NPC unlink only for the player's own links; ended campaign refused; a real delete takes maps the GM added (or should it be blocked when the location has maps?).
+- Unanswered: should the character sheet get the NPC unlink rule too (a player cannot remove a link the GM made on their sheet)? It needs `created_by_user_id` on `character_locations` (and on `character_npcs` / `character_timeline_events` in T4/T5).
 - T4 (timeline events) and T5 (NPCs, moving `create_character_npc` onto the path; NPC relationships need a `created_by_user_id` too) should each be a set of new rows: `CREATABLE`, a `LinkSpec` per `ANCHORS` row, a `LINKED_TYPES` row, and the test matrix entries. If either needs more than that, stop and re-grill.
 - T6: a player's unplaced shared location is still a loose top-level entry, not under Unknown Locations.
 - T1 in-app QA is still listed as pending in the ticket.
@@ -127,3 +129,63 @@ last_uuid: 57e4e8b9-098b-4a5e-89a2-cdf468e36fd5
 > Everything e …
 
 **Commands run:** 1
+
+### 5. 2026-12-11 15:37
+
+**Robert:**
+> /ship-it
+
+**Claude:**
+> T3 is shipped: `main` is now at **`131550a`**, pushed, and the feature branch is deleted.
+> 
+> - **Checks:** all frontend tests passed (4187), the production build succeeded, and the feat-coverage check passed. The backend suite passed earlier (1487 passed, 1 skipped), and `alembic check` found nothing missing.
+> - **Live check:** the running backend serves the new routes and fields. On testuser's own sheet the location list shows no unlink control, because you froze that character in QA step 5.3. That's correct.
+> - **Docs:** updated in the commit, plus the session log and a new `starting-points` tag.
+> 
+> Still open from the T3 report:
+> 1. **Four build decisions** need your yes or no:
+>    - Should the owner see what the GM makes from their sheet?
+>    - On a legend NPC, should a player be able to unlink only the links they made?
+>    - Should a character in an ended campaign be refused as a starting poi …
+
+**Commands run:** 10
+
+### 6. 2026-12-11 15:49
+
+**Robert:**
+> 1: As long as it is not hidden stuff that only the GM sees like GM Notes. 
+> 2: Yes not link the GM made or other players have made. 
+> 3: Yes. Only active characters in active campaigns should have the power to edit the world and add things. 
+> 4: Lets block a delete once someone else (the GM or another player somehow) edits the location after player A made it.
+
+**Claude:**
+> Rulings 1–3 already match what's built. Ruling 4 needed a change: a player can no longer delete a location once anyone else has changed it. It's on a new branch, `feature/player-legends-t3-decisions`, uncommitted. The backend has been restarted and is healthy; the failed-restart notice was the old backend process being stopped by the new restart.
+> 
+> 1. **The owner sees GM-made pieces:** no change. GM notes are never shown to players, and a new test checks that on both the location and its history.
+> 2. **Unlinking on an NPC:** no change. A player can't remove a link the GM or another player made.
+>    - On their **own character sheet**, the owner can still remove any link, including ones you made. That's because the character's link table doesn't record who made each link. If you want the NPC rule there too, it's a small migration; say if you want it.
+> 3. **Only active characters in active camp …
+
+**Commands run:** 7
+
+### 7. 2026-12-11 16:10
+
+**Robert:**
+> give me the tesuser email
+
+**Claude:**
+> testuser's email is **`test@test.com`** and the password is **`password123`**.
+> 
+> Use the GM account (`gm@dnd.com` / `password123`) for the GM side of the check.
+
+### 8. 2026-12-11 16:15
+
+**Robert:**
+> Yep everything works. Once the GM edits it the test user cannot delete it.
+
+**Claude:**
+> Good, rule 4 works in the app. With the earlier checks, the backend tests that cover the change (73 plus 209) and the full frontend suite (4187) are green.
+> 
+> The change is still uncommitted on `feature/player-legends-t3-decisions`. Run `/ship-it` when you want it on `main`.
+> 
+> The one open question from before: should the character sheet get the same unlink rule as legend NPCs, so a player can't remove a location link you made on their sheet? It's a small migration if you want it.

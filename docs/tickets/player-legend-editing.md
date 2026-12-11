@@ -134,6 +134,11 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   refused like a frozen one; the existing GM create paths (location create, NPCDetail's location create) also write a
   first revision. For T4/T5: the onboarding is a `CREATABLE` row, a `LinkSpec` per `ANCHORS` row, a `LINKED_TYPES` row
   in `LinkedContentBlock`, and the type's `_piece_url` / `_create_url` / `QUICK` entries in `tests/test_anchors.py`.
+- **Robert's rulings on those (2026-12-11):** (1) the owner seeing GM-made pieces is fine as long as GM-only text
+  (gm_notes) stays hidden; (2) on an NPC a player never removes a link the GM or another player made; (3) only active
+  characters in active campaigns add to the world; (4) **a player's delete is blocked once someone else (the GM or another
+  player) has changed the piece** — `revisions.edited_by_others` + (locations) a map. T4/T5 reuse the same rule for
+  events and NPCs.
 
 ## T4 — Timeline events onto the shared path  ⬜
 - deps: T3 (should be data entry: an `ANCHORS` row entry + the block's type config. If not, stop and re-grill)
