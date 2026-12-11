@@ -1,0 +1,279 @@
+"""Creating and linking world content from a STARTING POINT — the ONE create path for players
+(docs/tickets/player-legend-editing.md, re-grilled GO 2026-12-11; docs/systems/worlds-and-visibility.md).
+
+A player creates world content only from a starting point they own: their own character (not a frozen older version,
+not in an ended campaign) or an NPC they can edit (their legend). The GM may use any starting point. From one they
+create a piece, link one that already exists, or unlink one. Each starting point is a row of `ANCHORS`: who may
+manage it, whose sharing the new piece copies, and — per content type — the table that links them.
+
+What a create does, for every row and every type (`create_from_anchor`):
+  - records the creator (`created_by_user_id`: its creator or the GM may delete it);
+  - shares the new piece, all of it, with everyone who can see the starting point — ONCE: sharing the starting point
+    later does not share it. Edit rights are never copied. A player creator also gets it, with `can_edit`;
+  - writes its first revision (gm/worlds/revisions.py) and adds the link.
+Linking an existing piece grants nothing: the player must already see it.
+
+Adding a content type = a `CREATABLE` entry + a `LinkSpec` in every row of `ANCHORS` (tests/test_anchors.py checks
+both). Adding a starting point = an `ANCHORS` row. If either needs more than that, stop: the abstraction is not finished.
+"""
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional, Set, Tuple
+
+from fastapi import HTTPException, status
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from gm.campaigns.campaign_tools.locations.models import LocationNPC
+from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.models import Campaign
+from gm.worlds.access import world_of_campaign, world_role
+from gm.worlds.revisions import record_revision
+from gm.worlds.visibility import content_view, get_type, grant_everything, piece_grantees
+from players.characters.models import Character, CharacterLocation
+
+
+# ── What a starting point allows ──────────────────────────────────────────────
+
+@dataclass
+class AnchorAccess:
+    """One reader's rights on one starting point."""
+    world_id: int
+    is_gm: bool
+    can_read: bool
+    # May create, link and unlink from it.
+    can_manage: bool
+    # Unlinks any link (the GM; a character's owner — it is their sheet), or only the links they made.
+    unlinks_any: bool
+    # Who sees the starting point: what a new piece's sharing is copied from.
+    grantees: Callable[[], Set[Tuple[str, int]]]
+    # Why can_manage is False, for the 403.
+    refusal: str = ""
+
+
+@dataclass(frozen=True)
+class LinkSpec:
+    """The table linking a starting point to one content type."""
+    model: type
+    anchor_col: str
+    content_col: str
+    description_col: str = "description"
+    # The column naming who made the link; None = the table has none (only `unlinks_any` readers unlink).
+    creator_col: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class AnchorSpec:
+    label: str
+    resolve: Callable[[Session, int, int], AnchorAccess]
+    links: Dict[str, LinkSpec] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CreatableType:
+    """A content type a player may create from a starting point. A quick create asks only for these fields; the rest
+    is filled in on the piece's own page with its edit form (never a second create form per type)."""
+    quick_fields: Tuple[str, ...]
+    # The field naming it in a list.
+    name_field: str
+
+
+def _forbidden(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+def _character_access(db: Session, character_id: int, user_id: int) -> AnchorAccess:
+    character = db.query(Character).filter(Character.id == character_id).first()
+    if not character:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Character not found")
+    world_id = world_of_campaign(db, character.campaign_id)
+    role = world_role(db, world_id, user_id)
+    if role is None:
+        raise _forbidden("You don't have access to this character")
+    is_gm, is_owner = role == "gm", character.user_id == user_id
+    can_read = is_gm or is_owner or content_view(db, user_id, world_id, "character", role).can_see(character.id)
+    ended = db.query(Campaign.status).filter(Campaign.id == character.campaign_id).scalar() == "ended"
+    refusal = ("Only the character's owner or the GM can add to it" if not (is_gm or is_owner)
+               else "This character is frozen (an older version); the GM must unfreeze it first" if character.is_frozen
+               else "This campaign has ended; the GM must reopen it first" if ended else "")
+    owner = character.user_id
+    return AnchorAccess(
+        world_id=world_id, is_gm=is_gm, can_read=can_read, can_manage=not refusal, unlinks_any=True,
+        # The owner sees what was made from their sheet, whoever made it; so does everyone the character is shared with.
+        grantees=lambda: {("user", owner)} | piece_grantees(db, world_id, "character", character_id),
+        refusal=refusal,
+    )
+
+
+def _npc_access(db: Session, npc_id: int, user_id: int) -> AnchorAccess:
+    world_id = db.query(NPC.world_id).filter(NPC.id == npc_id).scalar()
+    if world_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"NPC {npc_id} not found")
+    role = world_role(db, world_id, user_id)
+    if role is None:
+        raise _forbidden("This NPC is not visible to you")
+    view = content_view(db, user_id, world_id, "npc", role)
+    return AnchorAccess(
+        world_id=world_id, is_gm=view.is_gm, can_read=view.can_see(npc_id), can_manage=view.can_edit(npc_id),
+        unlinks_any=view.is_gm,
+        grantees=lambda: piece_grantees(db, world_id, "npc", npc_id),
+        refusal="You cannot edit this NPC",
+    )
+
+
+CREATABLE: Dict[str, CreatableType] = {
+    "location": CreatableType(quick_fields=("name",), name_field="name"),
+}
+
+ANCHORS: Dict[str, AnchorSpec] = {
+    "character": AnchorSpec(
+        label="character",
+        resolve=_character_access,
+        links={
+            "location": LinkSpec(CharacterLocation, anchor_col="character_id", content_col="location_id"),
+        },
+    ),
+    "npc": AnchorSpec(
+        label="NPC",
+        resolve=_npc_access,
+        links={
+            "location": LinkSpec(LocationNPC, anchor_col="npc_id", content_col="location_id",
+                                 creator_col="created_by_user_id"),
+        },
+    ),
+}
+
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _spec(anchor_type: str, content_type: str) -> Tuple[AnchorSpec, LinkSpec, CreatableType]:
+    anchor = ANCHORS.get(anchor_type)
+    if anchor is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown starting point '{anchor_type}'")
+    link = anchor.links.get(content_type)
+    creatable = CREATABLE.get(content_type)
+    if link is None or creatable is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail=f"A {anchor.label} cannot be linked to a '{content_type}'")
+    return anchor, link, creatable
+
+
+def _manager(db: Session, anchor: AnchorSpec, anchor_id: int, user_id: int) -> AnchorAccess:
+    access = anchor.resolve(db, anchor_id, user_id)
+    if not access.can_read:
+        raise _forbidden(f"This {anchor.label} is not visible to you")
+    if not access.can_manage:
+        raise _forbidden(access.refusal)
+    return access
+
+
+def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: str, view, access: AnchorAccess,
+          user_id: int) -> dict:
+    return {
+        "id": row.id,
+        "content_type": content_type,
+        "content_id": getattr(row, link.content_col),
+        "name": getattr(piece, creatable.name_field),
+        "description": getattr(row, link.description_col),
+        "can_edit": view.can_edit(piece.id),
+        "can_unlink": access.can_manage and (
+            access.unlinks_any or (link.creator_col is not None and getattr(row, link.creator_col) == user_id)),
+        "created_at": row.created_at,
+    }
+
+
+# ── The four operations ───────────────────────────────────────────────────────
+
+def list_links(db: Session, anchor_type: str, anchor_id: int, content_type: str, user_id: int) -> List[dict]:
+    """What is linked to the starting point — only the pieces this reader can see."""
+    anchor, link, creatable = _spec(anchor_type, content_type)
+    access = anchor.resolve(db, anchor_id, user_id)
+    if not access.can_read:
+        raise _forbidden(f"This {anchor.label} is not visible to you")
+    spec = get_type(content_type)
+    view = content_view(db, user_id, access.world_id, content_type, "gm" if access.is_gm else "player")
+    rows = (db.query(link.model, spec.model)
+            .join(spec.model, spec.model.id == getattr(link.model, link.content_col))
+            .filter(getattr(link.model, link.anchor_col) == anchor_id)
+            .order_by(getattr(spec.model, creatable.name_field)).all())
+    return [_item(link, row, piece, creatable, content_type, view, access, user_id)
+            for row, piece in rows if view.can_see(piece.id)]
+
+
+def create_from_anchor(db: Session, anchor_type: str, anchor_id: int, content_type: str, fields: dict,
+                       link_description: Optional[str], user_id: int) -> dict:
+    """Make a new piece from the starting point and link it (see the module docstring for everything it does)."""
+    anchor, link, creatable = _spec(anchor_type, content_type)
+    access = _manager(db, anchor, anchor_id, user_id)
+    extra = sorted(set(fields) - set(creatable.quick_fields))
+    if extra:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"A quick create takes only {', '.join(creatable.quick_fields)}: "
+                                   f"fill in {', '.join(extra)} on its page")
+    values = {k: (fields.get(k) or "").strip() if isinstance(fields.get(k), str) else fields.get(k)
+              for k in creatable.quick_fields}
+    missing = [k for k, v in values.items() if v in (None, "")]
+    if missing:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Required: {', '.join(missing)}")
+
+    spec = get_type(content_type)
+    piece = spec.model(world_id=access.world_id, created_by_user_id=user_id, **values)
+    db.add(piece)
+    db.flush()
+
+    grantees = set(access.grantees())
+    if not access.is_gm:
+        grantees.add(("user", user_id))
+    for grantee_type, grantee_id in sorted(grantees):
+        grant_everything(db, access.world_id, content_type, piece.id, grantee_type, grantee_id,
+                         can_edit=not access.is_gm and (grantee_type, grantee_id) == ("user", user_id))
+    record_revision(db, content_type, piece, user_id)
+
+    row = _new_link(link, anchor_id, piece.id, link_description, user_id)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    view = content_view(db, user_id, access.world_id, content_type, "gm" if access.is_gm else "player")
+    return _item(link, row, piece, creatable, content_type, view, access, user_id)
+
+
+def link_existing(db: Session, anchor_type: str, anchor_id: int, content_type: str, content_id: int,
+                  link_description: Optional[str], user_id: int) -> dict:
+    """Link a piece that already exists. It grants nothing — no sharing, no edit rights: the reader must see it."""
+    anchor, link, creatable = _spec(anchor_type, content_type)
+    access = _manager(db, anchor, anchor_id, user_id)
+    spec = get_type(content_type)
+    view = content_view(db, user_id, access.world_id, content_type, "gm" if access.is_gm else "player")
+    view.require(content_id)
+    piece = db.query(spec.model).filter(spec.model.id == content_id, spec.model.world_id == access.world_id).first()
+    if piece is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{spec.label} not found in this world")
+    row = _new_link(link, anchor_id, content_id, link_description, user_id)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"This {spec.label} is already linked")
+    db.refresh(row)
+    return _item(link, row, piece, creatable, content_type, view, access, user_id)
+
+
+def unlink(db: Session, anchor_type: str, anchor_id: int, content_type: str, link_id: int, user_id: int) -> None:
+    """Remove a link (never the piece). On an NPC a player removes only the links they made."""
+    anchor, link, _ = _spec(anchor_type, content_type)
+    access = _manager(db, anchor, anchor_id, user_id)
+    row = db.query(link.model).filter(link.model.id == link_id,
+                                      getattr(link.model, link.anchor_col) == anchor_id).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+    if not access.unlinks_any and (link.creator_col is None or getattr(row, link.creator_col) != user_id):
+        raise _forbidden("Only the GM can remove a link you did not make")
+    db.delete(row)
+    db.commit()
+
+
+def _new_link(link: LinkSpec, anchor_id: int, content_id: int, description: Optional[str], user_id: int):
+    values = {link.anchor_col: anchor_id, link.content_col: content_id, link.description_col: description}
+    if link.creator_col is not None:
+        values[link.creator_col] = user_id
+    return link.model(**values)

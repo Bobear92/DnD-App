@@ -60,6 +60,9 @@ class NPC(Base):
     # GM only — never returned to players. What players see is decided by grants (gm/worlds/visibility.py, "npc").
     gm_notes = Column(Text, nullable=True)
 
+    # Who made it (docs/tickets/player-legend-editing.md T3): a player who made it from their character or a legend
+    # NPC may delete it; the GM always may. NULL = the GM, or made before this was recorded.
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 

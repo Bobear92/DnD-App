@@ -48,6 +48,12 @@ vi.mock('@/shared/components/RichTextEditor', () => ({
     ? <div data-testid="rich-content">{content}</div>
     : <textarea aria-label="Backstory editor" defaultValue={content} onChange={e => onChange?.(e.target.value)} />),
 }));
+// The linked-content block has its own tests; here we only check where it sits and who may manage it.
+vi.mock('@/shared/components/LinkedContentBlock', () => ({
+  default: ({ anchorType, anchorId, contentType, canManage }) => (
+    <div data-testid={`linked-block-${anchorType}-${contentType}`} data-anchor={anchorId} data-manage={String(canManage)} />
+  ),
+}));
 vi.mock('@/shared/revealService', () => ({
   default: {
     getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn(), getRevisions: vi.fn(), restoreRevision: vi.fn(),
@@ -590,5 +596,36 @@ describe('NPCDetail — Backstory tab (rich text)', () => {
     renderDetail();
     await screen.findByText('A noble gnome prince.');
     expect(screen.queryByTestId('backstory-tab')).toBeNull();
+  });
+});
+
+
+describe('NPCDetail — places of the NPC\'s story (player legends T3)', () => {
+  const openRelationships = async () => {
+    const tab = await screen.findByRole('tab', { name: 'Relationships' });
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+  };
+
+  it('the GM manages the NPC\'s locations on the Relationships tab', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await openRelationships();
+    const block = await screen.findByTestId('linked-block-npc-location');
+    expect(block).toHaveAttribute('data-anchor', '1');
+    expect(block).toHaveAttribute('data-manage', 'true');
+  });
+
+  it('a player manages them only with edit rights on the NPC', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: false, editable_fields: [] });
+    const { unmount } = renderDetail();
+    await openRelationships();
+    expect(await screen.findByTestId('linked-block-npc-location')).toHaveAttribute('data-manage', 'false');
+    unmount();
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, editable_fields: ['name'] });
+    renderDetail();
+    await openRelationships();
+    expect(await screen.findByTestId('linked-block-npc-location')).toHaveAttribute('data-manage', 'true');
   });
 });

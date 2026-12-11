@@ -29,6 +29,8 @@ vi.mock('../locationService', () => ({
     uploadMap: vi.fn(),
     getPins: vi.fn().mockResolvedValue([]),
     createPin: vi.fn(),
+    updateLocation: vi.fn(),
+    deleteLocation: vi.fn(),
   },
   mapImageUrl: (p) => `http://localhost:8000/${p}`,
 }));
@@ -50,6 +52,12 @@ vi.mock('@/shared/components/RevealControl', () => ({
       data-world={worldId}
       data-children={childPieces.map(c => `${c.contentType}:${c.contentId}:${c.label}`).join('|')}
     />
+  ),
+}));
+
+vi.mock('@/shared/components/RevisionHistory', () => ({
+  default: ({ contentType, contentId, isGm }) => (
+    <div data-testid={`history-${contentType}-${contentId}`} data-gm={String(isGm)} />
   ),
 }));
 
@@ -443,5 +451,74 @@ describe("LocationDetail — the top-level location has no page of its own (it i
     render(<MemoryRouter><LocationPanel locationId={7} embedded playerView /></MemoryRouter>);
     await screen.findByTestId('top-level-location');
     expect(screen.queryByRole('button', { name: 'Sharing' })).toBeNull();
+  });
+});
+
+
+describe('LocationDetail — a player edits a location they may edit (player legends T3)', () => {
+  // Made from their sheet: they see Details + Lore, and may change the name and those sections' fields.
+  const MINE = {
+    ...BASE_LOCATION, is_shared: null, revealed_sections: ['details', 'lore'], weather: null,
+    can_edit: true, can_delete: true,
+    editable_fields: ['description', 'economy', 'government', 'history', 'location_type', 'name', 'religion',
+      'rumors', 'status'],
+  };
+
+  beforeEach(() => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue(MINE);
+    locationService.getLocations.mockResolvedValue([MINE]);
+  });
+
+  it('shows no Edit, Delete or History without edit rights', async () => {
+    locationService.getLocation.mockResolvedValue({ ...MINE, can_edit: false, can_delete: false, editable_fields: [] });
+    renderDetail();
+    await screen.findByText('Olissipo');
+    expect(screen.queryByTestId('location-edit-toggle')).toBeNull();
+    expect(screen.queryByTestId('location-delete')).toBeNull();
+    expect(screen.queryByTestId('history-tab')).toBeNull();
+  });
+
+  it('Edit opens only the cards of what they may change — never GM notes, the tree or another section', async () => {
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('location-edit-toggle'));
+    expect(screen.getByText('Lore & Culture')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('A great port city.')).toBeInTheDocument();
+    expect(screen.queryByText('GM Notes')).toBeNull();
+    expect(screen.queryByText('Environment')).toBeNull();
+    expect(screen.queryByText('Adventure')).toBeNull();
+    expect(screen.queryByText('Top Level')).toBeNull();
+    expect(screen.getByTestId('history-location-7')).toHaveAttribute('data-gm', 'false');
+  });
+
+  it('a save sends only their editable fields', async () => {
+    locationService.updateLocation.mockResolvedValue({ ...MINE, history: 'Founded by elves' });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('location-edit-toggle'));
+    fireEvent.change(screen.getByPlaceholderText("The location's backstory and lore…"),
+      { target: { value: 'Founded by elves' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /save/i })[1]);
+    await waitFor(() => expect(locationService.updateLocation).toHaveBeenCalled());
+    const payload = locationService.updateLocation.mock.calls[0][2];
+    expect(Object.keys(payload).sort()).toEqual([...MINE.editable_fields].sort());
+    expect(payload.history).toBe('Founded by elves');
+  });
+
+  it('its creator deletes it and goes back to the Locations page', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    locationService.deleteLocation.mockResolvedValue();
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('location-delete'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations'));
+    expect(locationService.deleteLocation).toHaveBeenCalledWith('42', '7');
+  });
+
+  it('the GM gets the History tab and no player Delete button', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue({ ...BASE_LOCATION, can_edit: true, can_delete: true });
+    renderDetail();
+    expect(await screen.findByTestId('history-location-7')).toHaveAttribute('data-gm', 'true');
+    expect(screen.queryByTestId('location-delete')).toBeNull();
+    expect(screen.queryByTestId('location-edit-toggle')).toBeNull();
   });
 });

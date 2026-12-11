@@ -23,7 +23,7 @@ import main  # noqa: F401  — every model mapped
 from gm.campaigns import teardown
 from gm.campaigns.campaign_tools.locations.links import LINKABLE_TYPES
 from gm.campaigns.campaign_tools.locations.schemas import LinkContentType
-from players.characters.models import CharacterNpc, CharacterTimelineEvent
+from players.characters.models import CharacterLocation, CharacterNpc, CharacterTimelineEvent
 from players.classes.models import ClassFeature, CharacterClass
 from shared.database import Base
 from shared.enums import OwnerType
@@ -142,6 +142,7 @@ def _loaded_campaign(client, h_gm, wid, world, players, *, invitee_id=None, name
     with _SessionLocal() as db:
         db.add(CharacterNpc(character_id=char, npc_id=world["npc"]))
         db.add(CharacterTimelineEvent(character_id=char, event_id=world["event"]))
+        db.add(CharacterLocation(character_id=char, location_id=world["location"]))
         db.commit()
 
     s_base = f"/api/gm/campaigns/{cid}/sessions"

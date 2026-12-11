@@ -16,6 +16,7 @@ from gm.worlds.access import require_world_access, require_world_gm
 from gm.campaigns.campaign_tools.npcs.models import NPC
 from gm.campaigns.models import Campaign
 from gm.worlds import visibility as vis  # a module import: visibility imports this package's models
+from gm.worlds import revisions  # a module import, like vis (revisions imports visibility)
 from .links import require_linkable  # also registers the delete listeners that take links along with their target
 
 
@@ -104,6 +105,12 @@ def _location_out(loc: Location, view, can_see_location: Callable[[int], bool], 
     if data.get("parent_location_id") is not None and not can_see_location(data["parent_location_id"]):
         data["parent_location_id"] = None
     data["is_shared"] = (loc.id in shared) if view.is_gm else None
+    # Player editing (docs/tickets/player-legend-editing.md): whether this reader may edit it and — for a player —
+    # exactly which fields (derived from the registry; update_location enforces the same set). Its creator or the GM
+    # may delete it.
+    data["can_edit"] = view.can_edit(loc.id)
+    data["editable_fields"] = None if view.is_gm else sorted(view.editable_fields(loc.id))
+    data["can_delete"] = view.is_gm or (loc.created_by_user_id == view.user_id and view.can_see(loc.id))
     return data
 
 
@@ -174,10 +181,11 @@ def create_location(db: Session, world_id: int, data: LocationCreate, user_id: i
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That campaign is not in this world")
     loc = Location(world_id=world_id, **data.model_dump(exclude={"share_with_campaign_id"}))
     db.add(loc)
+    db.flush()
     if share_with is not None:
         # Created from a session's link card with "visible to players" ticked: shared, all of it, with that campaign.
-        db.flush()
         vis.grant_everything(db, world_id, "location", loc.id, "campaign", share_with)
+    revisions.record_revision(db, "location", loc, user_id)  # every save of world content is history (gm/worlds/revisions.py)
     db.commit()
     db.refresh(loc)
     return _gm_location_out(db, world_id, user_id, loc)
@@ -235,12 +243,14 @@ def get_location_by_id(db: Session, world_id: int, location_id: int, user_id: in
 
 
 def update_location(db: Session, world_id: int, location_id: int, data: LocationUpdate, user_id: int) -> dict:
-    _require_gm(db, world_id, user_id)
-    loc = _get_location_or_404(db, location_id)
-    if loc.world_id != world_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Location {location_id} not found")
-
-    fields = data.model_dump(exclude_unset=True)
+    """The GM, or a player the GM gave edit rights to (one they made from their character or legend gets them): they
+    change only the name and the fields of the sections they can see (visibility.require_editable) — never its place in
+    the tree. Every save is a revision."""
+    role = _require_member(db, world_id, user_id)
+    loc = _get_world_location(db, world_id, location_id)
+    view = _view(db, world_id, user_id, "location", role)
+    seen = None if view.is_gm else _location_out(loc, view, view.can_see, set())
+    fields = vis.require_editable(view, location_id, data.model_dump(exclude_unset=True), seen)
 
     if fields.get("is_top_level"):
         # Enforce single top-level per world
@@ -277,18 +287,26 @@ def update_location(db: Session, world_id: int, location_id: int, data: Location
                 detail="A location cannot be its own parent",
             )
 
+    before = revisions.snapshot(loc)
     for field, value in fields.items():
         setattr(loc, field, value)
+    revisions.record_revision(db, "location", loc, user_id, before)
     db.commit()
     db.refresh(loc)
-    return _gm_location_out(db, world_id, user_id, loc)
+    if view.is_gm:
+        return _gm_location_out(db, world_id, user_id, loc)
+    return _location_out(loc, view, view.can_see, set())
 
 
 def delete_location(db: Session, world_id: int, location_id: int, user_id: int) -> dict:
-    _require_gm(db, world_id, user_id)
-    loc = _get_location_or_404(db, location_id)
-    if loc.world_id != world_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Location {location_id} not found")
+    """The GM, or the player who made it (a real delete: its history keeps the last text, readable by the GM)."""
+    role = _require_member(db, world_id, user_id)
+    loc = _get_world_location(db, world_id, location_id)
+    if role != "gm":
+        _view(db, world_id, user_id, "location", role).require(location_id)
+        if loc.created_by_user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="Only the GM or the player who made this location can delete it")
     maps = db.query(LocationMap).filter(LocationMap.location_id == location_id).all()
     for m in maps:
         delete_upload(m.image_path)

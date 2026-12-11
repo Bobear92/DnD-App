@@ -111,3 +111,28 @@ class WorldDeletePreview(BaseModel):
     locations: int
     maps: int
     timeline_events: int
+
+
+# ── Starting points (gm/worlds/anchors.py) ────────────────────────────────────
+
+class AnchoredCreate(BaseModel):
+    """A quick create from a starting point: only the fields `anchors.CREATABLE` names for the type (a location: its
+    name), and how it is linked ("born here"). The rest is filled in on the piece's own page."""
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    link_description: Optional[str] = None
+
+
+class AnchoredLinkExisting(BaseModel):
+    content_id: int
+    link_description: Optional[str] = None
+
+
+class AnchoredLinkResponse(BaseModel):
+    id: int  # the link's id
+    content_type: str
+    content_id: int
+    name: str
+    description: Optional[str] = None
+    can_edit: bool  # this reader may edit the piece
+    can_unlink: bool  # this reader may remove the link
+    created_at: Optional[datetime] = None

@@ -7,7 +7,7 @@ from shared.dependencies import require_campaign_query_member
 from shared.email import check_email_config
 from shared.file_storage import LocalStorage, get_storage
 from auth.routes import router as auth_router
-from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, session_notes_router, encounters_router, worlds_router
+from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, session_notes_router, encounters_router, worlds_router, anchors_router
 from players.characters.routes import router as characters_router
 from players.races import router as races_router
 from players.backgrounds import router as backgrounds_router
@@ -52,6 +52,7 @@ if isinstance(_storage, LocalStorage):
 # Include routers
 app.include_router(auth_router)
 app.include_router(worlds_router)
+app.include_router(anchors_router)
 app.include_router(campaigns_router)
 app.include_router(characters_router)
 app.include_router(npcs_router)

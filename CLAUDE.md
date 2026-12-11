@@ -236,18 +236,18 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 ### Content
 - **Only admin can create/edit/delete system (`owner_type='system'`) content**
 - **Only the campaign's GM can create/edit/delete campaign (`owner_type='campaign'`) content**
-- **Players consume content but cannot create or modify it** — except world content the GM grants them `can_edit` on, and (T3/T4) what they create from an NPC they can edit; enforced ONLY by `visibility.require_editable` → [worlds-and-visibility](docs/systems/worlds-and-visibility.md#players-editing-world-content--their-legends)
+- **Players consume content but cannot create or modify it** — except world content the GM grants them `can_edit` on, and what they create from their own character or an NPC they can edit (ONLY through `gm/worlds/anchors.py`); edits enforced ONLY by `visibility.require_editable` → [worlds-and-visibility](docs/systems/worlds-and-visibility.md#players-editing-world-content--their-legends)
 - **Campaign queries return overrides first, then fall back to system entries**
 - **Content can be copied between a GM's own campaigns** — always as independent copies
 
 ---
 
-## Database Schema (49 Tables)
+## Database Schema (50 Tables)
 
 **The full column listing is [docs/schema.md](docs/schema.md); why each column is shaped the way it is goes in
 [docs/schema-notes.md](docs/schema-notes.md).** Read schema.md before touching a model or migration, and update it in
 the same change. Tables by area: core (`users` + `password_reset_tokens`, `worlds` + `content_grants` + `content_revisions`, `campaigns`, `campaign_members`, `campaign_invites`, `characters` + `character_timeline_events`,
-`character_npcs`); compendium (`races`, `backgrounds`, `feats`, `character_classes`, `class_features`, `spells`,
+`character_npcs`, `character_locations`); compendium (`races`, `backgrounds`, `feats`, `character_classes`, `class_features`, `spells`,
 `creatures`, the six item tables, `loot_tables`); GM tools (`npcs` + 2 relationship tables, `locations` + maps/pins/links/
 relationships/npcs, the calendar's 5 tables, `timeline_events` + 2 junctions, `session_notes` + 4 junctions, `encounters` +
 `encounter_combatants`).

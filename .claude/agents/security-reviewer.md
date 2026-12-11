@@ -28,6 +28,10 @@ A user can be GM of campaign A and a player in campaign B simultaneously. Never 
   through `visibility.require_editable` (can_edit on a player PIECE grant only; fields limited to name + shared sections
   − `player_never_edits`; references only to visible content; never a `file_fields` key). A file upload goes through
   `visibility.require_upload` instead. Check a new write path (upload, link, delete) doesn't skip them, and that `content_revisions` snapshots reach a player only redacted (`gm/worlds/revisions.py`)
+- **Player creates / links world content** ONLY through `gm/worlds/anchors.py` (`/api/anchors/…`) from a starting point
+  they manage (their own non-frozen character in an active campaign, or an NPC they `can_edit`). Check a new create path
+  isn't hand-rolled in a service; that link-existing requires the piece to be visible and grants nothing; that edit
+  rights are never copied with the sharing; and that a player delete checks `created_by_user_id`
 - Admin-only fields or system content management endpoints
 
 ### Ownership Model

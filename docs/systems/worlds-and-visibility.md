@@ -158,8 +158,8 @@ Plan and remaining tickets: [docs/tickets/player-legend-editing.md](../tickets/p
 - **Responses** carry `can_edit`. For a player they also carry `editable_fields`, which the frontend uses to choose which
   inputs to show. NPC delete, relationships, theme music and sharing stay GM-only; the portrait shows its controls when `image_path` is in `editable_fields`.
 - **History:** `content_revisions` + `gm/worlds/revisions.py`.
-  - `record_revision(db, type, row, editor, before)` runs inside every save (NPC create, update, the character sheet's
-    NPC create, restore). A no-op save records nothing. A piece from before history began gets its old version
+  - `record_revision(db, type, row, editor, before)` runs inside every save (NPC and location create and update, the
+    character sheet's NPC create, every create from a starting point, restore). A no-op save records nothing. A piece from before history began gets its old version
     recorded first, with no editor ("Before history was kept").
   - `GET /api/gm/worlds/{id}/revisions/{type}/{id}`: the GM, or anyone who can see the piece. A player's snapshots are
     redacted like the piece itself.
@@ -167,9 +167,43 @@ Plan and remaining tickets: [docs/tickets/player-legend-editing.md](../tickets/p
     row that is gone is cleared.
   - History outlives its content (the GM reads a deleted piece's history; restoring it → 404) and goes with its world
     (registered in `teardown.POLYMORPHIC_TABLES`).
-- **Frontend:** NPCDetail's Edit button (`can_edit` players) reuses the GM's section editors, filtered by
-  `editable_fields`. The History tab is `<RevisionHistory>` (`shared/components/`): shown to the GM, and to a player who
-  can edit the piece.
+- **Frontend:** NPCDetail's and LocationDetail's Edit button (`can_edit` players) reuses the GM's section editors /
+  Info cards, filtered by `editable_fields` (a location's GM notes, place in the tree, NPCs and maps stay the GM's). The
+  History tab is `<RevisionHistory>` (`shared/components/`): shown to the GM, and to a player who can edit the piece.
+- **Locations (T3)** are player-editable like NPCs: `update_location` goes through `require_editable` (the GM's saves
+  too, and both write a revision). Its responses carry `can_edit`, `editable_fields` and `can_delete`.
+
+## Creating from a starting point
+
+Robert, 2026-12-11 (re-grilled GO): a player creates world content ONLY from a **starting point** they own — their own
+character, or an NPC they can edit (their legend). There is no world-level "New" for a player, and no service
+hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, routes `/api/anchors/…` (api.md).
+
+- **`ANCHORS`** has one row per starting point. Each row's `resolve` says who may manage it — the GM; a character's
+  owner (not a frozen older version, not in an ended campaign); a player with `can_edit` on the NPC. It also says whose
+  sharing is copied: a character's owner plus its grantees, or an NPC's grantees. Each row also names, per content type,
+  the table that links them (`LinkSpec`): character → `character_locations`, NPC → `location_npcs` (so a legend's places
+  show on the location's page too). **`CREATABLE`** lists the types (T3: `location`) with their quick-create fields.
+- **`create_from_anchor`** — for every row and type, the same steps:
+  - records `created_by_user_id`;
+  - shares the new piece, ALL of it, with everyone who sees the starting point, ONCE (sharing the starting point later
+    does not share it);
+  - a player creator also gets it with `can_edit` — edit rights are never copied;
+  - writes the first revision and adds the link.
+- **Quick create, then edit:** the create asks only for the name and how it is linked ("born here"). The rest is filled
+  in on the piece's own page with the type's ordinary edit form.
+- **Link existing** grants nothing: the piece must already be visible to the player (else 403). **Unlink** removes the
+  link, never the piece. On an NPC a player removes only the links they made (`location_npcs.created_by_user_id`); on
+  their character, any link.
+- **Delete** of a location: the GM or its creator (`created_by_user_id`). It is a real delete — its history stays,
+  readable by the GM.
+- A player-made location has no parent, so the GM finds it in Unsorted and places it. Showing an unplaced shared location
+  under Unknown Locations for players is T6.
+- **Frontend:** `<LinkedContentBlock>` (`shared/components/`; service `shared/anchorService.js`) is the ONE block — list,
+  Create new (with "Do you mean …?" against what the reader can see), Link existing, Unlink. Its per-type config
+  `LINKED_TYPES` is data. It sits on the character sheet (Narrative › Backstory) and on NPCDetail's Relationships tab.
+- **Adding a type** = a `CREATABLE` row + a `LinkSpec` in every `ANCHORS` row + a `LINKED_TYPES` row. `tests/test_anchors.py`
+  runs its whole matrix over every pair. If it needs more, stop and re-grill.
 
 ## The player sees the world, not a campaign (T7)
 

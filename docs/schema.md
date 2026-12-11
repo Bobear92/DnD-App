@@ -1,4 +1,4 @@
-# Database schema (48 tables)
+# Database schema (50 tables)
 
 Moved out of CLAUDE.md on 2026-11-23. **This file is the current column listing — update it in the same change as any model/migration.** Why a column is shaped the way it is goes in [schema-notes.md](schema-notes.md).
 
@@ -118,6 +118,12 @@ character_npcs                           ← junction: NPC linked to a character
   description, created_at
   UNIQUE(character_id, npc_id) name="uq_character_npc"
 
+character_locations                      ← junction: location made from / linked to a character (migration d8f2b4c6e1a3;
+                                           gm/worlds/anchors.py). Copied to a moved character's copy.
+  id, character_id (FK→characters CASCADE), location_id (FK→locations CASCADE),
+  description, created_at
+  UNIQUE(character_id, location_id) name="uq_character_location"
+
 -- Player Reference Content (system + campaign ownership)
 races
   id, name, description, ability_score_increases (JSON), size, speed,
@@ -179,6 +185,7 @@ npcs
   stats (JSONB),
   -- GM only (never returned to players)
   gm_notes,
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made it (migration d8f2b4c6e1a3): its creator or the GM may delete it; NULL = the GM / made before T3
   created_at, updated_at
   -- What players see is content_grants (type 'npc'; sections identity/appearance/personality/backstory/whereabouts/stats)
 
@@ -195,6 +202,7 @@ npc_player_relationships             ← NPC-to-player named relationships, per 
 location_npcs                        ← junction: NPCs manually linked to a location
   id, location_id (FK→locations), npc_id (FK→npcs),
   description,                      ← NPC's role at this specific location (optional)
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link: on an NPC starting point a player unlinks only their own
   created_at
   UNIQUE(location_id, npc_id)
 
@@ -213,6 +221,7 @@ locations
   history, rumors, government, religion, economy,
   -- Adventure
   threats, available_services, points_of_interest,
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made it (migration d8f2b4c6e1a3): its creator or the GM may delete it
   created_at, updated_at                 ← who sees it: content_grants ('location'; migration d4f1a7c9e2b6 dropped the flag)
 
 location_relationships
@@ -282,6 +291,7 @@ timeline_events                       ← one shared world timeline; every campa
   end_era_id (FK→calendar_eras SET NULL, nullable),
   end_year, end_month_order, end_day (all nullable),
   end_absolute_year (computed from end_era + end_year; used for span overlap detection),
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made it (migration d8f2b4c6e1a3): its creator or the GM may delete it; NULL = the GM / made before T3
   created_at, updated_at
   ← what a player sees: grants, content type 'timeline_event' (piece + 'description' section). No visibility column.
 

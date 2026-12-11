@@ -3,14 +3,14 @@ session_id: d6545797-d1c8-407b-9690-b075f076aeda
 title: Legend portrait upload, shared create path plan
 date: 2026-12-11
 started: 13:20
-branch: feature/shared-create-path
+branch: main
 area: campaign-tools
 tags: [build, docs, campaign-tools, player-editing, visibility, security, worldbuilding-demo, guard-test]
 issues: [mechanism-extended]
 summary: Legends T2 shipped (player uploads legend portrait); T3–T6 re-grilled as ONE create path from sheet or legend
-turns: 6
+turns: 7
 stepped_in: false
-last_uuid: 169c43e3-def4-4bc2-b683-0311147e9984
+last_uuid: 8810f5b5-a0ba-43f7-aeaf-96d10a44045f
 ---
 
 # Legend portrait upload, shared create path plan
@@ -153,3 +153,17 @@ last_uuid: 169c43e3-def4-4bc2-b683-0311147e9984
 > The re-planned ticket is on the `feature/shared-create-path` branch and isn't committed, since I only ship when you run `/ship-it`.
 > 
 > That branch is already named for T3's work, so the next session can carry on there rather than branching off `main` again. The plan is in [docs/tickets/player-legend-editing.md](docs/tickets/player-legend-editing.md) under T3, and my memory notes point to it.
+
+### 7. 2026-12-11 13:55
+
+**Robert:**
+> okay lets /ship-it first then
+
+**Claude:**
+> The re-plan is shipped: commit `4a1cf4c` is on `main` and pushed. It holds the rewritten T3–T6 ticket and the session log, and the `feature/shared-create-path` branch is deleted.
+> 
+> All 4164 frontend tests passed beforehand. The change was docs only, so the in-app check and the feat-coverage gate didn't apply.
+> 
+> The next session starts T3 on a fresh branch off `main`.
+
+**Commands run:** 3

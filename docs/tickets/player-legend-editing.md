@@ -14,7 +14,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 2/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
+**Status:** 3/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -105,7 +105,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   `require_editable` refuses every `file_fields` key; the new `visibility.require_upload(view, id, field)` is the one
   upload guard. T3/T4 have no files; a future player upload is a `require_upload` call, nothing more.
 
-## T3 — The shared create path, proven on locations from both starting points  ⬜
+## T3 — The shared create path, proven on locations from both starting points  ✅ (built; in-app QA pending)
 - deps: T1
 - scope:
   - backend: migration (`created_by_user_id` on npcs / locations / timeline_events; `character_locations` table);
@@ -126,6 +126,14 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 - done: from their sheet, the player makes "the village I was born in". It appears on the sheet and for whoever sees
   their character; they edit it on its page. From their legend NPC the same works, shared like the legend. The GM finds
   both in Unsorted. The player can edit and delete what they made, but not a linked GM location.
+
+- built as: `gm/worlds/anchors.py` (`ANCHORS` / `CREATABLE` / `LinkSpec`), routes `/api/anchors/{anchor}/{id}/{type}`
+  (GET, POST, POST `/existing`, DELETE `/{link_id}`). Decisions made while building: a character's sharing = its OWNER +
+  its grantees (so the owner sees what the GM made from their sheet); `location_npcs` gained `created_by_user_id` so on
+  an NPC a player unlinks only links they made (T5's relationships need the same); a character in an ENDED campaign is
+  refused like a frozen one; the existing GM create paths (location create, NPCDetail's location create) also write a
+  first revision. For T4/T5: the onboarding is a `CREATABLE` row, a `LinkSpec` per `ANCHORS` row, a `LINKED_TYPES` row
+  in `LinkedContentBlock`, and the type's `_piece_url` / `_create_url` / `QUICK` entries in `tests/test_anchors.py`.
 
 ## T4 — Timeline events onto the shared path  ⬜
 - deps: T3 (should be data entry: an `ANCHORS` row entry + the block's type config. If not, stop and re-grill)
