@@ -76,6 +76,11 @@ class TestRegistry:
         """A content type is onboarded for every starting point at once — never for one of them."""
         for anchor_type, spec in anchors.ANCHORS.items():
             assert set(spec.links) == set(anchors.CREATABLE), anchor_type
+            for content_type, link in spec.links.items():
+                # A player removes only their own links, so every link table must record who made it.
+                assert link.creator_col and hasattr(link.model, link.creator_col), (anchor_type, content_type)
+        for content_type, creatable in anchors.CREATABLE.items():
+            assert creatable.delete is not None, content_type
 
     def test_every_creatable_type_is_player_editable_with_its_quick_fields(self):
         for content_type, creatable in anchors.CREATABLE.items():
@@ -187,15 +192,53 @@ class TestCreateMatrix:
         history = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/{content_type}/{cid}", headers=world.h_gm)
         assert history.status_code == 200 and len(history.json()) == 1
 
-    def test_unlink_keeps_the_piece(self, world, anchor_type, content_type):
+    def test_a_gm_unlink_keeps_the_piece(self, world, anchor_type, content_type):
         anchor_id = world.starting_point(anchor_type)
         made = world.create(world.h1, anchor_type, anchor_id, content_type).json()
         base = f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}"
         assert world.client.delete(f"{base}/{made['id']}", headers=world.h2).status_code == 403
-        assert world.client.delete(f"{base}/{made['id']}", headers=world.h1).status_code == 204
+        assert world.client.delete(f"{base}/{made['id']}", headers=world.h_gm).status_code == 204
         assert world.links(world.h1, anchor_type, anchor_id, content_type).json() == []
         assert world.client.get(_piece_url(world.wid, content_type, made["content_id"]),
                                 headers=world.h1).status_code == 200
+
+    def test_a_player_removing_their_untouched_piece_deletes_it(self, world, anchor_type, content_type):
+        """Robert, 2026-12-11: their own link to a piece only they have worked on — removing it deletes the piece."""
+        anchor_id = world.starting_point(anchor_type)
+        made = world.create(world.h1, anchor_type, anchor_id, content_type).json()
+        assert made["unlink_deletes"] is True
+        world.client.put(_piece_url(world.wid, content_type, made["content_id"]), json={"name": "Renamed"},
+                         headers=world.h1)  # their own edit never blocks it
+        base = f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}"
+        assert world.client.delete(f"{base}/{made['id']}", headers=world.h1).status_code == 204
+        assert world.links(world.h1, anchor_type, anchor_id, content_type).json() == []
+        assert world.client.get(_piece_url(world.wid, content_type, made["content_id"]),
+                                headers=world.h_gm).status_code == 404
+
+    def test_once_someone_else_edits_it_the_link_stays(self, world, anchor_type, content_type):
+        anchor_id = world.starting_point(anchor_type)
+        made = world.create(world.h1, anchor_type, anchor_id, content_type).json()
+        world.client.put(_piece_url(world.wid, content_type, made["content_id"]), json={"gm_notes": "Mine"},
+                         headers=world.h_gm)
+        listed = world.links(world.h1, anchor_type, anchor_id, content_type).json()[0]
+        assert (listed["can_unlink"], listed["unlink_deletes"]) == (False, False)
+        base = f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}"
+        resp = world.client.delete(f"{base}/{made['id']}", headers=world.h1)
+        assert resp.status_code == 403 and resp.json()["detail"].startswith("This link stays")
+        assert len(world.links(world.h1, anchor_type, anchor_id, content_type).json()) == 1
+
+    def test_a_link_to_someone_elses_piece_stays(self, world, anchor_type, content_type):
+        """Linked by the player themselves, but the piece is the GM's: the link stays on their sheet / legend."""
+        anchor_id = world.starting_point(anchor_type)
+        gm_piece = world.client.post(_create_url(world.wid, content_type), json=QUICK[content_type],
+                                     headers=world.h_gm).json()["id"]
+        share(world.client, world.h_gm, world.wid, content_type, gm_piece, user_id=world.u1)
+        linked = world.client.post(f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing",
+                                   json={"content_id": gm_piece}, headers=world.h1).json()
+        assert linked["can_unlink"] is False
+        base = f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}"
+        assert world.client.delete(f"{base}/{linked['id']}", headers=world.h1).status_code == 403
+        assert world.client.get(_piece_url(world.wid, content_type, gm_piece), headers=world.h_gm).status_code == 200
 
 
 class TestStartingPointRules:
@@ -215,16 +258,17 @@ class TestStartingPointRules:
         assert world.client.get(_piece_url(world.wid, "location", cid), headers=world.h1).status_code == 200
         assert world.client.get(_piece_url(world.wid, "location", cid), headers=world.h2).status_code == 403
 
-    def test_on_an_npc_a_player_removes_only_the_links_they_made(self, world):
-        npc = world.starting_point("npc")
-        gm_link = world.create(world.h_gm, "npc", npc, "location").json()
-        own = world.create(world.h1, "npc", npc, "location").json()
-        assert gm_link["can_unlink"] is True  # the GM's own reading
-        listed = {x["id"]: x["can_unlink"] for x in world.links(world.h1, "npc", npc, "location").json()}
-        assert listed == {gm_link["id"]: False, own["id"]: True}
-        base = f"/api/anchors/npc/{npc}/location"
-        assert world.client.delete(f"{base}/{gm_link['id']}", headers=world.h1).status_code == 403
-        assert world.client.delete(f"{base}/{own['id']}", headers=world.h1).status_code == 204
+    def test_a_player_never_removes_a_link_the_gm_made(self, world):
+        for anchor_type in anchors.ANCHORS:
+            anchor_id = world.starting_point(anchor_type)
+            gm_link = world.create(world.h_gm, anchor_type, anchor_id, "location").json()
+            own = world.create(world.h1, anchor_type, anchor_id, "location").json()
+            assert gm_link["can_unlink"] is True  # the GM's own reading
+            listed = {x["id"]: x["can_unlink"] for x in world.links(world.h1, anchor_type, anchor_id, "location").json()}
+            assert listed == {gm_link["id"]: False, own["id"]: True}, anchor_type
+            base = f"/api/anchors/{anchor_type}/{anchor_id}/location"
+            assert world.client.delete(f"{base}/{gm_link['id']}", headers=world.h1).status_code == 403
+            assert world.client.delete(f"{base}/{own['id']}", headers=world.h1).status_code == 204
 
     def test_an_npc_link_is_the_location_npc_row(self, world):
         """From an NPC, the link is the existing location ↔ NPC link: the location's page lists the legend."""

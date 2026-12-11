@@ -445,7 +445,8 @@ def move_character(db: Session, character_id: int, data: CharacterMoveRequest, u
     for link in db.query(CharacterTimelineEvent).filter(CharacterTimelineEvent.character_id == character.id).all():
         db.add(CharacterTimelineEvent(character_id=copy.id, event_id=link.event_id, description=link.description))
     for link in db.query(CharacterLocation).filter(CharacterLocation.character_id == character.id).all():
-        db.add(CharacterLocation(character_id=copy.id, location_id=link.location_id, description=link.description))
+        db.add(CharacterLocation(character_id=copy.id, location_id=link.location_id, description=link.description,
+                                 created_by_user_id=link.created_by_user_id))
     character.is_frozen = True
     character.superseded_by_id = copy.id
     character.superseded_at = func.now()

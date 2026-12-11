@@ -113,6 +113,8 @@ class CharacterLocation(Base):
     character_id = Column(Integer, ForeignKey("characters.id", ondelete="CASCADE"), nullable=False, index=True)
     location_id = Column(Integer, ForeignKey("locations.id", ondelete="CASCADE"), nullable=False, index=True)
     description = Column(Text, nullable=True)
+    # Who made the link (gm/worlds/anchors.py): a player removes only their own links (Robert, 2026-12-11).
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

@@ -3,14 +3,14 @@ session_id: 0bd838fb-b647-445f-94c4-aafcfd8ee114
 title: Player legends T3 shared create path
 date: 2026-12-11
 started: 13:53
-branch: feature/player-legends-t3-decisions
+branch: feature/unlink-deletes-own
 area: campaign-tools
 tags: [build, qa, campaign-tools, worlds, visibility, player-editing, starting-points, narrative-tab, migration, security, worldbuilding-demo]
 issues: []
-summary: One create path from a character or legend NPC (anchors.py + LinkedContentBlock); player delete blocked once others edit
-turns: 8
+summary: One create path from a character or legend NPC; player delete/unlink only of their untouched pieces
+turns: 12
 stepped_in: true
-last_uuid: 50d49000-d222-46df-afcf-bf4a8171d850
+last_uuid: 4e84df4a-b22a-48f1-b314-943e87923f2b
 ---
 
 # Player legends T3 shared create path
@@ -24,7 +24,8 @@ last_uuid: 50d49000-d222-46df-afcf-bf4a8171d850
 - Frontend: `anchorService.js`, `LinkedContentBlock` (list, quick create, "Do you mean …?", link existing, unlink) on CharacterDetail (Backstory) and NPCDetail (Relationships); LocationDetail player Edit / Delete / History.
 - Tests: `test_anchors.py` (matrix over starting point × type, 39), `TestLeakLocationEdit` (5), frontend block/service/page tests. Backend 1487 pass, frontend 4187 pass.
 - Robert QA'd the full flow in the app: all as described. T3 shipped as `131550a`.
-- Follow-up (Robert's rulings on the 4 build decisions): a player's delete is now blocked once the GM or another player changes the piece (`revisions.edited_by_others` + a GM map). Robert QA'd it in the app. Tests: `TestPlayerDeleteIsBlockedOnceSomeoneElseEdits`, `TestOwnerSeesNoGmOnlyText`.
+- Follow-up (Robert's rulings on the 4 build decisions): a player's delete is now blocked once the GM or another player changes the piece (`revisions.edited_by_others` + a GM map). Robert QA'd it in the app. Tests: `TestPlayerDeleteIsBlockedOnceSomeoneElseEdits`, `TestOwnerSeesNoGmOnlyText`. Shipped as `155a5d2`.
+- Unlink rule (Robert chose option 3): the GM's unlink keeps the piece; a player's X shows only on their own link to a piece purely theirs and DELETES it (confirm first); every other link stays. `character_locations.created_by_user_id` (migration `e3a7c9d1f5b8`); registry test requires a creator column on every link table. Robert QA'd it.
 
 ## Where Claude struggled / where Robert stepped in
 
@@ -32,6 +33,7 @@ last_uuid: 50d49000-d222-46df-afcf-bf4a8171d850
 - I ran `restart-backend.sh` while a full pytest run was going in the background. The script kills every python process, so the run died at 19% and cost a full ~18-minute rerun. Never restart the backend during a pytest run.
 - Circular import: `locations/service.py` imported `revisions` by name. Fixed with a module import, the same way it already imports `vis`.
 - Three new frontend tests failed the first time: the campaign scope is the string `'42'`, not a number, and NPCDetail's tabs aren't mocked, so the Relationships tab had to be opened first.
+- Robert's answer to the unlink question mixed up removing a link with deleting the location; I laid out three readings and asked instead of guessing (he chose 3). My first explanation of that question should have been clearer about link vs location.
 - QA confusion I caused: my instructions implied typing "mill" would show a "Do you mean …?" match. It correctly shows nothing when the only match is already linked. The QA script should have named a visible, unlinked location (Stormkeep) to type instead.
 
 ## Decisions
@@ -41,11 +43,13 @@ last_uuid: 50d49000-d222-46df-afcf-bf4a8171d850
 - A character in an ended campaign is refused as a starting point, the same as a frozen one.
 - Locations made by the GM through the existing create route also write a first revision.
 - One generic router at `/api/anchors/{anchor}/{id}/{type}` rather than a route per page.
+- Unlink, option 3 (Robert): a player removes only their own link to a piece purely theirs, and that deletes it; the GM's unlink keeps the piece.
 - Robert's rulings: (1) the owner sees GM-made pieces, never GM-only text; (2) on an NPC a player never removes the GM's or another player's link; (3) only active characters in active campaigns add to the world; (4) a player's delete is blocked once someone else edits it (GM save, another player's save, GM restore, GM map).
 
 ## Open threads
 
-- Unanswered: should the character sheet get the NPC unlink rule too (a player cannot remove a link the GM made on their sheet)? It needs `created_by_user_id` on `character_locations` (and on `character_npcs` / `character_timeline_events` in T4/T5).
+- T4/T5: `character_timeline_events`, `character_npcs`, `timeline_event_npcs` and `npc_relationships` need `created_by_user_id` (the registry test fails a LinkSpec without one), plus a `player_delete_refusal` and a `delete` on each `CREATABLE` row.
+- Dev data: testuser's 3 older sheet links have no recorded maker, so only the GM can remove them.
 - T4 (timeline events) and T5 (NPCs, moving `create_character_npc` onto the path; NPC relationships need a `created_by_user_id` too) should each be a set of new rows: `CREATABLE`, a `LinkSpec` per `ANCHORS` row, a `LINKED_TYPES` row, and the test matrix entries. If either needs more than that, stop and re-grill.
 - T6: a player's unplaced shared location is still a loose top-level entry, not under Unknown Locations.
 - T1 in-app QA is still listed as pending in the ticket.
@@ -189,3 +193,71 @@ last_uuid: 50d49000-d222-46df-afcf-bf4a8171d850
 > The change is still uncommitted on `feature/player-legends-t3-decisions`. Run `/ship-it` when you want it on `main`.
 > 
 > The one open question from before: should the character sheet get the same unlink rule as legend NPCs, so a player can't remove a location link you made on their sheet? It's a small migration if you want it.
+
+### 9. 2026-12-11 16:16
+
+**Robert:**
+> /ship-it
+
+**Claude:**
+> The delete rule is on `main` at **`155a5d2`**, pushed. The feature branch is deleted.
+> 
+> - **Tests:** the full frontend suite (4187) passed after the last code change. The backend tests covering this change passed (73 in the starting-point and leak-test files, 209 in the location, history, sharing and world files). I didn't rerun the whole backend suite after this follow-up.
+> - **Feat-coverage check:** OK.
+> - **In the app:** you confirmed it — once the GM edits a location, testuser can no longer delete it.
+> - **Docs:** the session log, the ticket, the visibility system doc and the API reference record your four rulings.
+> 
+> **Still open:** whether a player should be blocked from removing a link you made on their own character sheet, the way they already are on a legend NPC. It's in the session log and ticket notes. The T4 and T5 tables need the same change, so it's cheapest to decide before T4.
+
+**Commands run:** 2
+
+### 10. 2026-12-11 16:19
+
+**Robert:**
+> What is the item still open? Explain it to me.
+
+**Claude:**
+> It's about who can remove a link from a player's own character sheet.
+> 
+> **What a link is.** A link connects a location to a character or an NPC, with a note like "Born here." Removing it doesn't delete the location; the location just stops being listed on that sheet or NPC.
+> 
+> **On a legend NPC it's settled.** You ruled that a player can remove only the links they made themselves. If you linked "Stormkeep — fought here" to testuser's legend, testuser can't remove it. The app knows who made each NPC link because it records that.
+> 
+> **On a character sheet it works differently.** Today the owner can remove any location link on their own sheet, including one you added. Say you, as GM, link "The Cult's Temple — was imprisoned here" to testuser's character. testuser could remove that link from their sheet. The location itself would still exist, but the connection you made would be gone.
+> 
+> The app ca …
+
+### 11. 2026-12-11 16:21
+
+**Robert:**
+> Delete the location of a link only if the only one who has edited it is the player who make the location and link in the first place. If it was made by someone else or after made also edited by someone else then no dont delete it.
+
+**Claude:**
+> That rule is already in place for deleting the location itself, as of the last ship (`155a5d2`):
+> 
+> - A player can delete a location only if they made it and nobody else has changed it since.
+> - If you made it, or you or another player edited it after they made it, they can't delete it. Only you can.
+> 
+> The open question is about the **link**, not the location. Removing a link never deletes anything; it only takes the location off that sheet. So I'm not sure which of these you mean:
+> 
+> 1. **When a player removes a link, delete the location too if it's purely theirs.** If they made it and nobody else touched it, removing it from their sheet deletes it entirely. Otherwise only the link goes and the location stays.
+> 2. **Apply the same test to removing links.** A player can remove a link from their sheet only if they made that link and the location is purely theirs. A link you made, or a location s …
+
+### 12. 2026-12-11 16:24
+
+**Robert:**
+> 3
+
+**Claude:**
+> Option 3 is built on `feature/unlink-deletes-own`, uncommitted.
+> 
+> **How removing a link works now** (the same on the character sheet and on a legend NPC):
+> - **You (GM):** the X removes the link, and the location stays.
+> - **A player, on their own link to a location only they have worked on:** the X asks "Delete …? Only you have worked on it…" and then **deletes the location**. Their own edits don't count against it.
+> - **A player, on any other link:** no X, and a direct request is refused with "This link stays…". That covers a link you made, a link to someone else's location, and a link to a location someone else has edited since.
+> 
+> **What changed to support it:**
+> - The sheet's location links now record who made them (migration `e3a7c9d1f5b8`). It's applied to the dev database, and the backend has been restarted and is healthy.
+> - A registry test now fails any future link table that doesn't r …
+
+**Files edited:** `backend/migrations/versions/e3a7c9d1f5b8_character_location_link_creator.py` · **Commands run:** 10

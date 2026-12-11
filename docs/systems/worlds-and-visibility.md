@@ -192,22 +192,26 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
   - writes the first revision and adds the link.
 - **Quick create, then edit:** the create asks only for the name and how it is linked ("born here"). The rest is filled
   in on the piece's own page with the type's ordinary edit form.
-- **Link existing** grants nothing: the piece must already be visible to the player (else 403). **Unlink** removes the
-  link, never the piece. On an NPC a player removes only the links they made (`location_npcs.created_by_user_id`); on
-  their character, any link.
+- **Link existing** grants nothing: the piece must already be visible to the player (else 403).
+- **Unlink** (Robert, 2026-12-11): the GM's removes the link and the piece stays. A player removes a link only when the
+  link is THEIRS (every link table has `created_by_user_id`) AND the piece is purely theirs (the type's delete rule:
+  they made it and nobody else has changed it). Removing such a link **deletes the piece** (`unlink_deletes`; the block
+  asks first). Every other link stays (403 "This link stays…", no X): one the GM made, one to someone else's piece, one
+  to a piece someone else has edited since.
 - **Delete** of a location: the GM, or its creator (`created_by_user_id`) **until someone else has changed it** (Robert,
   2026-12-11): a save by the GM or another player — `revisions.edited_by_others`, a GM restore included — or a map (only
   the GM adds maps) → 403 "ask the GM". Their own saves never block it. It is a real delete — its history stays,
   readable by the GM. `can_delete` on the detail and update responses reflects the full check.
 - **Robert's rulings, 2026-12-11:** the owner sees what the GM makes from their sheet (never GM-only text: `gm_notes` is
-  never revealed); on an NPC a player removes only the links they made (not the GM's or another player's); only an
+  never revealed); a player never removes a link the GM or another player made (sheet or NPC); only an
   active (unfrozen) character in an active campaign is a starting point.
 - A player-made location has no parent, so the GM finds it in Unsorted and places it. Showing an unplaced shared location
   under Unknown Locations for players is T6.
 - **Frontend:** `<LinkedContentBlock>` (`shared/components/`; service `shared/anchorService.js`) is the ONE block — list,
   Create new (with "Do you mean …?" against what the reader can see), Link existing, Unlink. Its per-type config
   `LINKED_TYPES` is data. It sits on the character sheet (Narrative › Backstory) and on NPCDetail's Relationships tab.
-- **Adding a type** = a `CREATABLE` row + a `LinkSpec` in every `ANCHORS` row + a `LINKED_TYPES` row. `tests/test_anchors.py`
+- **Adding a type** = a `CREATABLE` row (quick fields, its `player_delete_refusal` and `delete`) + a `LinkSpec` with a
+  `creator_col` in every `ANCHORS` row + a `LINKED_TYPES` row. `tests/test_anchors.py`
   runs its whole matrix over every pair. If it needs more, stop and re-grill.
 
 ## The player sees the world, not a campaign (T7)
