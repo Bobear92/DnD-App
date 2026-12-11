@@ -1,17 +1,20 @@
 # Player-edited legends — ticket worklist
 
-**Goal:** a player can edit the world content the GM grants them — their old character, now a "legend" NPC — and,
-from that NPC's page only, create and link the locations and timeline events of its story, with a history of every
-save the GM can restore from.
+**Goal:** a player can edit the world content the GM grants them — their old character, now a "legend" NPC — and can
+create and link the NPCs, locations and timeline events of a story from a **starting point** they own: their own
+character sheet, or a legend NPC they can edit. Every save goes into a history the GM can restore from.
 
 **Why (Robert, 2026-12-10):** for the January session 0 world-building demo. The players' characters from earlier
 campaigns in this world are now legends; the players know them better than the GM does, and writing them up gets them
 thinking about their new characters. Planned in conversation, grilled GO the same day.
+**Widened (Robert, 2026-12-11):** a player also creates from their own character sheet, not only from a legend. The
+sheet already created NPCs and events, as two hand-copied paths with no edit rights for the creator, so the plan was
+re-grilled (GO): ONE create path from a starting point, and the sheet's two paths are moved onto it.
 
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 2/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T1 awaiting Robert's in-app QA).
+**Status:** 2/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -19,10 +22,16 @@ thinking about their new characters. Planned in conversation, grilled GO the sam
 - **A player edits only what they can see:** the piece's name plus the fields of the sections shared with them. Never
   `gm_notes`, the sharing, combat stats, theme music, or deleting the NPC (GM only). **They may upload the legend's
   portrait.** Text only otherwise — no maps, no pins. The SERVER enforces this; the UI hiding controls is not the guard.
-- **A player creates only from an NPC they can edit:** locations and timeline events tied to it. No world-level "New"
-  button for a player.
-  - What they create **copies the NPC's sharing once**, at creation (no live link: sharing the NPC later does not
-    share its children). The creator gets "can edit" on it.
+- **A player creates only from a starting point** (2026-12-11): **their own character** (they own it, it is not a
+  frozen moved copy) or **an NPC they can edit**. From either they create an NPC, a location or a timeline event, linked
+  to it. There is no world-level "New" button for a player.
+  - What they create **copies the starting point's sharing once**, at creation: every grantee who sees the character or
+    the NPC sees all of the new piece. It is not a live link: sharing the starting point later does not share the new
+    piece. Edit rights are never copied. The creator always sees it and gets "can edit" on it. The sheet's "share with
+    campaign" checkbox goes.
+  - **Quick create, then edit:** the form asks only for the name (an event: title + date) and how it is linked ("born
+    here"). The rest is filled in on the piece's own page with the T1 edit form. There is never a second create form
+    per type.
   - Only its creator (or the GM) edits and deletes it. **A delete is real** (no soft delete); its last text stays in
     the history, readable by the GM. Links to it are lost.
   - A timeline event can be dated only in eras shared with the player; with none shared there is no add button, only a
@@ -45,11 +54,21 @@ thinking about their new characters. Planned in conversation, grilled GO the sam
   snapshot JSONB, created_at) — keyed like `content_grants`. Written by one helper from each type's update. It must
   survive the content's delete (the deleted text stays readable), so it is NOT deleted by `delete_grants`; it goes
   with its world (FK cascade) — `tests/test_teardown.py` must pass.
-- `created_by_user_id` on `locations` and `timeline_events` (nullable, SET NULL) — the "only the creator deletes" check.
-- Links already exist: `location_npcs` (with a `description` — "born here"), `timeline_event_npcs`, `npc_relationships`.
+- `created_by_user_id` on `npcs`, `locations` and `timeline_events` (nullable, SET NULL) — the "only the creator
+  deletes" check. Production holds no player data (Robert, 2026-12-11), so no backfill.
+- **ONE create path (re-grill 2026-12-11):** `create_from_anchor(anchor_type, anchor_id, content_type, fields,
+  link_description)` in one backend module, driven by an `ANCHORS` table with one row per starting point (`character`,
+  `npc`). Each row gives who may create from it, how its sharing is read, and the link model per content type. It
+  records the creator, grants the creator can_edit, copies the sharing, checks the era for an event, writes the first
+  revision and adds the link. No service hand-rolls a player create; the sheet's `create_character_npc` and
+  `create_character_timeline_event` become calls to it.
+- **Link tables, starting point × type:** character → `character_npcs`, `character_locations` (NEW, with
+  `description`), `character_timeline_events`; npc → `npc_relationships`, `location_npcs`, `timeline_event_npcs`.
+- **ONE frontend block** (`LinkedContentBlock`: list, Link existing, Create new, Unlink) used on both the character
+  sheet and NPCDetail. The inline NPC/event forms in CharacterDetail go.
 - Frontend reuses the existing edit dialogs with hidden sections removed — never a second, player-only form.
 - **CLAUDE.md business rule changes on purpose:** "Players consume content but cannot create or modify it" gains
-  "…except what the GM grants them to edit, and what they create from an NPC they can edit." (Robert's sign-off is
+  "…except what the GM grants them to edit, and what they create from their character or an NPC they can edit." (Robert's sign-off is
   part of T1.)
 
 ---
@@ -86,27 +105,50 @@ thinking about their new characters. Planned in conversation, grilled GO the sam
   `require_editable` refuses every `file_fields` key; the new `visibility.require_upload(view, id, field)` is the one
   upload guard. T3/T4 have no files; a future player upload is a `require_upload` call, nothing more.
 
-## T3 — Create or link a location from the legend's page  ⬜
+## T3 — The shared create path, proven on locations from both starting points  ⬜
 - deps: T1
-- scope: migration (`locations.created_by_user_id`); locations service (player create path: requires can_edit on the
-  NPC, copies the NPC's piece + section grants, gives the creator can_edit, adds the `location_npcs` link with its
-  description; update via `require_editable` + revision; delete by creator or GM only); link-existing (a visible
-  location → `location_npcs` row, no edit rights); NPCDetail "Places" block (create / link / unlink); a "Do you mean …?"
-  name match against visible locations on create; location update writes a revision for the GM too.
-- guard: security tests (create without can_edit on the NPC → 403; link to an invisible location → 403/404; delete by
-  a non-creator → 403; edit of a linked-not-created location → 403); grant-copy test; frontend tests.
-- done: the player makes "the village they were born in" from the legend; it appears to whoever sees the legend; the
-  GM finds it in Unsorted; the player can edit and delete it, but not a linked GM location.
+- scope:
+  - backend: migration (`created_by_user_id` on npcs / locations / timeline_events; `character_locations` table);
+    the `ANCHORS` table + `create_from_anchor`, link-existing and unlink, in one module; the character and NPC create
+    routes for a location; location update by a can_edit player through `require_editable` + a revision (the GM's
+    saves too); delete by its creator or the GM only (a real delete; the history keeps the last text); `teardown.py`
+    if `character_locations` needs it.
+  - frontend: `LinkedContentBlock` (list / Link existing / Create new / Unlink) for locations on CharacterDetail and
+    NPCDetail; quick create (name + how it's linked); a "Do you mean …?" match against locations the player can see;
+    the player edits the location on its own page (LocationDetail with `editable_fields`, as NPCDetail did in T1).
+  - docs: schema.md, api.md, worlds-and-visibility.md, frontend-map.md, the CLAUDE.md business-rule line.
+- guard: ONE parametrised test over `ANCHORS` × content types, filled in as each type lands (here: location × both).
+  Each case: no right on the starting point → 403; a frozen character → 403; the creator gets can_edit; the starting
+  point's grantees see it, and no one else does; the link exists; a revision is written. Also: link to an invisible
+  location → 403; delete by a non-creator → 403; edit of a linked-but-not-created location → 403. A registry test checks
+  every editable type has a link model for every starting point. `test_teardown.py` (character_locations). Frontend
+  tests for the block on both pages.
+- done: from their sheet, the player makes "the village I was born in". It appears on the sheet and for whoever sees
+  their character; they edit it on its page. From their legend NPC the same works, shared like the legend. The GM finds
+  both in Unsorted. The player can edit and delete what they made, but not a linked GM location.
 
-## T4 — Create or link a timeline event from the legend's page  ⬜
-- deps: T3 (same shape — should be nearly data entry; if it is not, stop and re-grill)
-- scope: migration (`timeline_events.created_by_user_id`); timeline service player create (era must be shared with
-  the player → else 403; copies the NPC's sharing; `timeline_event_npcs` link); update/delete as T3; NPCDetail
-  "Events" block; no-eras note instead of the add button.
-- guard: as T3, plus an event in an unshared era → 403.
-- done: the player adds "born, 12 AR" to the shared timeline from the legend; with no era shared they see the note.
+## T4 — Timeline events onto the shared path  ⬜
+- deps: T3 (should be data entry: an `ANCHORS` row entry + the block's type config. If not, stop and re-grill)
+- scope: timeline events from both starting points through `create_from_anchor`; the era must be visible to the player
+  (else 403; with no era shared, a note instead of the add button); `create_character_timeline_event` becomes a call to
+  it; event update by a can_edit player + revision; creator/GM delete; the sheet's inline event form and NPCDetail's
+  GM create-event form are replaced by the block.
+- guard: the parametrised matrix gains event × both, plus an event in an unshared era → 403.
+- done: the player adds "born, 12 AR" from their sheet and from their legend; with no era shared they see the note.
 
-## T5 — Unplaced shared locations show under Unknown Locations for players  ⬜
+## T5 — NPCs onto the shared path  ⬜
+- deps: T3
+- scope: NPCs from both starting points (from an NPC, the link is an `npc_relationships` row: this absorbs the old
+  "link another legend" ticket). `create_character_npc` becomes a call to it, so the sheet's NPCs now give their creator
+  can_edit and copy the character's sharing; the sheet's "share with campaign" checkbox goes. NPC delete by its
+  creator or the GM. Link an existing visible NPC grants no edit rights. Decide here whether B's page lists a
+  relationship A → B made by a player (default: no).
+- guard: the matrix gains npc × both; B invisible → 403; no can_edit on A → 403; a player cannot remove a GM-made
+  relationship.
+- done: from their sheet the player makes "my old mentor" and edits it later; from their legend they write "my rival
+  was <other legend>" as a link.
+
+## T6 — Unplaced shared locations show under Unknown Locations for players  ⬜
 - deps: T3
 - scope: LocationList player view (`asPlayer`): a shown location with no shown parent, not pinned by a shown map, not
   the top level → listed under Unknown Locations instead of as its own root. Check whether the backend's root logic
@@ -114,11 +156,3 @@ thinking about their new characters. Planned in conversation, grilled GO the sam
 - guard: LocationList tests (player sees it under Unknown; GM view unchanged — still Unsorted; placed → moves into the
   tree).
 - done: as a player, a freshly made village sits under Unknown Locations; once the GM places it, it moves into the tree.
-
-## T6 — Link another legend to your own  ⬜
-- deps: T1
-- scope: npc relationships — a player with can_edit on NPC A may add/remove a relationship A → B where B is visible to
-  them; shown on A's page; B is not edited (decide in this ticket whether B's page lists it — default: no).
-- guard: security tests (B invisible → 403; no can_edit on A → 403; can't remove a GM-made relationship unless decided
-  otherwise).
-- done: a player writes "my rival was <other legend>" as a link on their own legend.
