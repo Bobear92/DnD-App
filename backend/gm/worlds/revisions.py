@@ -63,6 +63,15 @@ def record_revision(db: Session, content_type: str, row, editor_user_id: Optiona
                            editor_user_id=editor_user_id, snapshot=after))
 
 
+def edited_by_others(db: Session, content_type: str, content_id: int, creator_user_id: Optional[int]) -> bool:
+    """Whether anyone but its creator has saved this piece (Robert, 2026-12-11: a player may delete what they made only
+    until someone else — the GM or another player — has edited it). A restore counts: it is the GM's save."""
+    return db.query(ContentRevision.id).filter(
+        ContentRevision.content_type == content_type, ContentRevision.content_id == content_id,
+        ContentRevision.editor_user_id.is_distinct_from(creator_user_id),
+    ).first() is not None
+
+
 def _player_snapshot(view: ContentView, content_id: int, data: dict, ref_views: dict) -> dict:
     out = view.redact(data, content_id)
     for field_name, ref_type in view.spec.references.items():

@@ -78,7 +78,11 @@ backend/tests/
                                     #   the GM made from their sheet; on an NPC a player unlinks only their own; the NPC link is
                                     #   the location_npcs row; unknown 404; a moved copy keeps its location links);
                                     #   TestLocationEditHistory (the tree is the GM's; every save a revision, GM's too; GM
-                                    #   create starts history; an unplaced player location is Unsorted for the GM)
+                                    #   create starts history; an unplaced player location is Unsorted for the GM);
+                                    #   TestPlayerDeleteIsBlockedOnceSomeoneElseEdits (own saves don't block; a GM save,
+                                    #   another player's save, a GM map or a GM restore → can_delete false + 403, GM still
+                                    #   deletes); TestOwnerSeesNoGmOnlyText (GM-made piece from the sheet: gm_notes hidden,
+                                    #   also in history)
 ├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; campaign grant reaches its players, not
                                     #   campaign B's; player grant reaches only them; revoking the campaign grant keeps a player grant;
                                     #   ended campaigns' grants still apply; a removed player loses the campaign grant; piece without

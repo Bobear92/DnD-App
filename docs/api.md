@@ -170,7 +170,7 @@ world: the new location is shared, all of it, with it — the session link card'
 | GET | /api/gm/campaigns/{id}/locations | Yes (member) |
 | GET | /api/gm/campaigns/{id}/locations/{lid} | Yes (member; 403 for a player it is not shared with) |
 | PUT | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or a player with `can_edit`: name + the fields of the sections they see, never `gm_notes` or the tree → 403; `visibility.require_editable`). Every save is a revision |
-| DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or the player who made it — `created_by_user_id` — and still sees it; else 403). A real delete: its history stays |
+| DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or the player who made it — `created_by_user_id` — while they still see it and nobody else has changed it: a save by the GM / another player, or a map → 403). A real delete: its history stays |
 | GET | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (member; a player gets only NPCs shared with them, unshared sections null; `is_shared` for the GM) |
 | POST | /api/gm/campaigns/{id}/locations/{lid}/npcs | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid}/npcs/{ln_id} | Yes (GM) |

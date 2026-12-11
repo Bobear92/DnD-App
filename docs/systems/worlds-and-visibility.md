@@ -195,8 +195,13 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
 - **Link existing** grants nothing: the piece must already be visible to the player (else 403). **Unlink** removes the
   link, never the piece. On an NPC a player removes only the links they made (`location_npcs.created_by_user_id`); on
   their character, any link.
-- **Delete** of a location: the GM or its creator (`created_by_user_id`). It is a real delete — its history stays,
-  readable by the GM.
+- **Delete** of a location: the GM, or its creator (`created_by_user_id`) **until someone else has changed it** (Robert,
+  2026-12-11): a save by the GM or another player — `revisions.edited_by_others`, a GM restore included — or a map (only
+  the GM adds maps) → 403 "ask the GM". Their own saves never block it. It is a real delete — its history stays,
+  readable by the GM. `can_delete` on the detail and update responses reflects the full check.
+- **Robert's rulings, 2026-12-11:** the owner sees what the GM makes from their sheet (never GM-only text: `gm_notes` is
+  never revealed); on an NPC a player removes only the links they made (not the GM's or another player's); only an
+  active (unfrozen) character in an active campaign is a starting point.
 - A player-made location has no parent, so the GM finds it in Unsorted and places it. Showing an unplaced shared location
   under Unknown Locations for players is T6.
 - **Frontend:** `<LinkedContentBlock>` (`shared/components/`; service `shared/anchorService.js`) is the ONE block — list,

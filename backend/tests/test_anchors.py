@@ -285,3 +285,70 @@ class TestLocationEditHistory:
         gm = world.client.get(_piece_url(world.wid, "location", cid), headers=world.h_gm).json()
         assert (gm["parent_location_id"], gm["is_top_level"], gm["is_unknown"]) == (None, False, False)
         assert gm["can_edit"] is True and gm["can_delete"] is True
+
+
+class TestPlayerDeleteIsBlockedOnceSomeoneElseEdits:
+    """Robert, 2026-12-11: a player deletes what they made only until someone else — the GM or another player — has
+    changed it. Their own saves never block it."""
+
+    def _made(self, world):
+        char = world.starting_point("character")
+        cid = world.create(world.h1, "character", char, "location").json()["content_id"]
+        return cid, _piece_url(world.wid, "location", cid)
+
+    def _assert_blocked(self, world, url):
+        assert world.client.get(url, headers=world.h1).json()["can_delete"] is False
+        resp = world.client.delete(url, headers=world.h1)
+        assert resp.status_code == 403 and "ask the GM" in resp.json()["detail"]
+        # The GM still may.
+        assert world.client.delete(url, headers=world.h_gm).status_code == 200
+
+    def test_their_own_saves_do_not_block_it(self, world):
+        _, url = self._made(world)
+        world.client.put(url, json={"history": "Mine"}, headers=world.h1)
+        world.client.put(url, json={"rumors": "Still mine"}, headers=world.h1)
+        assert world.client.get(url, headers=world.h1).json()["can_delete"] is True
+        assert world.client.delete(url, headers=world.h1).status_code == 200
+
+    def test_a_gm_save_blocks_it(self, world):
+        _, url = self._made(world)
+        assert world.client.put(url, json={"gm_notes": "Mine now"}, headers=world.h_gm).status_code == 200
+        self._assert_blocked(world, url)
+
+    def test_another_players_save_blocks_it(self, world):
+        cid, url = self._made(world)
+        share(world.client, world.h_gm, world.wid, "location", cid, user_id=world.u2, can_edit=True)
+        assert world.client.put(url, json={"history": "Theirs"}, headers=world.h2).status_code == 200
+        self._assert_blocked(world, url)
+
+    def test_a_gm_map_blocks_it(self, world):
+        import io
+        from tests.test_security_leaks import TINY_PNG
+        cid, url = self._made(world)
+        up = world.client.post(f"{url}/maps", data={"name": "Plan"},
+                               files={"file": ("m.png", io.BytesIO(TINY_PNG), "image/png")}, headers=world.h_gm)
+        assert up.status_code in (200, 201), up.text
+        self._assert_blocked(world, url)
+
+    def test_a_restore_by_the_gm_blocks_it(self, world):
+        cid, url = self._made(world)
+        world.client.put(url, json={"history": "v2"}, headers=world.h1)
+        history = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/location/{cid}", headers=world.h_gm).json()
+        oldest = history[-1]["id"]
+        restore = world.client.post(f"/api/gm/worlds/{world.wid}/revisions/location/{cid}/{oldest}/restore",
+                                    headers=world.h_gm)
+        assert restore.status_code == 200, restore.text
+        self._assert_blocked(world, url)
+
+
+class TestOwnerSeesNoGmOnlyText:
+    def test_what_the_gm_made_from_their_sheet_hides_the_gm_notes(self, world):
+        """Robert, 2026-12-11: the owner sees what the GM made from their sheet — never what only the GM sees."""
+        char = world.starting_point("character", shared=False)
+        cid = world.create(world.h_gm, "character", char, "location").json()["content_id"]
+        url = _piece_url(world.wid, "location", cid)
+        world.client.put(url, json={"gm_notes": "The village hides a cult", "history": "Old"}, headers=world.h_gm)
+        seen = world.client.get(url, headers=world.h1).json()
+        assert seen["history"] == "Old" and seen["gm_notes"] is None
+        mine = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/location/{cid}", headers=world.h1).json()
+        assert all(r["snapshot"]["gm_notes"] is None for r in mine)

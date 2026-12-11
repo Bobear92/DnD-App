@@ -110,7 +110,26 @@ def _location_out(loc: Location, view, can_see_location: Callable[[int], bool], 
     # may delete it.
     data["can_edit"] = view.can_edit(loc.id)
     data["editable_fields"] = None if view.is_gm else sorted(view.editable_fields(loc.id))
+    # The full check (nobody else has edited it) needs queries: the detail and update responses refine it
+    # (_with_delete_right); a list never shows it.
     data["can_delete"] = view.is_gm or (loc.created_by_user_id == view.user_id and view.can_see(loc.id))
+    return data
+
+
+def _player_delete_refusal(db: Session, loc: Location, user_id: int) -> Optional[str]:
+    """Why this player may not delete the location, or None. Only its creator, and only until someone else — the GM
+    or another player — has changed it (Robert, 2026-12-11): a save by anyone else, or a map (only the GM adds maps)."""
+    if loc.created_by_user_id != user_id:
+        return "Only the GM or the player who made this location can delete it"
+    if revisions.edited_by_others(db, "location", loc.id, user_id) or db.query(LocationMap.id).filter(
+            LocationMap.location_id == loc.id).first():
+        return "Someone else has changed this location since you made it; ask the GM to delete it"
+    return None
+
+
+def _with_delete_right(db: Session, loc: Location, view, data: dict) -> dict:
+    if not view.is_gm and data["can_delete"]:
+        data["can_delete"] = _player_delete_refusal(db, loc, view.user_id) is None
     return data
 
 
@@ -239,7 +258,7 @@ def get_location_by_id(db: Session, world_id: int, location_id: int, user_id: in
     loc = _get_readable_location(db, role, world_id, location_id, user_id)
     view = _view(db, world_id, user_id, "location", role)
     shared = vis.shared_ids(db, world_id, "location", [loc.id]) if view.is_gm else set()
-    return _location_out(loc, view, view.can_see, shared)
+    return _with_delete_right(db, loc, view, _location_out(loc, view, view.can_see, shared))
 
 
 def update_location(db: Session, world_id: int, location_id: int, data: LocationUpdate, user_id: int) -> dict:
@@ -295,18 +314,19 @@ def update_location(db: Session, world_id: int, location_id: int, data: Location
     db.refresh(loc)
     if view.is_gm:
         return _gm_location_out(db, world_id, user_id, loc)
-    return _location_out(loc, view, view.can_see, set())
+    return _with_delete_right(db, loc, view, _location_out(loc, view, view.can_see, set()))
 
 
 def delete_location(db: Session, world_id: int, location_id: int, user_id: int) -> dict:
-    """The GM, or the player who made it (a real delete: its history keeps the last text, readable by the GM)."""
+    """The GM, or the player who made it while nobody else has changed it (a real delete: its history keeps the last
+    text, readable by the GM)."""
     role = _require_member(db, world_id, user_id)
     loc = _get_world_location(db, world_id, location_id)
     if role != "gm":
         _view(db, world_id, user_id, "location", role).require(location_id)
-        if loc.created_by_user_id != user_id:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                                detail="Only the GM or the player who made this location can delete it")
+        refusal = _player_delete_refusal(db, loc, user_id)
+        if refusal:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal)
     maps = db.query(LocationMap).filter(LocationMap.location_id == location_id).all()
     for m in maps:
         delete_upload(m.image_path)
