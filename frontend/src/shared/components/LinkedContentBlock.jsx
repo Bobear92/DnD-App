@@ -35,6 +35,9 @@ const EMPTY_FORM = { fields: {}, description: '', existingId: '' };
  * Create new (a quick create, then edit on its page), Link existing and Unlink. The ONE block both pages use; there is
  * never a second create form per type.
  *
+ * The X: for the GM it removes the link (the piece stays); for a player it shows only on their own link to a piece only
+ * they have worked on, and deletes that piece after a confirm (`unlink_deletes`). The server decides both.
+ *
  * Props: anchorType 'character' | 'npc'; anchorId; contentType (a LINKED_TYPES key); canManage — the reader may
  * create / link / unlink here (the server enforces it; this only hides the controls).
  */
@@ -106,7 +109,13 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
     anchorType, anchorId, contentType, Number(contentId), form.description.trim(),
   ));
 
-  const handleUnlink = async (linkId) => {
+  // The GM's X only removes the link. A player's X shows only on their own link to a piece only they have worked on,
+  // and removing it DELETES the piece (Robert, 2026-12-11) — so it asks first.
+  const handleUnlink = async (link) => {
+    if (link.unlink_deletes && !window.confirm(
+      `Delete "${link.name}"? Only you have worked on it, so removing it deletes the ${config.singular} entirely.`,
+    )) return;
+    const linkId = link.id;
     try {
       await anchorService.unlink(anchorType, anchorId, contentType, linkId);
       setLinks(ls => ls.filter(l => l.id !== linkId));
@@ -230,7 +239,9 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
                 </span>
               )}
               {link.can_unlink && (
-                <button onClick={() => handleUnlink(link.id)} aria-label={`Unlink ${link.name}`}
+                <button onClick={() => handleUnlink(link)}
+                  aria-label={link.unlink_deletes ? `Delete ${link.name}` : `Unlink ${link.name}`}
+                  title={link.unlink_deletes ? `Delete this ${config.singular}` : 'Remove the link'}
                   className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-destructive flex-shrink-0"
                   data-testid={`unlink-${contentType}-${link.id}`}>
                   <X className="h-4 w-4" />

@@ -116,7 +116,7 @@ def _location_out(loc: Location, view, can_see_location: Callable[[int], bool], 
     return data
 
 
-def _player_delete_refusal(db: Session, loc: Location, user_id: int) -> Optional[str]:
+def player_delete_refusal(db: Session, loc: Location, user_id: int) -> Optional[str]:
     """Why this player may not delete the location, or None. Only its creator, and only until someone else — the GM
     or another player — has changed it (Robert, 2026-12-11): a save by anyone else, or a map (only the GM adds maps)."""
     if loc.created_by_user_id != user_id:
@@ -129,7 +129,7 @@ def _player_delete_refusal(db: Session, loc: Location, user_id: int) -> Optional
 
 def _with_delete_right(db: Session, loc: Location, view, data: dict) -> dict:
     if not view.is_gm and data["can_delete"]:
-        data["can_delete"] = _player_delete_refusal(db, loc, view.user_id) is None
+        data["can_delete"] = player_delete_refusal(db, loc, view.user_id) is None
     return data
 
 
@@ -324,7 +324,7 @@ def delete_location(db: Session, world_id: int, location_id: int, user_id: int) 
     loc = _get_world_location(db, world_id, location_id)
     if role != "gm":
         _view(db, world_id, user_id, "location", role).require(location_id)
-        refusal = _player_delete_refusal(db, loc, user_id)
+        refusal = player_delete_refusal(db, loc, user_id)
         if refusal:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal)
     maps = db.query(LocationMap).filter(LocationMap.location_id == location_id).all()

@@ -121,7 +121,7 @@ character_npcs                           ← junction: NPC linked to a character
 character_locations                      ← junction: location made from / linked to a character (migration d8f2b4c6e1a3;
                                            gm/worlds/anchors.py). Copied to a moved character's copy.
   id, character_id (FK→characters CASCADE), location_id (FK→locations CASCADE),
-  description, created_at
+  description, created_by_user_id (FK→users SET NULL, nullable — who made the link; migration e3a7c9d1f5b8), created_at
   UNIQUE(character_id, location_id) name="uq_character_location"
 
 -- Player Reference Content (system + campaign ownership)
@@ -202,7 +202,7 @@ npc_player_relationships             ← NPC-to-player named relationships, per 
 location_npcs                        ← junction: NPCs manually linked to a location
   id, location_id (FK→locations), npc_id (FK→npcs),
   description,                      ← NPC's role at this specific location (optional)
-  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link: on an NPC starting point a player unlinks only their own
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link: a player removes only their own (gm/worlds/anchors.py)
   created_at
   UNIQUE(location_id, npc_id)
 

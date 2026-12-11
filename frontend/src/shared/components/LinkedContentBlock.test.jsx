@@ -117,6 +117,21 @@ describe('LinkedContentBlock', () => {
     expect(anchorService.linkExisting).toHaveBeenCalledWith('character', 4, 'location', 12, 'Visited');
   });
 
+  it('a player\'s X on their untouched piece asks first, because it deletes it', async () => {
+    anchorService.list.mockResolvedValue([{ ...LINK, unlink_deletes: true }]);
+    anchorService.unlink.mockResolvedValue();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderBlock();
+    const x = await screen.findByRole('button', { name: 'Delete Millhaven' });
+    fireEvent.click(x);
+    expect(anchorService.unlink).not.toHaveBeenCalled();
+    fireEvent.click(x);
+    await waitFor(() => expect(screen.queryByText('Millhaven')).toBeNull());
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm.mock.calls[0][0]).toMatch(/deletes the location entirely/);
+    confirm.mockRestore();
+  });
+
   it('unlinks a piece without deleting it', async () => {
     anchorService.unlink.mockResolvedValue();
     renderBlock();

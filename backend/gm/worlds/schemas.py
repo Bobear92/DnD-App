@@ -135,4 +135,5 @@ class AnchoredLinkResponse(BaseModel):
     description: Optional[str] = None
     can_edit: bool  # this reader may edit the piece
     can_unlink: bool  # this reader may remove the link
+    unlink_deletes: bool = False  # removing it deletes the piece (a player's own, untouched by anyone else)
     created_at: Optional[datetime] = None

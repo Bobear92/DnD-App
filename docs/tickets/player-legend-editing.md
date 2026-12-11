@@ -139,6 +139,10 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   characters in active campaigns add to the world; (4) **a player's delete is blocked once someone else (the GM or another
   player) has changed the piece** — `revisions.edited_by_others` + (locations) a map. T4/T5 reuse the same rule for
   events and NPCs.
+- **Unlink (Robert, 2026-12-11, option 3):** the GM's unlink keeps the piece. A player removes only their OWN link to a
+  piece that is purely theirs, and that deletes the piece; every other link stays. `character_locations` gained
+  `created_by_user_id` (migration e3a7c9d1f5b8). **T4/T5: `character_timeline_events` and `character_npcs` (and
+  `timeline_event_npcs` / `npc_relationships`) need the same column** — the registry test fails a `LinkSpec` without one.
 
 ## T4 — Timeline events onto the shared path  ⬜
 - deps: T3 (should be data entry: an `ANCHORS` row entry + the block's type config. If not, stop and re-grill)

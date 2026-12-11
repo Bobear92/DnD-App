@@ -68,14 +68,15 @@ backend/tests/
                                     #   TestLeakLocationEdit (player legends T3): no can_edit 403; hidden section, gm_notes,
                                     #   is_top_level / is_unknown 403; a save sending the blanked hidden section keeps its text;
                                     #   delete of a GM location 403 even with can_edit; another world's location 404
-├── test_anchors.py                 # gm/worlds/anchors.py (player legends T3) — TestRegistry (every ANCHORS row links every
+├── test_anchors.py                 # gm/worlds/anchors.py (player legends T3) — TestRegistry (every ANCHORS row links every (each LinkSpec records its creator, each type has a delete)
                                     #   CREATABLE type; each is player-editable with created_by_user_id); TestCreateMatrix over
                                     #   every starting point × type (no right 403; creator gets can_edit + can_delete; shared like
                                     #   the starting point and no one else, edit rights not copied; sharing copied once; link
                                     #   listed; first revision; GM creates with no grant; blank quick field 400; invisible piece
                                     #   403; link-existing grants nothing + 409 twice; delete by creator/GM only, history kept;
-                                    #   unlink keeps the piece); TestStartingPointRules (frozen / ended 403; the owner sees what
-                                    #   the GM made from their sheet; on an NPC a player unlinks only their own; the NPC link is
+                                    #   a GM unlink keeps the piece; a player's unlink of their untouched piece deletes it; once
+                                    #   someone else edits it, or to someone else's piece, the link stays (403)); TestStartingPointRules (frozen / ended 403; the owner sees what
+                                    #   the GM made from their sheet; a player never removes a GM-made link (sheet or NPC); the NPC link is
                                     #   the location_npcs row; unknown 404; a moved copy keeps its location links);
                                     #   TestLocationEditHistory (the tree is the GM's; every save a revision, GM's too; GM
                                     #   create starts history; an unplaced player location is Unsorted for the GM);

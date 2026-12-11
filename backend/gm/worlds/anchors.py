@@ -42,8 +42,6 @@ class AnchorAccess:
     can_read: bool
     # May create, link and unlink from it.
     can_manage: bool
-    # Unlinks any link (the GM; a character's owner — it is their sheet), or only the links they made.
-    unlinks_any: bool
     # Who sees the starting point: what a new piece's sharing is copied from.
     grantees: Callable[[], Set[Tuple[str, int]]]
     # Why can_manage is False, for the 403.
@@ -57,7 +55,7 @@ class LinkSpec:
     anchor_col: str
     content_col: str
     description_col: str = "description"
-    # The column naming who made the link; None = the table has none (only `unlinks_any` readers unlink).
+    # The column naming who made the link: a player removes only their own (tests/test_anchors.py: every row has one).
     creator_col: Optional[str] = None
 
 
@@ -75,6 +73,11 @@ class CreatableType:
     quick_fields: Tuple[str, ...]
     # The field naming it in a list.
     name_field: str
+    # Why this player may not delete the piece, or None — the type's own delete rule (its creator, until someone
+    # else has changed it). (db, piece, user_id) -> Optional[str].
+    player_delete_refusal: Callable[[Session, object, int], Optional[str]] = lambda db, piece, user_id: "Not allowed"
+    # The type's own delete (its grants, files and links go with it). (db, world_id, content_id, user_id).
+    delete: Optional[Callable[[Session, int, int, int], object]] = None
 
 
 def _forbidden(detail: str) -> HTTPException:
@@ -97,7 +100,7 @@ def _character_access(db: Session, character_id: int, user_id: int) -> AnchorAcc
                else "This campaign has ended; the GM must reopen it first" if ended else "")
     owner = character.user_id
     return AnchorAccess(
-        world_id=world_id, is_gm=is_gm, can_read=can_read, can_manage=not refusal, unlinks_any=True,
+        world_id=world_id, is_gm=is_gm, can_read=can_read, can_manage=not refusal,
         # The owner sees what was made from their sheet, whoever made it; so does everyone the character is shared with.
         grantees=lambda: {("user", owner)} | piece_grantees(db, world_id, "character", character_id),
         refusal=refusal,
@@ -114,14 +117,23 @@ def _npc_access(db: Session, npc_id: int, user_id: int) -> AnchorAccess:
     view = content_view(db, user_id, world_id, "npc", role)
     return AnchorAccess(
         world_id=world_id, is_gm=view.is_gm, can_read=view.can_see(npc_id), can_manage=view.can_edit(npc_id),
-        unlinks_any=view.is_gm,
         grantees=lambda: piece_grantees(db, world_id, "npc", npc_id),
         refusal="You cannot edit this NPC",
     )
 
 
+def _location_service():
+    from gm.campaigns.campaign_tools.locations import service  # lazy: that package imports this module's models
+    return service
+
+
 CREATABLE: Dict[str, CreatableType] = {
-    "location": CreatableType(quick_fields=("name",), name_field="name"),
+    "location": CreatableType(
+        quick_fields=("name",), name_field="name",
+        player_delete_refusal=lambda db, piece, user_id: _location_service().player_delete_refusal(db, piece, user_id),
+        delete=lambda db, world_id, content_id, user_id: _location_service().delete_location(
+            db, world_id, content_id, user_id),
+    ),
 }
 
 ANCHORS: Dict[str, AnchorSpec] = {
@@ -129,7 +141,8 @@ ANCHORS: Dict[str, AnchorSpec] = {
         label="character",
         resolve=_character_access,
         links={
-            "location": LinkSpec(CharacterLocation, anchor_col="character_id", content_col="location_id"),
+            "location": LinkSpec(CharacterLocation, anchor_col="character_id", content_col="location_id",
+                                 creator_col="created_by_user_id"),
         },
     ),
     "npc": AnchorSpec(
@@ -166,8 +179,20 @@ def _manager(db: Session, anchor: AnchorSpec, anchor_id: int, user_id: int) -> A
     return access
 
 
+def _player_unlink_refusal(db: Session, link: LinkSpec, row, piece, creatable: CreatableType,
+                           user_id: int) -> Optional[str]:
+    """Robert, 2026-12-11: a player removes a link only when it is theirs AND the piece is purely theirs (they made it
+    and nobody else has changed it) — and then removing it DELETES the piece. Every other link stays."""
+    if getattr(row, link.creator_col) != user_id:
+        return "This link stays: only the GM can remove a link you did not make"
+    refusal = creatable.player_delete_refusal(db, piece, user_id)
+    return f"This link stays: {refusal[0].lower()}{refusal[1:]}" if refusal else None
+
+
 def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: str, view, access: AnchorAccess,
           user_id: int) -> dict:
+    player_may = (access.can_manage and not access.is_gm
+                  and _player_unlink_refusal(view.db, link, row, piece, creatable, user_id) is None)
     return {
         "id": row.id,
         "content_type": content_type,
@@ -175,8 +200,10 @@ def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: st
         "name": getattr(piece, creatable.name_field),
         "description": getattr(row, link.description_col),
         "can_edit": view.can_edit(piece.id),
-        "can_unlink": access.can_manage and (
-            access.unlinks_any or (link.creator_col is not None and getattr(row, link.creator_col) == user_id)),
+        # The GM removes any link (the piece stays); a player only their own to a piece that is purely theirs, and
+        # that deletes it.
+        "can_unlink": (access.can_manage and access.is_gm) or player_may,
+        "unlink_deletes": player_may,
         "created_at": row.created_at,
     }
 
@@ -259,17 +286,24 @@ def link_existing(db: Session, anchor_type: str, anchor_id: int, content_type: s
 
 
 def unlink(db: Session, anchor_type: str, anchor_id: int, content_type: str, link_id: int, user_id: int) -> None:
-    """Remove a link (never the piece). On an NPC a player removes only the links they made."""
-    anchor, link, _ = _spec(anchor_type, content_type)
+    """The GM removes the link (the piece stays). A player removes only their own link to a piece that is purely theirs,
+    and that DELETES the piece (its other links go with it); anything else → 403, the link stays."""
+    anchor, link, creatable = _spec(anchor_type, content_type)
     access = _manager(db, anchor, anchor_id, user_id)
     row = db.query(link.model).filter(link.model.id == link_id,
                                       getattr(link.model, link.anchor_col) == anchor_id).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
-    if not access.unlinks_any and (link.creator_col is None or getattr(row, link.creator_col) != user_id):
-        raise _forbidden("Only the GM can remove a link you did not make")
-    db.delete(row)
-    db.commit()
+    if access.is_gm:
+        db.delete(row)
+        db.commit()
+        return
+    spec = get_type(content_type)
+    piece = db.query(spec.model).filter(spec.model.id == getattr(row, link.content_col)).first()
+    refusal = _player_unlink_refusal(db, link, row, piece, creatable, user_id)
+    if refusal:
+        raise _forbidden(refusal)
+    creatable.delete(db, access.world_id, piece.id, user_id)
 
 
 def _new_link(link: LinkSpec, anchor_id: int, content_id: int, description: Optional[str], user_id: int):
