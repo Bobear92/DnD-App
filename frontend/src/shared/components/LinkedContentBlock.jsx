@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Link2, MapPin, Pencil, Plus, X } from 'lucide-react';
+import { Clock, Link2, MapPin, Pencil, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,12 +8,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import anchorService from '@/shared/anchorService';
 import { useContentScope } from '@/shared/contentScope';
 import locationService from '@/locations/locationService';
+import settingsService from '@/settings/settingsService';
 
 /**
  * What each content type needs from the block — DATA, so a type onboarded later (events T4, NPCs T5) is a row here
  * plus its backend `anchors.CREATABLE` / `ANCHORS` rows, never a second block.
- *   quickFields: what a quick create asks for (the rest is filled in on the piece's own page).
+ *   quickFields: what a quick create asks for (the rest is filled in on the piece's own page). A field is text unless
+ *     it says `type: 'number'` or `type: 'select'` (its choices come from loadOptions, by key).
  *   loadCandidates(scope): what the reader can see of the type, for "Link existing" and "Do you mean …?".
+ *   loadOptions(scope, isGm): optional — { [fieldKey]: [{ value, label }] } for the select fields.
+ *   blockedReason(options, isGm): optional — why nothing can be created right now (shown instead of Create new).
  */
 export const LINKED_TYPES = {
   location: {
@@ -26,6 +30,39 @@ export const LINKED_TYPES = {
     pagePath: (basePath, id) => `${basePath}/locations/${id}`,
     loadCandidates: (scope) => locationService.getLocations(scope),
   },
+  // An event is made dated ("born, 12 AR"). A player sees only the eras shared with them (the server filters the
+  // calendar), and dates an event only in one of those — with none, there is a note instead of Create new.
+  timeline_event: {
+    title: 'Timeline Events',
+    singular: 'event',
+    icon: Clock,
+    quickFields: [
+      { key: 'title', label: 'Title', placeholder: 'e.g. Born' },
+      { key: 'era_id', label: 'Era', type: 'select' },
+      { key: 'year', label: 'Year', type: 'number', placeholder: 'e.g. 12' },
+    ],
+    nameField: 'title',
+    linkPlaceholder: "e.g. Character's birth",
+    pagePath: (basePath, id) => `${basePath}/timeline?event=${id}`,
+    loadCandidates: (scope) => settingsService.getEvents(scope),
+    loadOptions: async (scope) => {
+      const calendar = await settingsService.getCalendar(scope).catch(() => null);
+      return { era_id: (calendar?.eras ?? []).map(e => ({ value: String(e.id), label: `${e.name} (${e.abbreviation})` })) };
+    },
+    blockedReason: (options, isGm) => (options.era_id?.length ? null : isGm
+      ? 'This world has no eras yet. Add one on the Timeline page to date an event.'
+      : 'No era of the calendar is shared with you yet, so an event cannot be dated. Ask the GM to share one.'),
+  },
+};
+
+// A quick field's typed value: a select's id and a number as numbers (commas allowed in a year), text trimmed.
+const fieldValue = (field, raw) => {
+  const text = String(raw ?? '').trim();
+  if (field.type === 'select' || field.type === 'number') {
+    const n = Number(text.replace(/,/g, ''));
+    return text === '' || Number.isNaN(n) ? null : n;
+  }
+  return text;
 };
 
 const EMPTY_FORM = { fields: {}, description: '', existingId: '' };
@@ -43,7 +80,9 @@ const EMPTY_FORM = { fields: {}, description: '', existingId: '' };
  */
 export default function LinkedContentBlock({ anchorType, anchorId, contentType, canManage }) {
   const config = LINKED_TYPES[contentType];
-  const { scope, basePath } = useContentScope();
+  const { scope, basePath, isGm } = useContentScope();
+  // The select fields' choices; null until loaded (a type without loadOptions has none to load).
+  const [options, setOptions] = useState(config.loadOptions ? null : {});
   const [links, setLinks] = useState([]);
   const [mode, setMode] = useState(null); // null | 'create' | 'link'
   const [form, setForm] = useState(EMPTY_FORM);
@@ -58,6 +97,16 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
       .catch(() => { if (!cancelled) setLinks([]); });
     return () => { cancelled = true; };
   }, [anchorType, anchorId, contentType]);
+
+  useEffect(() => {
+    if (!config.loadOptions || !canManage || !scope) return undefined;
+    let cancelled = false;
+    config.loadOptions(scope, isGm).then(o => { if (!cancelled) setOptions(o); })
+      .catch(() => { if (!cancelled) setOptions({}); });
+    return () => { cancelled = true; };
+  }, [config, canManage, scope, isGm]);
+
+  const blocked = options && config.blockedReason ? config.blockedReason(options, isGm) : null;
 
   const open = useCallback((next) => {
     setMode(m => (m === next ? null : next));
@@ -101,7 +150,7 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
 
   const handleCreate = () => run(() => anchorService.create(
     anchorType, anchorId, contentType,
-    Object.fromEntries(config.quickFields.map(f => [f.key, (form.fields[f.key] ?? '').trim()])),
+    Object.fromEntries(config.quickFields.map(f => [f.key, fieldValue(f, form.fields[f.key])])),
     form.description.trim(),
   ));
 
@@ -124,7 +173,11 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
     }
   };
 
-  const quickFilled = config.quickFields.every(f => (form.fields[f.key] ?? '').trim());
+  const quickFilled = config.quickFields.every(f => {
+    const v = fieldValue(f, form.fields[f.key]);
+    return v !== null && v !== '';
+  });
+  const setField = (key, value) => setForm(s => ({ ...s, fields: { ...s.fields, [key]: value } }));
   const Icon = config.icon;
 
   return (
@@ -140,13 +193,19 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
               data-testid={`link-existing-${contentType}`}>
               <Link2 className="h-3 w-3" /> {mode === 'link' ? 'Cancel' : 'Link existing'}
             </Button>
-            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => open('create')}
-              data-testid={`create-${contentType}`}>
-              <Plus className="h-3 w-3" /> {mode === 'create' ? 'Cancel' : 'Create new'}
-            </Button>
+            {!blocked && (
+              <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => open('create')}
+                disabled={options === null} data-testid={`create-${contentType}`}>
+                <Plus className="h-3 w-3" /> {mode === 'create' ? 'Cancel' : 'Create new'}
+              </Button>
+            )}
           </div>
         )}
       </div>
+
+      {canManage && blocked && (
+        <p className="px-4 pt-3 text-xs text-muted-foreground" data-testid={`create-blocked-${contentType}`}>{blocked}</p>
+      )}
 
       {canManage && mode && (
         <div className="p-4 border-b bg-muted/20 space-y-3">
@@ -155,9 +214,21 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
               {config.quickFields.map(f => (
                 <div key={f.key} className="space-y-1">
                   <Label className="text-xs" htmlFor={`quick-${contentType}-${f.key}`}>{f.label} *</Label>
-                  <Input id={`quick-${contentType}-${f.key}`} value={form.fields[f.key] ?? ''} placeholder={f.placeholder}
-                    className="h-8 text-sm"
-                    onChange={e => setForm(s => ({ ...s, fields: { ...s.fields, [f.key]: e.target.value } }))} />
+                  {f.type === 'select' ? (
+                    <Select value={form.fields[f.key] ?? ''} onValueChange={v => setField(f.key, v)}>
+                      <SelectTrigger id={`quick-${contentType}-${f.key}`} className="h-8 text-sm"
+                        data-testid={`quick-${contentType}-${f.key}`}>
+                        <SelectValue placeholder={`Choose an ${f.label.toLowerCase()}…`} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(options?.[f.key] ?? []).map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input id={`quick-${contentType}-${f.key}`} value={form.fields[f.key] ?? ''} placeholder={f.placeholder}
+                      className="h-8 text-sm" inputMode={f.type === 'number' ? 'numeric' : undefined}
+                      onChange={e => setField(f.key, e.target.value)} />
+                  )}
                 </div>
               ))}
               {matches.length > 0 && (
@@ -231,6 +302,7 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
                 <Link to={config.pagePath(basePath, link.content_id)} className="font-medium text-sm hover:underline">
                   {link.name}
                 </Link>
+                {link.summary && <p className="text-xs text-muted-foreground mt-0.5">{link.summary}</p>}
                 {link.description && <p className="text-xs text-muted-foreground italic mt-0.5">{link.description}</p>}
               </div>
               {link.can_edit && (

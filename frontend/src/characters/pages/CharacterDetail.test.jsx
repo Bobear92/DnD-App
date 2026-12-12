@@ -16,9 +16,6 @@ vi.mock('../characterService', () => ({
     moveCharacter: vi.fn(),
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
-    getTimelineEvents: vi.fn(),
-    createTimelineEvent: vi.fn(),
-    removeTimelineEvent: vi.fn(),
     getCharacterNpcs: vi.fn(),
     createCharacterNpc: vi.fn(),
     removeCharacterNpc: vi.fn(),
@@ -186,7 +183,6 @@ describe('CharacterDetail', () => {
     useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
     useAuth.mockReturnValue({ user: { id: 2, username: 'player' } });
     characterService.getCharacterById.mockResolvedValue({ success: true, data: BASE_CHARACTER });
-    characterService.getTimelineEvents.mockResolvedValue({ success: true, data: [] });
     characterService.getCharacterNpcs.mockResolvedValue({ success: true, data: [] });
     settingsService.getCalendar.mockResolvedValue(null);
   });
@@ -2165,110 +2161,6 @@ describe('CharacterDetail', () => {
     });
   });
 
-  describe('Timeline Events card', () => {
-    it('shows empty state when no events are linked', async () => {
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('No timeline events linked to this character.')).toBeInTheDocument());
-    });
-
-    it('shows add event toggle button for character owner', async () => {
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Aldric')).toBeInTheDocument());
-      expect(screen.getByTestId('timeline-events-toggle')).toBeInTheDocument();
-    });
-
-    it('hides add event toggle for non-owner player', async () => {
-      useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
-      useAuth.mockReturnValue({ user: { id: 3, username: 'other' } });
-      characterService.getCharacterById.mockResolvedValue({
-        success: true,
-        data: { ...BASE_CHARACTER, user_id: 2 },
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Aldric')).toBeInTheDocument());
-      expect(screen.queryByTestId('timeline-events-toggle')).not.toBeInTheDocument();
-    });
-
-    it('shows linked event title when events exist', async () => {
-      characterService.getTimelineEvents.mockResolvedValue({
-        success: true,
-        data: [{ id: 20, event_id: 3, event_title: 'Born in Millhaven', era_dates: [], link_description: null }],
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Born in Millhaven')).toBeInTheDocument());
-    });
-
-    it('shows "Unknown date" italic for events with no era_dates', async () => {
-      characterService.getTimelineEvents.mockResolvedValue({
-        success: true,
-        data: [{ id: 20, event_id: 3, event_title: 'Ancient event', era_dates: [], link_description: null }],
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Ancient event')).toBeInTheDocument());
-      expect(screen.getByText('Unknown date')).toBeInTheDocument();
-    });
-
-    it('calls createTimelineEvent with correct args on form submit', async () => {
-      characterService.createTimelineEvent.mockResolvedValue({
-        success: true,
-        data: { id: 21, event_id: 4, event_title: 'Joined the guild', era_dates: [], link_description: null },
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByTestId('timeline-events-toggle')).toBeInTheDocument());
-
-      fireEvent.click(screen.getByTestId('timeline-events-toggle'));
-      fireEvent.change(screen.getByPlaceholderText(/Born in the village/), { target: { value: 'Joined the guild' } });
-      fireEvent.click(screen.getByText('Create Event'));
-
-      await waitFor(() =>
-        expect(characterService.createTimelineEvent).toHaveBeenCalledWith(
-          '1',
-          expect.objectContaining({ title: 'Joined the guild', share_with_campaign: false })
-        )
-      );
-    });
-
-    it('"Share with the whole campaign" on an event sends share_with_campaign (grants, World vs campaign T4)', async () => {
-      characterService.createTimelineEvent.mockResolvedValue({
-        success: true,
-        data: { id: 22, event_id: 5, event_title: 'Met the queen', era_dates: [], link_description: null },
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      fireEvent.click(await screen.findByTestId('timeline-events-toggle'));
-      fireEvent.change(screen.getByPlaceholderText(/Born in the village/), { target: { value: 'Met the queen' } });
-      fireEvent.click(screen.getByLabelText('Share with the whole campaign'));
-      fireEvent.click(screen.getByText('Create Event'));
-      await waitFor(() => expect(characterService.createTimelineEvent).toHaveBeenCalledWith(
-        '1', expect.objectContaining({ title: 'Met the queen', share_with_campaign: true }),
-      ));
-      expect(characterService.createTimelineEvent.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
-    });
-
-    it('calls removeTimelineEvent and removes event from list', async () => {
-      characterService.getTimelineEvents.mockResolvedValue({
-        success: true,
-        data: [{ id: 20, event_id: 3, event_title: 'Born in Millhaven', era_dates: [], link_description: null }],
-      });
-      characterService.removeTimelineEvent.mockResolvedValue({ success: true });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Born in Millhaven')).toBeInTheDocument());
-
-      fireEvent.click(screen.getByTestId('unlink-event-20'));
-      await waitFor(() =>
-        expect(characterService.removeTimelineEvent).toHaveBeenCalledWith('1', 20)
-      );
-      await waitFor(() => expect(screen.queryByText('Born in Millhaven')).not.toBeInTheDocument());
-    });
-  });
-
   // ── Race-granted skill proficiencies on the skill panel ────────────────
   //
   // Existing characters created before this feature may not have race-granted
@@ -3766,7 +3658,6 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'gm' } });
     useAuth.mockReturnValue({ user: { id: 1, username: 'gm' } });
     characterService.getCharacterById.mockResolvedValue({ success: true, data: { ...BASE_CHARACTER, gm_notes: 'x' } });
-    characterService.getTimelineEvents.mockResolvedValue({ success: true, data: [] });
     characterService.getCharacterNpcs.mockResolvedValue({ success: true, data: [] });
   });
 
@@ -3785,18 +3676,28 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     await openNarrativeSubTab('backstory');
     expect(await screen.findByRole('heading', { name: 'Backstory' })).toBeInTheDocument();
     expect(screen.getByText('Related NPCs')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Timeline Events' })).toBeInTheDocument();
+    expect(screen.getByTestId('linked-block-character-timeline_event')).toBeInTheDocument();
     expect(screen.queryByText('Character Portrait')).not.toBeInTheDocument();
     expect(screen.queryByText('Public Notes')).not.toBeInTheDocument();
     expect(screen.queryByText('GM Notes')).not.toBeInTheDocument();
   });
 
-  it('Backstory holds the places of the story: the owner and the GM manage them (player legends T3)', async () => {
+  it.each(['location', 'timeline_event'])(
+    'Backstory holds the %s block of the story: the owner and the GM manage it (player legends T3/T4)',
+    async (contentType) => {
+      renderDetail();
+      await openNarrativeSubTab('backstory');
+      const block = await screen.findByTestId(`linked-block-character-${contentType}`);
+      expect(block).toHaveAttribute('data-anchor', '1');
+      expect(block).toHaveAttribute('data-manage', 'true');
+    });
+
+  it('the sheet has no event form of its own any more — the block is the one create path (T4)', async () => {
     renderDetail();
     await openNarrativeSubTab('backstory');
-    const block = await screen.findByTestId('linked-block-character-location');
-    expect(block).toHaveAttribute('data-anchor', '1');
-    expect(block).toHaveAttribute('data-manage', 'true');
+    await screen.findByTestId('linked-block-character-timeline_event');
+    expect(screen.queryByTestId('timeline-events-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Share with the whole campaign/i)).not.toBeInTheDocument();
   });
 
   it('a player who only sees the character cannot manage its places', async () => {
@@ -3806,6 +3707,7 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     renderDetail();
     await openNarrativeSubTab('backstory');
     expect(await screen.findByTestId('linked-block-character-location')).toHaveAttribute('data-manage', 'false');
+    expect(screen.getByTestId('linked-block-character-timeline_event')).toHaveAttribute('data-manage', 'false');
   });
 
   it('Notes holds the public, personal and GM notes only', async () => {
@@ -3940,7 +3842,6 @@ describe('CharacterDetail — Samurai Elegant Courtier', () => {
     vi.clearAllMocks();
     useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
     useAuth.mockReturnValue({ user: { id: 2, username: 'player' } });
-    characterService.getTimelineEvents.mockResolvedValue({ success: true, data: [] });
     characterService.getCharacterNpcs.mockResolvedValue({ success: true, data: [] });
     settingsService.getCalendar.mockResolvedValue(null);
   });

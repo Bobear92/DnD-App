@@ -280,7 +280,7 @@ class TestErasMustBeThisCampaigns:
         _, h_b, cid_a, cid_b, era_a, era_b = self._setup(client)
         char = client.post("/api/characters", json={"name": "Hero", "race": "Human", "char_class": "Fighter", "campaign_id": cid_b}, headers=h_b)
         assert char.status_code == 201, char.text
-        url = f"/api/characters/{char.json()['id']}/timeline-events"
+        url = f"/api/anchors/character/{char.json()['id']}/timeline_event"
         assert client.post(url, json={"title": "Born", "era_id": era_a, "year": 1}, headers=h_b).status_code == 404
         assert client.post(url, json={"title": "Born", "era_id": era_b, "year": 1}, headers=h_b).status_code == 201
 
@@ -767,11 +767,12 @@ class TestLeakEra:
             assert body["era_id"] is None  # T5: a session's own era id named the hidden era
         char = client.post("/api/characters", json={"name": "Hero", "race": "Human", "char_class": "Fighter",
                                                      "campaign_id": cid}, headers=h_p).json()["id"]
-        r = client.post(f"/api/characters/{char}/timeline-events",
-                        json={"title": "Born", "era_id": hidden, "year": 5, "share_with_campaign": True}, headers=h_gm)
+        # Made by the GM from the player's sheet: its owner sees it (gm/worlds/anchors.py), dated only in shown eras.
+        r = client.post(f"/api/anchors/character/{char}/timeline_event",
+                        json={"title": "Born", "era_id": hidden, "year": 5}, headers=h_gm)
         assert r.status_code == 201, r.text
-        resp = client.get(f"/api/characters/{char}/timeline-events", headers=h_p)
-        assert [d["abbreviation"] for d in resp.json()[0]["era_dates"]] == ["AL"] and "Hidden Age" not in resp.text
+        resp = client.get(f"/api/anchors/character/{char}/timeline_event", headers=h_p)
+        assert resp.json()[0]["summary"] == "104 AL" and "Hidden Age" not in resp.text and "HA" not in resp.text
 
     def test_grant_api_finds_an_eras_world(self, client):
         h_gm, _, _, cid, shown, _ = self._setup(client)
@@ -1032,8 +1033,10 @@ class TestLeakCharacter:
         h_gm, h_p, _, h_o, _, cid = self._two_players(client)
         secret = self._character(client, h_o, cid, "Shadow Vex")
         assert "Shadow Vex" not in client.get(f"/api/characters/campaign/{cid}", headers=h_p).text
-        for path in ("", "/npcs", "/timeline-events"):
+        for path in ("", "/npcs"):
             assert client.get(f"/api/characters/{secret}{path}", headers=h_p).status_code == 403
+        for content_type in ("location", "timeline_event"):
+            assert client.get(f"/api/anchors/character/{secret}/{content_type}", headers=h_p).status_code == 403
         # The owner and the GM always see it
         assert client.get(f"/api/characters/{secret}", headers=h_o).status_code == 200
         assert client.get(f"/api/characters/{secret}", headers=h_gm).status_code == 200

@@ -45,6 +45,14 @@ vi.mock('@/shared/revealService', () => ({
   default: { getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn() },
 }));
 
+// The history list has its own tests; here we only check who opens it and for which event.
+vi.mock('@/shared/components/RevisionHistory', () => ({
+  default: ({ worldId, contentType, contentId, isGm }) => (
+    <div data-testid="revision-history" data-world={worldId} data-type={contentType} data-id={contentId}
+      data-gm={String(isGm)} />
+  ),
+}));
+
 import settingsService from '../../settings/settingsService';
 import npcService from '../../npcs/npcService';
 import locationService from '../../locations/locationService';
@@ -88,10 +96,10 @@ const HIDDEN_EVENT = {
   gm_notes: null, is_shared: false, created_at: '2026-01-01T00:00:00',
 };
 
-function renderPage(campaign = { id: 1, name: 'Test', userRole: 'gm' }) {
+function renderPage(campaign = { id: 1, name: 'Test', userRole: 'gm' }, url = '/campaigns/1/timeline') {
   useCampaign.mockReturnValue({ campaign });
   return render(
-    <MemoryRouter initialEntries={['/campaigns/1/timeline']}>
+    <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/campaigns/:campaignId/timeline" element={<TimelinePage />} />
       </Routes>
@@ -585,5 +593,97 @@ describe('TimelinePage — sharing (grants)', () => {
     fireEvent.click(await screen.findByText('New Event'));
     expect(await screen.findByText(/shared with no one/)).toBeInTheDocument();
     expect(screen.queryByText('Visible to players')).not.toBeInTheDocument();
+  });
+});
+
+// ── A player edits and deletes the events they may (player legends T4) ───────────────────────────────────────────
+
+describe('TimelinePage — a player\'s own events', () => {
+  const PLAYER = { id: 1, name: 'Test', userRole: 'player' };
+  const MINE = { ...POINT_EVENT, is_shared: null, can_edit: true, can_delete: true,
+    editable_fields: ['day', 'era_id', 'title', 'year'] };
+  const THEIRS = { ...SPAN_EVENT, is_shared: null, gm_notes: null, can_edit: false, can_delete: false,
+    editable_fields: [] };
+
+  beforeEach(() => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([MINE, THEIRS]);
+  });
+
+  it('shows Edit and Delete only on the events the server says they may change — and never Visibility', async () => {
+    renderPage(PLAYER);
+    await screen.findByText('The Founding');
+    expect(screen.getAllByText('Edit')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Delete The Founding' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete The Long War' })).toBeNull();
+    expect(screen.queryByText('Visibility')).toBeNull();
+  });
+
+  it('the edit dialog holds only the fields they may change, and saves through the same update', async () => {
+    settingsService.updateEvent.mockResolvedValue({});
+    renderPage(PLAYER);
+    await screen.findByText('The Founding');
+    fireEvent.click(screen.getByText('Edit'));
+    await screen.findByText('Edit Timeline Event');
+    expect(screen.queryByPlaceholderText('What happened?')).toBeNull(); // the description section is not theirs
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsService.updateEvent).toHaveBeenCalled());
+    const payload = settingsService.updateEvent.mock.calls[0][2];
+    expect(payload.title).toBe('The Founding');
+    expect(payload).not.toHaveProperty('description');
+  });
+
+  it('deletes after a confirm, and shows the server\'s refusal', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    settingsService.deleteEvent.mockRejectedValue({ response: { data: { detail: 'Someone else has changed this event' } } });
+    renderPage(PLAYER);
+    await screen.findByText('The Founding');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete The Founding' }));
+    expect(await screen.findByText(/Someone else has changed this event/)).toBeInTheDocument();
+    expect(settingsService.deleteEvent).toHaveBeenCalledWith('1', 10);
+    window.confirm.mockRestore();
+  });
+
+  it('a GM previewing player view gets no controls, even though the server lets the GM edit everything', async () => {
+    settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, can_edit: true, can_delete: true }]);
+    renderPage();
+    await screen.findByText('The Founding');
+    fireEvent.click(screen.getByRole('button', { name: /player view/i }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete The Founding' })).toBeNull());
+  });
+
+  it('?event= — linked from a sheet or an NPC — opens that event', async () => {
+    renderPage(PLAYER, '/campaigns/1/timeline?event=10');
+    await screen.findByText('The Founding');
+    await waitFor(() => expect(settingsService.getEventNpcs).toHaveBeenCalledWith('1', 10));
+    expect(settingsService.getEventNpcs).not.toHaveBeenCalledWith('1', 11);
+  });
+});
+
+describe('TimelinePage — event history (player legends T4 QA)', () => {
+  it('the GM opens any event\'s history, with Restore', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
+    renderPage();
+    await screen.findByText('The Founding');
+    fireEvent.click(screen.getByRole('button', { name: 'History of The Founding' }));
+    const history = await screen.findByTestId('revision-history');
+    expect(history).toHaveAttribute('data-world', '7');
+    expect(history).toHaveAttribute('data-type', 'timeline_event');
+    expect(history).toHaveAttribute('data-id', '10');
+    expect(history).toHaveAttribute('data-gm', 'true');
+  });
+
+  it('a player reads the history of an event they can edit, and of no other', async () => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([
+      { ...POINT_EVENT, is_shared: null, can_edit: true, can_delete: false, editable_fields: ['title'] },
+      { ...SPAN_EVENT, is_shared: null, gm_notes: null, can_edit: false, can_delete: false, editable_fields: [] },
+    ]);
+    renderPage({ id: 1, name: 'Test', userRole: 'player' });
+    await screen.findByText('The Founding');
+    expect(screen.queryByRole('button', { name: 'History of The Long War' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'History of The Founding' }));
+    expect(await screen.findByTestId('revision-history')).toHaveAttribute('data-gm', 'false');
   });
 });

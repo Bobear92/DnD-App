@@ -166,8 +166,11 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
         sections={
             "description": ("What happened", ("description",)),
         },
-        # The date is the GM's for now; a player dates an event only in eras shared with them (ticket T4).
-        player_piece_fields=("title",),
+        # The date is part of the piece: a player with can_edit dates it, but only in eras shared with them — the
+        # `references` check refuses a hidden era, and timeline/service.py refuses re-dating inside one (T4).
+        # absolute_year / end_absolute_year are computed, never written.
+        player_piece_fields=("title", "era_id", "year", "month_order", "day",
+                             "end_era_id", "end_year", "end_month_order", "end_day"),
         references={"era_id": "era", "end_era_id": "era"},
     ),
     # A session note belongs to one campaign: it is shared with that campaign or its players, never another campaign.

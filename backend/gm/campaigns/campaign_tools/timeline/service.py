@@ -14,6 +14,7 @@ from gm.campaigns.campaign_tools.calendar.models import CampaignCalendar, Calend
 from gm.campaigns.campaign_tools.calendar.service import era_to_absolute, absolute_to_era
 from gm.campaigns.campaign_tools.npcs.models import NPC
 from gm.worlds import visibility as vis  # a module import: visibility imports this package's models
+from gm.worlds import revisions
 from gm.campaigns.campaign_tools.locations.models import Location
 
 
@@ -97,7 +98,55 @@ def _event_dict(event: TimelineEvent, dating: EraDating, view: "vis.ContentView"
     data["end_era_id"] = dating.era_id(event.end_era_id)
     data["era_dates"] = dating.dates(event.absolute_year, event.month_order, event.day)
     data["is_shared"] = (event.id in shared) if shared is not None else None
+    # Player editing (docs/tickets/player-legend-editing.md T4): whether this reader may edit it and — for a player —
+    # exactly which fields (derived from the registry; update_event enforces the same set). Its creator may delete it
+    # until someone else has changed it; the GM always may.
+    data["can_edit"] = view.can_edit(event.id)
+    data["editable_fields"] = None if view.is_gm else sorted(view.editable_fields(event.id))
+    data["can_delete"] = view.is_gm or (
+        event.created_by_user_id == view.user_id and view.can_see(event.id)
+        and player_delete_refusal(view.db, event, view.user_id) is None)
     return data
+
+
+def player_delete_refusal(db: Session, event: TimelineEvent, user_id: int) -> Optional[str]:
+    """Why this player may not delete the event, or None: only its creator, and only until someone else — the GM or
+    another player — has changed it (Robert, 2026-12-11; the same rule as a location)."""
+    if event.created_by_user_id != user_id:
+        return "Only the GM or the player who made this event can delete it"
+    if revisions.edited_by_others(db, "timeline_event", event.id, user_id):
+        return "Someone else has changed this event since you made it; ask the GM to delete it"
+    return None
+
+
+def quick_create_values(db: Session, world_id: int, values: dict, user_id: int, is_gm: bool) -> dict:
+    """The quick-create hook for gm/worlds/anchors.py: an event made from a starting point is dated, and a player dates
+    it only in an era shared with them (403 otherwise). Adds the computed absolute year."""
+    if not is_gm:
+        vis.content_view(db, user_id, world_id, "era", "player").require(values["era_id"])
+    return {**values, "absolute_year": _resolve_absolute_year(db, world_id, values["era_id"], values["year"])}
+
+
+def link_summary(db: Session, event: TimelineEvent, user_id: int, role: str) -> Optional[str]:
+    """The event's date in the eras this reader may see ("12 AR · 1,412 DR"), for a starting point's list."""
+    dates = EraDating(db, event.world_id, user_id, role).dates(event.absolute_year, event.month_order, event.day)
+    return " · ".join(f"{d.year:,} {d.abbreviation or d.era_name}" for d in dates) or None
+
+
+_START_DATE = ("era_id", "year", "month_order", "day")
+_END_DATE = ("end_era_id", "end_year", "end_month_order", "end_day")
+
+
+def _require_player_dating(db: Session, event: TimelineEvent, changes: dict, user_id: int, role: str) -> None:
+    """A player never re-dates an event inside an era hidden from them: when they change any part of a date, its era
+    (as it stands after the change) must be shared with them. require_editable has already refused naming a hidden
+    era; this catches changing the year of an event whose era they cannot see."""
+    era_view = vis.content_view(db, user_id, event.world_id, "era", role)
+    for fields, era_field in ((_START_DATE, "era_id"), (_END_DATE, "end_era_id")):
+        era_id = changes.get(era_field, getattr(event, era_field))
+        if set(changes) & set(fields) and era_id is not None and not era_view.can_see(era_id):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                                detail="This event is dated in an era not shared with you; ask the GM to change it")
 
 
 def _event_to_response(db: Session, event: TimelineEvent, user_id: int, role: str) -> dict:
@@ -217,34 +266,52 @@ def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) ->
         end_absolute_year=end_absolute_year,
     )
     db.add(event)
+    db.flush()
     if share_with is not None:
         # Created from a link card with "share with this campaign" ticked: shared, all of it, with that campaign.
-        db.flush()
         vis.grant_everything(db, world_id, "timeline_event", event.id, "campaign", share_with)
+    revisions.record_revision(db, "timeline_event", event, user_id)  # every save of world content is history
     db.commit()
     db.refresh(event)
     return _event_to_response(db, event, user_id, "gm")
 
 
 def update_event(db: Session, world_id: int, event_id: int, data: EventUpdate, user_id: int) -> dict:
-    _require_gm(db, world_id, user_id)
+    """The GM, or a player the GM gave edit rights to (one they made from their character or legend gets them): they
+    change only the title, the date and the sections they can see (visibility.require_editable), dating it only in eras
+    shared with them. Every save is a revision."""
+    role = _require_member(db, world_id, user_id)
     event = _get_event_or_404(db, world_id, event_id)
+    view = vis.content_view(db, user_id, world_id, "timeline_event", role)
+    seen = None if view.is_gm else _event_dict(event, EraDating(db, world_id, user_id, role), view, None)
+    fields = vis.require_editable(view, event_id, data.model_dump(exclude_unset=True), seen)
+    if not view.is_gm:
+        _require_player_dating(db, event, fields, user_id, role)
 
-    for field, value in data.model_dump(exclude_unset=True).items():
+    before = revisions.snapshot(event)
+    for field, value in fields.items():
         setattr(event, field, value)
 
     # Recompute both absolute years in case era or year fields changed
     event.absolute_year = _resolve_absolute_year(db, world_id, event.era_id, event.year)
     event.end_absolute_year = _resolve_absolute_year(db, world_id, event.end_era_id, event.end_year)
 
+    revisions.record_revision(db, "timeline_event", event, user_id, before)
     db.commit()
     db.refresh(event)
-    return _event_to_response(db, event, user_id, "gm")
+    return _event_to_response(db, event, user_id, role)
 
 
 def delete_event(db: Session, world_id: int, event_id: int, user_id: int) -> None:
-    _require_gm(db, world_id, user_id)
+    """The GM, or the player who made it while nobody else has changed it (a real delete: its history keeps the last
+    text, readable by the GM)."""
+    role = _require_member(db, world_id, user_id)
     event = _get_event_or_404(db, world_id, event_id)
+    if role != "gm":
+        vis.content_view(db, user_id, world_id, "timeline_event", role).require(event_id)
+        refusal = player_delete_refusal(db, event, user_id)
+        if refusal:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal)
     vis.delete_grants(db, "timeline_event", event.id)
     db.delete(event)
     db.commit()

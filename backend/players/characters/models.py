@@ -83,6 +83,8 @@ class CharacterTimelineEvent(Base):
     character_id = Column(Integer, ForeignKey("characters.id", ondelete="CASCADE"), nullable=False, index=True)
     event_id = Column(Integer, ForeignKey("timeline_events.id", ondelete="CASCADE"), nullable=False)
     description = Column(Text, nullable=True)
+    # Who made the link (gm/worlds/anchors.py): a player removes only their own. NULL = made before this was recorded.
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

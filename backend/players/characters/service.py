@@ -7,7 +7,6 @@ from typing import List
 from players.characters.models import Character, CharacterLocation, CharacterTimelineEvent, CharacterNpc
 from players.characters.schemas import (
     CharacterCreate, CharacterUpdate, CharacterGmUpdate,
-    CharacterTimelineEventCreate, CharacterTimelineEventResponse,
     CharacterNpcCreate, CharacterNpcResponse, CharacterResponse,
     CharacterMoveRequest, CharacterMovePreview,
     RestRequest, RestResponse, RestResultItem, InitiativeOption, InitiativeOptionsItem,
@@ -15,8 +14,6 @@ from players.characters.schemas import (
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, CHARACTER_IMAGE, MUSIC
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.campaigns.schemas import CampaignListItem
-from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
-from gm.campaigns.campaign_tools.timeline.service import EraDating, _resolve_absolute_year
 from gm.worlds.access import world_of_campaign, world_role
 from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
 from gm.campaigns.service import require_campaign_active
@@ -443,7 +440,8 @@ def move_character(db: Session, character_id: int, data: CharacterMoveRequest, u
     for link in db.query(CharacterNpc).filter(CharacterNpc.character_id == character.id).all():
         db.add(CharacterNpc(character_id=copy.id, npc_id=link.npc_id, description=link.description))
     for link in db.query(CharacterTimelineEvent).filter(CharacterTimelineEvent.character_id == character.id).all():
-        db.add(CharacterTimelineEvent(character_id=copy.id, event_id=link.event_id, description=link.description))
+        db.add(CharacterTimelineEvent(character_id=copy.id, event_id=link.event_id, description=link.description,
+                                      created_by_user_id=link.created_by_user_id))
     for link in db.query(CharacterLocation).filter(CharacterLocation.character_id == character.id).all():
         db.add(CharacterLocation(character_id=copy.id, location_id=link.location_id, description=link.description,
                                  created_by_user_id=link.created_by_user_id))
@@ -524,109 +522,6 @@ def delete_character_music(db: Session, character_id: int, user_id: int, is_admi
         db.refresh(character)
     return _serialize(character, world_id, is_gm, is_owner,
                       shared=_is_shared(db, world_id, character.id) if is_gm else None)
-
-
-# ── Character timeline events ─────────────────────────────────────────────────
-
-def get_character_timeline_events(db: Session, character_id: int, user_id: int, is_admin: bool) -> List[CharacterTimelineEventResponse]:
-    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-    _require_readable(db, character, world_id, user_id, is_gm, is_owner)
-
-    role = "gm" if is_gm else "player"
-    event_view = content_view(db, user_id, world_id, "timeline_event", role)
-    dating = EraDating(db, world_id, user_id, role)
-    links = db.query(CharacterTimelineEvent).filter(
-        CharacterTimelineEvent.character_id == character_id
-    ).all()
-
-    result = []
-    for link in links:
-        event = db.query(TimelineEvent).filter(TimelineEvent.id == link.event_id).first()
-        if not event or not event_view.can_see(event.id):
-            continue
-        era_dates = dating.dates(event.absolute_year, event.month_order, event.day)
-        result.append(CharacterTimelineEventResponse(
-            id=link.id,
-            character_id=link.character_id,
-            event_id=link.event_id,
-            event_title=event.title,
-            era_dates=era_dates,
-            link_description=link.description,
-            created_at=link.created_at,
-        ))
-    return result
-
-
-def create_character_timeline_event(
-    db: Session, character_id: int, data: CharacterTimelineEventCreate, user_id: int, is_admin: bool
-) -> CharacterTimelineEventResponse:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-
-    if not (is_gm or is_owner):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can add timeline events")
-    _require_not_frozen(character)
-
-    world_id = world_of_campaign(db, character.campaign_id)
-    absolute_year = _resolve_absolute_year(db, world_id, data.era_id, data.year)
-
-    event = TimelineEvent(
-        world_id=world_id,
-        title=data.title,
-        description=data.description,
-        era_id=data.era_id,
-        year=data.year,
-        month_order=data.month_order,
-        day=data.day,
-        absolute_year=absolute_year,
-    )
-    db.add(event)
-    db.flush()
-    # A player who writes an event into their character's story sees all of it; optionally so does their campaign.
-    # (The GM sees everything anyway.) The same rule as a character's NPCs.
-    grantees = [] if is_gm else [("user", user_id)]
-    if data.share_with_campaign:
-        grantees.append(("campaign", character.campaign_id))
-    for grantee_type, grantee_id in grantees:
-        grant_everything(db, world_id, "timeline_event", event.id, grantee_type, grantee_id)
-
-    link = CharacterTimelineEvent(
-        character_id=character_id,
-        event_id=event.id,
-        description=data.link_description,
-    )
-    db.add(link)
-    db.commit()
-    db.refresh(link)
-
-    era_dates = EraDating(db, world_id, user_id, "gm" if is_gm else "player").dates(
-        absolute_year, data.month_order, data.day)
-    return CharacterTimelineEventResponse(
-        id=link.id,
-        character_id=link.character_id,
-        event_id=link.event_id,
-        event_title=event.title,
-        era_dates=era_dates,
-        link_description=link.description,
-        created_at=link.created_at,
-    )
-
-
-def remove_character_timeline_event(db: Session, character_id: int, link_id: int, user_id: int, is_admin: bool) -> None:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-
-    if not (is_gm or is_owner):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can remove timeline events")
-    _require_not_frozen(character)
-
-    link = db.query(CharacterTimelineEvent).filter(
-        CharacterTimelineEvent.id == link_id,
-        CharacterTimelineEvent.character_id == character_id,
-    ).first()
-    if not link:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Timeline event link not found")
-
-    db.delete(link)
-    db.commit()
 
 
 # ── Character NPCs ────────────────────────────────────────────────────────────

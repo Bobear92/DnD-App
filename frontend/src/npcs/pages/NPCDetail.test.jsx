@@ -156,63 +156,6 @@ describe('NPCDetail — render', () => {
   });
 });
 
-describe('NPCDetail — Timeline Events card', () => {
-  it('GM view always shows Timeline Events card — empty state when no events', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    settingsService.getEventsForNpc.mockResolvedValue([]);
-    renderDetail();
-    await waitFor(() => {
-      expect(screen.getByText('Timeline Events')).toBeTruthy();
-    });
-    expect(screen.getByText('No timeline events linked to this NPC.')).toBeTruthy();
-  });
-
-  it('GM view shows event titles and era dates', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 1, title: 'The Heist', is_shared: true, era_dates: [{ era_id: 1, year: 412, abbreviation: 'AE' }] },
-    ]);
-    renderDetail();
-    await waitFor(() => {
-      expect(screen.getByText('The Heist')).toBeTruthy();
-    });
-    expect(screen.getByText(/412.*AE/)).toBeTruthy();
-  });
-
-  it('GM view shows Not shared badge for unshared events', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 2, title: 'Secret Meeting', is_shared: false, era_dates: [] },
-    ]);
-    renderDetail();
-    await waitFor(() => {
-      expect(screen.getByText('Secret Meeting')).toBeTruthy();
-    });
-    expect(screen.getByText('Not shared')).toBeTruthy();
-  });
-
-  it('player view hides Timeline Events card when no events', async () => {
-    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
-    settingsService.getEventsForNpc.mockResolvedValue([]);
-    renderDetail();
-    await waitFor(() => {
-      expect(screen.getByText('Prince Thep')).toBeTruthy();
-    });
-    expect(screen.queryByText('Timeline Events')).toBeNull();
-  });
-
-  it('player view shows Timeline Events card when events exist', async () => {
-    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
-    settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 1, title: 'The Coronation', is_shared: true, era_dates: [{ era_id: 1, year: 100, abbreviation: 'CR' }] },
-    ]);
-    renderDetail();
-    await waitFor(() => {
-      expect(screen.getByText('The Coronation')).toBeTruthy();
-    });
-  });
-});
-
 describe('NPCDetail — Sessions card', () => {
   it('GM view always shows Sessions card — empty state when no sessions', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
@@ -260,107 +203,25 @@ describe('NPCDetail — Sessions card', () => {
   });
 });
 
-describe('NPCDetail — Timeline Events link/create/remove', () => {
-  it('GM view shows + toggle button in timeline events card header', async () => {
+describe('NPCDetail — events of the NPC\'s story (player legends T4)', () => {
+  it('the GM manages them through the shared block — no event form of the page\'s own', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
-    await waitFor(() => screen.getByTestId('timeline-events-toggle'));
-    expect(screen.getByTestId('timeline-events-toggle')).toBeTruthy();
+    const block = await screen.findByTestId('linked-block-npc-timeline_event');
+    expect(block).toHaveAttribute('data-anchor', '1');
+    expect(block).toHaveAttribute('data-manage', 'true');
+    expect(screen.queryByTestId('timeline-events-toggle')).not.toBeInTheDocument();
   });
 
-  it('player view does not show + toggle button', async () => {
+  it('a player manages them only with edit rights on the NPC (their legend)', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: false, editable_fields: [] });
+    const { unmount } = renderDetail();
+    expect(await screen.findByTestId('linked-block-npc-timeline_event')).toHaveAttribute('data-manage', 'false');
+    unmount();
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, editable_fields: ['name'] });
     renderDetail();
-    await waitFor(() => expect(screen.getByText('Prince Thep')).toBeTruthy());
-    expect(screen.queryByTestId('timeline-events-toggle')).toBeNull();
-  });
-
-  it('clicking + button shows Link existing / Create new mode toggle', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    renderDetail();
-    await waitFor(() => screen.getByTestId('timeline-events-toggle'));
-    fireEvent.click(screen.getByTestId('timeline-events-toggle'));
-    await waitFor(() => {
-      expect(screen.getByText('Link existing')).toBeTruthy();
-      expect(screen.getByText('Create new')).toBeTruthy();
-    });
-  });
-
-  it('create new mode shows title input and Create & Link button', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    renderDetail();
-    await waitFor(() => screen.getByTestId('timeline-events-toggle'));
-    fireEvent.click(screen.getByTestId('timeline-events-toggle'));
-    await waitFor(() => screen.getByText('Create new'));
-    fireEvent.click(screen.getByText('Create new'));
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText('What happened?')).toBeTruthy();
-      expect(screen.getByText('Create & Link')).toBeTruthy();
-    });
-  });
-
-  it('Create & Link button is disabled when title is empty', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    renderDetail();
-    await waitFor(() => screen.getByTestId('timeline-events-toggle'));
-    fireEvent.click(screen.getByTestId('timeline-events-toggle'));
-    await waitFor(() => screen.getByText('Create new'));
-    fireEvent.click(screen.getByText('Create new'));
-    await waitFor(() => screen.getByText('Create & Link'));
-    const btn = screen.getByText('Create & Link').closest('button');
-    expect(btn.disabled).toBe(true);
-  });
-
-  it('calls createEvent then addEventNpc and reloads on Create & Link', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    settingsService.createEvent.mockResolvedValue({ id: 77, title: 'The Ambush' });
-    settingsService.getEventsForNpc
-      .mockResolvedValueOnce([])
-      .mockResolvedValue([{ id: 77, title: 'The Ambush', is_shared: false, era_dates: [] }]);
-    renderDetail();
-    await waitFor(() => screen.getByTestId('timeline-events-toggle'));
-    fireEvent.click(screen.getByTestId('timeline-events-toggle'));
-    await waitFor(() => screen.getByText('Create new'));
-    fireEvent.click(screen.getByText('Create new'));
-    await waitFor(() => screen.getByPlaceholderText('What happened?'));
-    fireEvent.change(screen.getByPlaceholderText('What happened?'), { target: { value: 'The Ambush' } });
-    fireEvent.click(screen.getByText('Create & Link'));
-    await waitFor(() => {
-      expect(settingsService.createEvent).toHaveBeenCalledWith(
-        '1',
-        expect.objectContaining({ title: 'The Ambush' })
-      );
-      // The share box was left unticked: the event is shared with no one
-      expect(settingsService.createEvent.mock.calls[0][1]).not.toHaveProperty('share_with_campaign_id');
-      expect(settingsService.addEventNpc).toHaveBeenCalledWith('1', 77, { npc_id: 1 });
-    });
-    await waitFor(() => expect(screen.getByText('The Ambush')).toBeTruthy());
-  });
-
-  it('clicking unlink button calls getEventNpcs then removeEventNpc', async () => {
-    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
-    settingsService.getEventsForNpc
-      .mockResolvedValueOnce([{ id: 5, title: 'The Battle', is_shared: true, era_dates: [] }])
-      .mockResolvedValue([]);
-    settingsService.getEventNpcs.mockResolvedValue([{ id: 11, event_id: 5, npc_id: 1 }]);
-    renderDetail();
-    await waitFor(() => screen.getByText('The Battle'));
-    fireEvent.click(screen.getByTestId('unlink-event-5'));
-    await waitFor(() => {
-      expect(settingsService.getEventNpcs).toHaveBeenCalledWith('1', 5);
-      expect(settingsService.removeEventNpc).toHaveBeenCalledWith('1', 5, 11);
-    });
-    await waitFor(() => expect(screen.queryByText('The Battle')).toBeNull());
-  });
-
-  it('player view does not show unlink button on events', async () => {
-    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
-    settingsService.getEventsForNpc.mockResolvedValue([
-      { id: 5, title: 'The Battle', is_shared: true, era_dates: [] },
-    ]);
-    renderDetail();
-    await waitFor(() => screen.getByText('The Battle'));
-    expect(screen.queryByTestId('unlink-event-5')).toBeNull();
+    expect(await screen.findByTestId('linked-block-npc-timeline_event')).toHaveAttribute('data-manage', 'true');
   });
 });
 
@@ -377,7 +238,7 @@ describe('NPCDetail — campaign mode', () => {
     renderDetail();
     await screen.findByText('Prince Thep');
     expect(screen.queryByText('Combat Stats')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Timeline Events').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('linked-block-npc-timeline_event')).toBeInTheDocument();
   });
 });
 

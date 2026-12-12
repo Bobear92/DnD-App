@@ -41,6 +41,9 @@ class TimelineEventNPC(Base):
     event_id = Column(Integer, ForeignKey("timeline_events.id", ondelete="CASCADE"), nullable=False, index=True)
     npc_id = Column(Integer, ForeignKey("npcs.id", ondelete="CASCADE"), nullable=False)
     description = Column(Text, nullable=True)
+    # Who made the link (gm/worlds/anchors.py): on a legend a player removes only their own. NULL = the GM's route, or
+    # made before this was recorded.
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

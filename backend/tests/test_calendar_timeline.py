@@ -1221,41 +1221,6 @@ class TestCampaignDates:
         assert a["current_era_id"] is None and a["current_year"] == 5
 
 
-# ── Character timeline events are shared by grants (T4) ───────────────────────
-
-class TestCharacterTimelineEventGrants:
-    def _setup(self, client):
-        gm_h, _ = make_user(client, 1)
-        p_h, p_id = make_user(client, 2)
-        q_h, q_id = make_user(client, 3)
-        cid = make_campaign(client, gm_h)
-        invite_player(client, gm_h, cid, p_id)
-        invite_player(client, gm_h, cid, q_id)
-        char = client.post("/api/characters", json={"name": "Hero", "race": "Human", "char_class": "Fighter",
-                                                     "campaign_id": cid}, headers=p_h)
-        assert char.status_code == 201, char.text
-        return gm_h, p_h, q_h, cid, char.json()["id"]
-
-    def _add(self, client, h, char, **fields):
-        r = client.post(f"/api/characters/{char}/timeline-events", json={"title": "Born", **fields}, headers=h)
-        assert r.status_code == 201, r.text
-        return r.json()["event_id"]
-
-    def test_the_player_who_writes_it_sees_it_and_no_one_else(self, client):
-        gm_h, p_h, q_h, cid, char = self._setup(client)
-        e = self._add(client, p_h, char, description="In a storm")
-        mine = client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=p_h)
-        assert mine.status_code == 200 and mine.json()["description"] == "In a storm"
-        assert client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=q_h).status_code == 403
-        assert [x["event_id"] for x in client.get(f"/api/characters/{char}/timeline-events", headers=p_h).json()] == [e]
-
-    def test_share_with_campaign(self, client):
-        gm_h, p_h, q_h, cid, char = self._setup(client)
-        e = self._add(client, p_h, char, share_with_campaign=True)
-        assert client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=q_h).status_code == 200
-
-    def test_a_gm_written_event_is_shared_with_no_one(self, client):
-        gm_h, p_h, q_h, cid, char = self._setup(client)
-        e = self._add(client, gm_h, char)
-        assert client.get(f"/api/gm/campaigns/{cid}/timeline/{e}", headers=p_h).status_code == 403
-        assert client.get(f"/api/characters/{char}/timeline-events", headers=p_h).json() == []
+# ── Character timeline events: the shared create path (gm/worlds/anchors.py) ─────────────────────────────────
+# Who sees an event made from a character sheet, and its dating rules, are tested once for every starting point in
+# tests/test_anchors.py (player legends T4). The old /api/characters/{id}/timeline-events routes are gone.

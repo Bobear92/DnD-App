@@ -3,14 +3,14 @@ session_id: 0bd838fb-b647-445f-94c4-aafcfd8ee114
 title: Player legends T3 shared create path
 date: 2026-12-11
 started: 13:53
-branch: feature/unlink-deletes-own
+branch: main
 area: campaign-tools
 tags: [build, qa, campaign-tools, worlds, visibility, player-editing, starting-points, narrative-tab, migration, security, worldbuilding-demo]
 issues: []
 summary: One create path from a character or legend NPC; player delete/unlink only of their untouched pieces
-turns: 12
+turns: 14
 stepped_in: true
-last_uuid: 4e84df4a-b22a-48f1-b314-943e87923f2b
+last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 ---
 
 # Player legends T3 shared create path
@@ -261,3 +261,32 @@ last_uuid: 4e84df4a-b22a-48f1-b314-943e87923f2b
 > - A registry test now fails any future link table that doesn't r …
 
 **Files edited:** `backend/migrations/versions/e3a7c9d1f5b8_character_location_link_creator.py` · **Commands run:** 10
+
+### 13. 2026-12-11 16:48
+
+**Robert:**
+> Yep everything works. 
+> /ship-it
+
+**Claude:**
+> The unlink rule is shipped: `main` is at **`483afd6`**, pushed, and the feature branch is deleted.
+> 
+> - **Tests:** the full frontend suite passed (4188), and the affected backend test files passed (327). I didn't rerun the whole backend suite for this change.
+> - **Feat-coverage check:** passed.
+> - **Database:** `alembic check` shows the migration matches the models.
+> - **In the app:** you confirmed the new rule works.
+> - **Docs:** the session log, the ticket and the reference docs record your option-3 rule.
+> 
+> Player legends now stand at 3 of 6, with T4 (timeline events) next. Per the ticket notes, T4 adds a third content type to the shared create path. It also has to give the sheet's event links a "made by" column and give events the same delete rule; the registry test fails until it does.
+
+**Commands run:** 2
+
+### 14. 2026-12-11 16:50
+
+**Robert:**
+> okay we will do this in a new session
+
+**Claude:**
+> Sounds good. Everything from this session is on `main` at `483afd6`, and the ticket says where T4 starts.
+> 
+> In the new session, start with "let's begin T4" and it will pick up from `docs/tickets/player-legend-editing.md`.

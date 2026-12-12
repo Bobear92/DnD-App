@@ -142,35 +142,6 @@ const characterService = {
     }
   },
 
-  // ── Timeline events ────────────────────────────────────────────────────────
-
-  getTimelineEvents: async (characterId) => {
-    try {
-      const response = await api.get(`/${characterId}/timeline-events`);
-      return { success: true, data: response.data };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to fetch timeline events' };
-    }
-  },
-
-  createTimelineEvent: async (characterId, eventData) => {
-    try {
-      const response = await api.post(`/${characterId}/timeline-events`, eventData);
-      return { success: true, data: response.data };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to create timeline event' };
-    }
-  },
-
-  removeTimelineEvent: async (characterId, linkId) => {
-    try {
-      await api.delete(`/${characterId}/timeline-events/${linkId}`);
-      return { success: true };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to remove timeline event' };
-    }
-  },
-
   // ── NPCs ───────────────────────────────────────────────────────────────────
 
   getCharacterNpcs: async (characterId) => {

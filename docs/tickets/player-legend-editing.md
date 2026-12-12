@@ -14,7 +14,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 3/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
+**Status:** 4/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -144,7 +144,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   `created_by_user_id` (migration e3a7c9d1f5b8). **T4/T5: `character_timeline_events` and `character_npcs` (and
   `timeline_event_npcs` / `npc_relationships`) need the same column** — the registry test fails a `LinkSpec` without one.
 
-## T4 — Timeline events onto the shared path  ⬜
+## T4 — Timeline events onto the shared path  ✅ (built; in-app QA pending)
 - deps: T3 (should be data entry: an `ANCHORS` row entry + the block's type config. If not, stop and re-grill)
 - scope: timeline events from both starting points through `create_from_anchor`; the era must be visible to the player
   (else 403; with no era shared, a note instead of the add button); `create_character_timeline_event` becomes a call to
@@ -152,6 +152,19 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   GM create-event form are replaced by the block.
 - guard: the parametrised matrix gains event × both, plus an event in an unshared era → 403.
 - done: the player adds "born, 12 AR" from their sheet and from their legend; with no era shared they see the note.
+
+- built as: a `CREATABLE["timeline_event"]` row (quick fields title + era_id + year) and a `LinkSpec` per `ANCHORS` row
+  (`character_timeline_events`, `timeline_event_npcs`, both given `created_by_user_id` — migration f4b8d2a6c9e1). **Not
+  pure data entry:** `CreatableType` gained two generic hooks, `prepare` (the era must be shared with a player; computes
+  `absolute_year`) and `summary` (the date under the name in the list), and `LINKED_TYPES` gained `type: 'select'`
+  fields, `loadOptions` and `blockedReason` (the no-era note). No event-specific branch in anchors.py or the block.
+  The sheet's `/api/characters/{id}/timeline-events` routes are DELETED (not wrapped): the block is the one path.
+  Events have no page of their own: the block links to `…/timeline?event=<id>`, which opens it; TimelinePage shows a
+  player Edit / Delete from `can_edit` / `can_delete` (now on `EventListItem` too) and its dialog only their
+  `editable_fields`. The date fields are player-editable piece fields; `timeline/service.py` refuses re-dating inside
+  an era hidden from the player. The GM's own event create now writes a first revision.
+- **For T5:** NPC quick create needs only `name`, so no `prepare`; `character_npcs` and `npc_relationships` still need
+  `created_by_user_id`.
 
 ## T5 — NPCs onto the shared path  ⬜
 - deps: T3
