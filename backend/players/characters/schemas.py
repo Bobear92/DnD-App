@@ -2,7 +2,6 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 
-from gm.campaigns.campaign_tools.timeline.schemas import EraDate
 from gm.campaigns.schemas import CampaignListItem
 
 
@@ -204,33 +203,6 @@ class RestResultItem(BaseModel):
 class RestResponse(BaseModel):
     rest_type: str
     applied_to: List[RestResultItem]
-
-
-# ── Narrative: Timeline event create + response ───────────────────────────────
-
-class CharacterTimelineEventCreate(BaseModel):
-    title: str = Field(..., min_length=1, max_length=500)
-    description: Optional[str] = None
-    era_id: Optional[int] = None
-    year: Optional[int] = None
-    month_order: Optional[int] = Field(None, ge=1)
-    day: Optional[int] = Field(None, ge=1)
-    # Share the new event (all of it) with the character's whole campaign. Whoever creates it always sees it.
-    share_with_campaign: bool = False
-    link_description: Optional[str] = None
-
-
-class CharacterTimelineEventResponse(BaseModel):
-    id: int
-    character_id: int
-    event_id: int
-    event_title: str
-    era_dates: List[EraDate] = []
-    link_description: Optional[str]
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 # ── Narrative: NPC create + response ─────────────────────────────────────────

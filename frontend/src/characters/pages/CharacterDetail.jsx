@@ -3,7 +3,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import {
   ChevronLeft, Eye, EyeOff, Trash2, Save, RotateCcw, TrendingUp, Star, Plus, Wand2, Shield,
-  Sword, Swords, Zap, BookOpen, Music, User, X, Upload, Clock, ArrowUpRight, ArrowRightLeft, Lock, Unlock,
+  Sword, Swords, Zap, BookOpen, Music, User, X, Upload, ArrowUpRight, ArrowRightLeft, Lock, Unlock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,7 +74,6 @@ import { survivorNote, heroicWarriorNote } from '@/characters/components/subclas
 import { getSubclassCaster } from '@/characters/components/classData/subclassCasterData';
 import { getSubclassGrantedSpells } from '@/characters/components/classData/subclassSpells';
 import InspirationCard from '@/characters/components/combat/InspirationCard';
-import settingsService from '../../settings/settingsService';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useContentScope } from '@/shared/contentScope';
 import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
@@ -247,15 +246,6 @@ export default function CharacterDetail() {
   const [musicUploading, setMusicUploading] = useState(false);
   const musicInputRef = useRef(null);
 
-  // Calendar for era/month selects in event form
-  const [calendar, setCalendar] = useState(null);
-
-  // Timeline events linked to character
-  const [timelineEvents, setTimelineEvents] = useState([]);
-  const [showEventForm, setShowEventForm] = useState(false);
-  const [eventForm, setEventForm] = useState({ title: '', description: '', era_id: '__none__', year: '', month_order: '__none__', day: '', share_with_campaign: false, link_description: '' });
-  const [savingEvent, setSavingEvent] = useState(false);
-
   // NPCs linked to character
   const [characterNpcs, setCharacterNpcs] = useState([]);
   const [showNpcForm, setShowNpcForm] = useState(false);
@@ -285,17 +275,10 @@ export default function CharacterDetail() {
 
   useEffect(() => { load(); }, [characterId]);
 
-  useEffect(() => {
-    if (campaignId) {
-      settingsService.getCalendar(campaignId).catch(() => null).then(cal => setCalendar(cal ?? null));
-    }
-  }, [campaignId]);
-
   const load = async () => {
     setLoading(true);
-    const [charResult, eventsResult, npcsResult] = await Promise.all([
+    const [charResult, npcsResult] = await Promise.all([
       characterService.getCharacterById(characterId),
-      characterService.getTimelineEvents(characterId),
       characterService.getCharacterNpcs(characterId),
     ]);
     if (charResult.success) {
@@ -325,7 +308,6 @@ export default function CharacterDetail() {
     } else {
       setError(charResult.error);
     }
-    if (eventsResult.success) setTimelineEvents(eventsResult.data);
     if (npcsResult.success) setCharacterNpcs(npcsResult.data);
     setLoading(false);
   };
@@ -565,37 +547,6 @@ export default function CharacterDetail() {
     }
   };
 
-  const handleAddEvent = async () => {
-    if (!eventForm.title.trim()) return;
-    setSavingEvent(true);
-    const payload = {
-      title: eventForm.title.trim(),
-      description: eventForm.description || null,
-      era_id: eventForm.era_id === '__none__' ? null : parseInt(eventForm.era_id),
-      year: eventForm.year ? parseInt(eventForm.year.replace(/,/g, '')) : null,
-      month_order: eventForm.month_order === '__none__' ? null : parseInt(eventForm.month_order),
-      day: eventForm.day ? parseInt(eventForm.day) : null,
-      // Whoever writes the event sees it; the box also shares it (all of it) with the character's campaign.
-      share_with_campaign: eventForm.share_with_campaign,
-      link_description: eventForm.link_description || null,
-    };
-    const result = await characterService.createTimelineEvent(characterId, payload);
-    setSavingEvent(false);
-    if (result.success) {
-      setTimelineEvents(ev => [...ev, result.data]);
-      setEventForm({ title: '', description: '', era_id: '__none__', year: '', month_order: '__none__', day: '', share_with_campaign: false, link_description: '' });
-      setShowEventForm(false);
-    } else {
-      setError(result.error);
-    }
-  };
-
-  const handleRemoveEvent = async (linkId) => {
-    const result = await characterService.removeTimelineEvent(characterId, linkId);
-    if (result.success) setTimelineEvents(ev => ev.filter(e => e.id !== linkId));
-    else setError(result.error);
-  };
-
   const handleAddNpc = async () => {
     if (!npcForm.name.trim()) return;
     setSavingNpc(true);
@@ -741,9 +692,6 @@ export default function CharacterDetail() {
     || raceGrantedCantrips.length > 0 || raceGrantedLeveled.length > 0
     || subclassSpells.length > 0 || hasFeatSpells;
   const tabCount = hasSpells ? 6 : 5;
-
-  const calendarEras = calendar?.eras ?? [];
-  const calendarMonths = calendar?.months ?? [];
 
   // HP-adjacent racial resources (Half-Orc Relentless Endurance) live with HP: data-driven
   // sheets render the tracker between Max HP and Hit Dice via the CombatBlock `afterHpNode`
@@ -1243,115 +1191,9 @@ export default function CharacterDetail() {
               <LinkedContentBlock key={`character-${character.id}-location`} anchorType="character"
                 anchorId={character.id} contentType="location" canManage={showEditable} />
 
-              {/* Timeline Events */}
-              <div className="rounded-lg border bg-card">
-                <div className="flex items-center justify-between px-4 py-3 border-b">
-                  <div>
-                    <h2 className="font-semibold text-sm">Timeline Events</h2>
-                    {timelineEvents.length > 0 && (
-                      <span className="text-xs text-muted-foreground">{timelineEvents.length} linked</span>
-                    )}
-                  </div>
-                  {showEditable && (
-                    <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowEventForm(v => !v)} data-testid="timeline-events-toggle">
-                      <Plus className="h-3 w-3" /> {showEventForm ? 'Cancel' : 'Add Event'}
-                    </Button>
-                  )}
-                </div>
-
-                {showEventForm && showEditable && (
-                  <div className="p-4 border-b bg-muted/20 space-y-3">
-                    <div className="space-y-1">
-                      <Label className="text-xs">Event Title *</Label>
-                      <Input value={eventForm.title} onChange={e => setEventForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Born in the village of Millhaven" className="h-8 text-sm" />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Description</Label>
-                      <Textarea value={eventForm.description} onChange={e => setEventForm(f => ({ ...f, description: e.target.value }))} placeholder="Optional details about this event…" rows={2} className="text-sm resize-none" />
-                    </div>
-                    {calendarEras.length > 0 && (
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-xs">Era</Label>
-                          <Select value={eventForm.era_id} onValueChange={v => setEventForm(f => ({ ...f, era_id: v }))}>
-                            <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Era…" /></SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="__none__">No era</SelectItem>
-                              {calendarEras.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.name}</SelectItem>)}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs">Year</Label>
-                          <Input value={eventForm.year} onChange={e => setEventForm(f => ({ ...f, year: e.target.value }))} placeholder="Year" className="h-8 text-sm" />
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-xs">Day</Label>
-                          <Input type="number" value={eventForm.day} onChange={e => setEventForm(f => ({ ...f, day: e.target.value }))} placeholder="Day" className="h-8 text-sm" min={1} />
-                        </div>
-                      </div>
-                    )}
-                    {calendarMonths.length > 0 && (
-                      <div className="space-y-1">
-                        <Label className="text-xs">Month</Label>
-                        <Select value={eventForm.month_order} onValueChange={v => setEventForm(f => ({ ...f, month_order: v }))}>
-                          <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Month…" /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">No month</SelectItem>
-                            {calendarMonths.map(m => <SelectItem key={m.order_index} value={String(m.order_index)}>{m.name || `Month ${m.order_index}`}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    )}
-                    <div className="space-y-1">
-                      <Label className="text-xs">Link note (optional)</Label>
-                      <Input value={eventForm.link_description} onChange={e => setEventForm(f => ({ ...f, link_description: e.target.value }))} placeholder="e.g. Character's birthdate" className="h-8 text-sm" />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input type="checkbox" id="event-visible" checked={eventForm.share_with_campaign} onChange={e => setEventForm(f => ({ ...f, share_with_campaign: e.target.checked }))} className="rounded" />
-                      <Label htmlFor="event-visible" className="text-xs cursor-pointer">Share with the whole campaign</Label>
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setShowEventForm(false)}>Cancel</Button>
-                      <Button size="sm" className="h-7 text-xs" onClick={handleAddEvent} disabled={savingEvent || !eventForm.title.trim()}>
-                        {savingEvent ? 'Saving…' : 'Create Event'}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="p-4 space-y-2">
-                  {timelineEvents.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-4">No timeline events linked to this character.</p>
-                  ) : (
-                    timelineEvents.map(link => (
-                      <div key={link.id} className="flex items-start gap-3 rounded-md border bg-muted/20 p-3">
-                        <Clock className="h-4 w-4 text-muted-foreground mt-0.5 flex-shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm">{link.event_title}</div>
-                          {link.era_dates?.length > 0 ? (
-                            <div className="text-xs text-muted-foreground">
-                              {link.era_dates.map((ed, i) => (
-                                <span key={i}>{i > 0 && ' · '}{ed.year} {ed.abbreviation}</span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground italic">Unknown date</span>
-                          )}
-                          {link.link_description && (
-                            <p className="text-xs text-muted-foreground italic mt-0.5">{link.link_description}</p>
-                          )}
-                        </div>
-                        {showEditable && (
-                          <button onClick={() => handleRemoveEvent(link.id)} className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-destructive flex-shrink-0" data-testid={`unlink-event-${link.id}`}>
-                            <X className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+              {/* Events in the character's story ("born, 12 AR") — the same block, dated in an era the reader sees. */}
+              <LinkedContentBlock key={`character-${character.id}-timeline_event`} anchorType="character"
+                anchorId={character.id} contentType="timeline_event" canManage={showEditable} />
               </>)}
 
               {narrativeSubTab === 'notes' && (<>

@@ -5,7 +5,8 @@ matrix (`PAIRS`) runs every case over every starting point × every content type
 later ticket (T4 events, T5 NPCs) is covered by adding its rows — never by a copy of these tests.
 
 The world: the GM; p1 (the starting point's owner / editor) and p2 in campaign C1; p3 only in campaign C2. The
-starting point is shared with C1, so p2 sees it (and cannot manage it) and p3 does not.
+starting point is shared with C1, so p2 sees it (and cannot manage it) and p3 does not. Its calendar has two eras:
+`era` shared with C1 and `hidden_era` shared with no one (an event is dated only in an era the player sees).
 """
 import pytest
 
@@ -15,17 +16,25 @@ from tests.conftest import make_campaign, make_campaign_in_world, make_user, inv
 from tests.test_characters import make_character
 
 PAIRS = [(a, t) for a, spec in anchors.ANCHORS.items() for t in spec.links]
-# Each content type's quick-create body and how to read the piece back.
-QUICK = {"location": {"name": "Millhaven"}}
+# Each content type's quick-create body (in this world) and how to read the piece back.
+QUICK = {
+    "location": lambda w: {"name": "Millhaven"},
+    "timeline_event": lambda w: {"title": "Born", "era_id": w.era, "year": 12},
+}
+_SEGMENT = {"location": "locations", "timeline_event": "timeline"}
 
 
 def _piece_url(wid, content_type, content_id):
-    return {"location": f"/api/gm/worlds/{wid}/locations/{content_id}"}[content_type]
+    return f"/api/gm/worlds/{wid}/{_SEGMENT[content_type]}/{content_id}"
 
 
 def _create_url(wid, content_type):
     """The GM's own create route for the type."""
-    return {"location": f"/api/gm/worlds/{wid}/locations"}[content_type]
+    return f"/api/gm/worlds/{wid}/{_SEGMENT[content_type]}"
+
+
+def _rename(content_type, value):
+    return {anchors.CREATABLE[content_type].name_field: value}
 
 
 class _World:
@@ -41,6 +50,23 @@ class _World:
         invite_player(client, self.h_gm, self.c1, self.u1)
         invite_player(client, self.h_gm, self.c1, self.u2)
         invite_player(client, self.h_gm, self.c2, self.u3)
+        cal = f"/api/gm/worlds/{self.wid}/calendar"
+        assert client.post(cal, json={"name": "Cal"}, headers=self.h_gm).status_code == 201
+        self.era = self._era(cal, "Age of Reckoning", "AR")
+        self.hidden_era = self._era(cal, "Hidden Age", "HA")
+        share(client, self.h_gm, self.wid, "era", self.era, campaign_id=self.c1)
+
+    def _era(self, cal, name, abbreviation):
+        body = {"name": name, "abbreviation": abbreviation, "direction": "ascending"}
+        eras = self.client.get(cal, headers=self.h_gm).json()["eras"]
+        if eras:  # a later era is anchored to the first
+            body.update(anchor_era_id=eras[0]["id"], anchor_era_year=1, anchor_this_year=1)
+        r = self.client.post(f"{cal}/eras", json=body, headers=self.h_gm)
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def quick(self, content_type):
+        return QUICK[content_type](self)
 
     def starting_point(self, anchor_type, shared=True):
         """A starting point p1 may manage, shared (all of it) with C1 when `shared`."""
@@ -59,7 +85,7 @@ class _World:
 
     def create(self, h, anchor_type, anchor_id, content_type, body=None, link_description="Born here"):
         return self.client.post(f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}",
-                                json={**(body or QUICK[content_type]), "link_description": link_description},
+                                json={**(self.quick(content_type) if body is None else body), "link_description": link_description},
                                 headers=h)
 
     def links(self, h, anchor_type, anchor_id, content_type):
@@ -92,7 +118,7 @@ class TestRegistry:
             assert hasattr(spec.model, "created_by_user_id"), content_type
 
     def test_every_creatable_type_has_a_matrix_body(self):
-        assert set(QUICK) == set(anchors.CREATABLE)
+        assert set(QUICK) == set(_SEGMENT) == set(anchors.CREATABLE)
 
     def test_starting_points_are_revealable_types(self):
         """Their sharing is read through grants, so each must be a registry type."""
@@ -155,12 +181,15 @@ class TestCreateMatrix:
 
     def test_a_quick_create_needs_its_fields(self, world, anchor_type, content_type):
         anchor_id = world.starting_point(anchor_type)
-        empty = {k: "  " for k in anchors.CREATABLE[content_type].quick_fields}
-        assert world.create(world.h1, anchor_type, anchor_id, content_type, body=empty).status_code == 400
+        blank_name = {**world.quick(content_type), **_rename(content_type, "  ")}
+        assert world.create(world.h1, anchor_type, anchor_id, content_type, body=blank_name).status_code == 400
+        for field in anchors.CREATABLE[content_type].quick_fields:
+            missing = {k: v for k, v in world.quick(content_type).items() if k != field}
+            assert world.create(world.h1, anchor_type, anchor_id, content_type, body=missing).status_code == 400
 
     def test_link_an_invisible_piece_is_403(self, world, anchor_type, content_type):
         anchor_id = world.starting_point(anchor_type)
-        hidden = world.client.post(_create_url(world.wid, content_type), json=QUICK[content_type],
+        hidden = world.client.post(_create_url(world.wid, content_type), json=world.quick(content_type),
                                    headers=world.h_gm).json()["id"]  # the GM's, shared with no one
         resp = world.client.post(f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing",
                                  json={"content_id": hidden}, headers=world.h1)
@@ -174,7 +203,8 @@ class TestCreateMatrix:
                                    json={"content_id": gm_piece, "link_description": "Visited"}, headers=world.h1)
         assert linked.status_code == 201, linked.text
         assert linked.json()["can_edit"] is False
-        put = world.client.put(_piece_url(world.wid, content_type, gm_piece), json={"name": "Mine"}, headers=world.h1)
+        put = world.client.put(_piece_url(world.wid, content_type, gm_piece), json=_rename(content_type, "Mine"),
+                               headers=world.h1)
         assert put.status_code == 403
         dup = world.client.post(f"/api/anchors/{anchor_type}/{other}/{content_type}/existing",
                                 json={"content_id": gm_piece}, headers=world.h1)
@@ -186,7 +216,7 @@ class TestCreateMatrix:
         url = _piece_url(world.wid, content_type, cid)
         assert world.client.get(url, headers=world.h2).json()["can_delete"] is False
         assert world.client.delete(url, headers=world.h2).status_code == 403
-        assert world.client.delete(url, headers=world.h1).status_code == 200
+        assert world.client.delete(url, headers=world.h1).status_code in (200, 204)
         # A real delete: the link goes; its last text stays in the history, which the GM still reads.
         assert world.links(world.h1, anchor_type, anchor_id, content_type).json() == []
         history = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/{content_type}/{cid}", headers=world.h_gm)
@@ -207,8 +237,9 @@ class TestCreateMatrix:
         anchor_id = world.starting_point(anchor_type)
         made = world.create(world.h1, anchor_type, anchor_id, content_type).json()
         assert made["unlink_deletes"] is True
-        world.client.put(_piece_url(world.wid, content_type, made["content_id"]), json={"name": "Renamed"},
-                         headers=world.h1)  # their own edit never blocks it
+        renamed = world.client.put(_piece_url(world.wid, content_type, made["content_id"]),
+                                   json=_rename(content_type, "Renamed"), headers=world.h1)
+        assert renamed.status_code == 200, renamed.text  # their own edit never blocks it
         base = f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}"
         assert world.client.delete(f"{base}/{made['id']}", headers=world.h1).status_code == 204
         assert world.links(world.h1, anchor_type, anchor_id, content_type).json() == []
@@ -230,7 +261,7 @@ class TestCreateMatrix:
     def test_a_link_to_someone_elses_piece_stays(self, world, anchor_type, content_type):
         """Linked by the player themselves, but the piece is the GM's: the link stays on their sheet / legend."""
         anchor_id = world.starting_point(anchor_type)
-        gm_piece = world.client.post(_create_url(world.wid, content_type), json=QUICK[content_type],
+        gm_piece = world.client.post(_create_url(world.wid, content_type), json=world.quick(content_type),
                                      headers=world.h_gm).json()["id"]
         share(world.client, world.h_gm, world.wid, content_type, gm_piece, user_id=world.u1)
         linked = world.client.post(f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing",
@@ -396,3 +427,97 @@ class TestOwnerSeesNoGmOnlyText:
         assert seen["history"] == "Old" and seen["gm_notes"] is None
         mine = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/location/{cid}", headers=world.h1).json()
         assert all(r["snapshot"]["gm_notes"] is None for r in mine)
+
+
+class TestEventDating:
+    """T4: an event made from a starting point is dated, and a player dates it only in an era shared with them."""
+
+    def test_a_player_cannot_date_it_in_an_unshared_era(self, world):
+        for anchor_type in anchors.ANCHORS:
+            anchor_id = world.starting_point(anchor_type)
+            body = {"title": "Born", "era_id": world.hidden_era, "year": 12}
+            resp = world.create(world.h1, anchor_type, anchor_id, "timeline_event", body=body)
+            assert resp.status_code == 403, anchor_type
+            assert world.links(world.h1, anchor_type, anchor_id, "timeline_event").json() == []
+
+    def test_an_era_of_another_world_is_404(self, world):
+        other = make_campaign(world.client, world.h_gm, name="Elsewhere")
+        cal = f"/api/gm/campaigns/{other}/calendar"
+        world.client.post(cal, json={"name": "Other"}, headers=world.h_gm)
+        foreign = world.client.post(f"{cal}/eras", json={"name": "Far", "abbreviation": "FA"},
+                                    headers=world.h_gm).json()["id"]
+        char = world.starting_point("character")
+        body = {"title": "Born", "era_id": foreign, "year": 1}
+        assert world.create(world.h_gm, "character", char, "timeline_event", body=body).status_code == 404
+        assert world.create(world.h1, "character", char, "timeline_event", body=body).status_code in (403, 404)
+
+    def test_the_list_shows_the_date_in_shared_eras_only(self, world):
+        char = world.starting_point("character")
+        world.create(world.h1, "character", char, "timeline_event")
+        listed = world.links(world.h1, "character", char, "timeline_event")
+        assert listed.json()[0]["summary"] == "12 AR"
+        assert "HA" not in listed.text and "Hidden Age" not in listed.text
+        gm = world.links(world.h_gm, "character", char, "timeline_event").json()[0]["summary"]
+        assert "12 AR" in gm and "HA" in gm  # the GM sees every era's label
+
+    def test_the_gm_may_date_it_in_any_era_and_the_player_never_sees_that_era(self, world):
+        char = world.starting_point("character", shared=False)
+        body = {"title": "Omen", "era_id": world.hidden_era, "year": 3}
+        made = world.create(world.h_gm, "character", char, "timeline_event", body=body)
+        assert made.status_code == 201, made.text
+        seen = world.client.get(_piece_url(world.wid, "timeline_event", made.json()["content_id"]), headers=world.h1)
+        assert seen.status_code == 200 and seen.json()["era_id"] is None and "Hidden Age" not in seen.text
+
+    def test_the_creator_re_dates_it_only_into_a_shared_era(self, world):
+        char = world.starting_point("character")
+        cid = world.create(world.h1, "character", char, "timeline_event").json()["content_id"]
+        url = _piece_url(world.wid, "timeline_event", cid)
+        assert world.client.put(url, json={"era_id": world.hidden_era}, headers=world.h1).status_code == 403
+        ok = world.client.put(url, json={"year": 40, "day": 3, "description": "A storm"}, headers=world.h1)
+        assert ok.status_code == 200, ok.text
+        body = ok.json()
+        assert (body["year"], body["day"], body["description"]) == (40, 3, "A storm")
+        assert [d["year"] for d in body["era_dates"]] == [40]  # absolute year recomputed
+        assert set(body["editable_fields"]) >= {"title", "era_id", "year", "description"}
+        assert "gm_notes" not in body["editable_fields"]
+        assert world.client.put(url, json={"gm_notes": "x"}, headers=world.h1).status_code == 403
+
+    def test_an_editor_never_re_dates_inside_a_hidden_era(self, world):
+        """The era is hidden from them, so the form shows no era: changing the year would move it inside that era."""
+        ev = world.client.post(_create_url(world.wid, "timeline_event"),
+                               json={"title": "Omen", "era_id": world.hidden_era, "year": 3}, headers=world.h_gm).json()
+        share(world.client, world.h_gm, world.wid, "timeline_event", ev["id"], user_id=world.u1, can_edit=True)
+        url = _piece_url(world.wid, "timeline_event", ev["id"])
+        resp = world.client.put(url, json={"year": 9}, headers=world.h1)
+        assert resp.status_code == 403 and "era not shared" in resp.json()["detail"]
+        # The rest of the event is still theirs to edit — and sending back the blank era they were shown changes nothing.
+        ok = world.client.put(url, json={"title": "The Omen", "era_id": None}, headers=world.h1)
+        assert ok.status_code == 200, ok.text
+        gm = world.client.get(url, headers=world.h_gm).json()
+        assert (gm["title"], gm["era_id"], gm["year"]) == ("The Omen", world.hidden_era, 3)
+
+    def test_every_event_save_is_a_revision(self, world):
+        made = world.client.post(_create_url(world.wid, "timeline_event"), json={"title": "War"}, headers=world.h_gm)
+        eid = made.json()["id"]
+        world.client.put(_piece_url(world.wid, "timeline_event", eid), json={"gm_notes": "x"}, headers=world.h_gm)
+        history = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/timeline_event/{eid}", headers=world.h_gm)
+        assert len(history.json()) == 2
+
+    def test_an_npc_link_is_the_events_own_npc_link(self, world):
+        """From a legend, the link is the event ↔ NPC row: the event lists the legend, the legend lists the event."""
+        npc = world.starting_point("npc")
+        cid = world.create(world.h1, "npc", npc, "timeline_event").json()["content_id"]
+        event = world.client.get(_piece_url(world.wid, "timeline_event", cid), headers=world.h1).json()
+        assert [(n["npc_id"], n["description"]) for n in event["npc_links"]] == [(npc, "Born here")]
+        listed = world.client.get(f"/api/gm/worlds/{world.wid}/timeline", params={"npc_id": npc}, headers=world.h1)
+        assert [e["id"] for e in listed.json()] == [cid]
+
+    def test_the_timeline_list_carries_the_edit_rights(self, world):
+        """The Timeline page's Edit / Delete for a player come from the LIST (EventListItem must not drop them)."""
+        char = world.starting_point("character")
+        cid = world.create(world.h1, "character", char, "timeline_event").json()["content_id"]
+        mine = {e["id"]: e for e in world.client.get(f"/api/gm/worlds/{world.wid}/timeline", headers=world.h1).json()}
+        assert (mine[cid]["can_edit"], mine[cid]["can_delete"]) == (True, True)
+        assert "title" in mine[cid]["editable_fields"]
+        theirs = {e["id"]: e for e in world.client.get(f"/api/gm/worlds/{world.wid}/timeline", headers=world.h2).json()}
+        assert (theirs[cid]["can_edit"], theirs[cid]["can_delete"]) == (False, False)

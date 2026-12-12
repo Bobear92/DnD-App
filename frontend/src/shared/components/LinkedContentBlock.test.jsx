@@ -6,6 +6,7 @@ vi.mock('@/shared/anchorService', () => ({
   default: { list: vi.fn(), create: vi.fn(), linkExisting: vi.fn(), unlink: vi.fn() },
 }));
 vi.mock('@/locations/locationService', () => ({ default: { getLocations: vi.fn() } }));
+vi.mock('@/settings/settingsService', () => ({ default: { getEvents: vi.fn(), getCalendar: vi.fn() } }));
 vi.mock('@/shared/contentScope', () => ({ useContentScope: vi.fn() }));
 // A native <select> stands in for the Radix one (its portal does not open in jsdom).
 vi.mock('@/components/ui/select', () => ({
@@ -22,6 +23,7 @@ vi.mock('@/components/ui/select', () => ({
 
 import anchorService from '@/shared/anchorService';
 import locationService from '@/locations/locationService';
+import settingsService from '@/settings/settingsService';
 import { useContentScope } from '@/shared/contentScope';
 import LinkedContentBlock, { LINKED_TYPES } from './LinkedContentBlock';
 
@@ -148,5 +150,72 @@ describe('LinkedContentBlock', () => {
     fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Zed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create location' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('You cannot edit this NPC');
+  });
+});
+
+describe('LinkedContentBlock — timeline events (player legends T4)', () => {
+  const EVENT_LINK = { id: 5, content_type: 'timeline_event', content_id: 30, name: 'Born', summary: '12 AR',
+    description: 'My birth', can_edit: true, can_unlink: true };
+  const renderEvents = (props = {}) => renderBlock({ contentType: 'timeline_event', ...props });
+
+  beforeEach(() => {
+    anchorService.list.mockResolvedValue([EVENT_LINK]);
+    settingsService.getEvents.mockResolvedValue([{ id: 31, title: 'The Flood' }]);
+    settingsService.getCalendar.mockResolvedValue({ eras: [{ id: 7, name: 'Age of Reckoning', abbreviation: 'AR' }] });
+  });
+
+  it('lists each event with its date and links to it on the timeline', async () => {
+    renderEvents();
+    const link = await screen.findByRole('link', { name: 'Born' });
+    expect(link).toHaveAttribute('href', '/campaigns/42/timeline?event=30');
+    expect(screen.getByText('12 AR')).toBeInTheDocument();
+    expect(screen.getByText('My birth')).toBeInTheDocument();
+  });
+
+  it('a quick create asks for the title, an era the reader sees and the year — sent as numbers', async () => {
+    anchorService.list.mockResolvedValue([]);
+    anchorService.create.mockResolvedValue(EVENT_LINK);
+    renderEvents();
+    await screen.findByText('No timeline events linked.');
+    await waitFor(() => expect(screen.getByTestId('create-timeline_event')).not.toBeDisabled());
+    fireEvent.click(screen.getByTestId('create-timeline_event'));
+    fireEvent.change(screen.getByLabelText('Title *'), { target: { value: ' Born ' } });
+    const create = screen.getByRole('button', { name: 'Create event' });
+    expect(create).toBeDisabled(); // no era or year yet
+    fireEvent.change(screen.getByTestId('native-select'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('Year *'), { target: { value: '1,012' } });
+    fireEvent.change(screen.getByLabelText('How it is linked (optional)'), { target: { value: 'My birth' } });
+    fireEvent.click(create);
+    await waitFor(() => expect(anchorService.create).toHaveBeenCalledWith(
+      'character', 4, 'timeline_event', { title: 'Born', era_id: 7, year: 1012 }, 'My birth'));
+    expect(await screen.findByText('12 AR')).toBeInTheDocument();
+  });
+
+  it('with no era shared there is a note instead of Create new — linking still works', async () => {
+    settingsService.getCalendar.mockResolvedValue({ eras: [] });
+    renderEvents();
+    expect(await screen.findByTestId('create-blocked-timeline_event')).toHaveTextContent(/No era .* is shared with you/);
+    expect(screen.queryByTestId('create-timeline_event')).toBeNull();
+    expect(screen.getByTestId('link-existing-timeline_event')).toBeInTheDocument();
+  });
+
+  it('a world with no calendar is the same note', async () => {
+    settingsService.getCalendar.mockRejectedValue({ response: { status: 404 } });
+    renderEvents();
+    expect(await screen.findByTestId('create-blocked-timeline_event')).toBeInTheDocument();
+  });
+
+  it('tells the GM where to add an era', async () => {
+    useContentScope.mockReturnValue({ scope: 42, basePath: '/campaigns/42', isGm: true });
+    settingsService.getCalendar.mockResolvedValue({ eras: [] });
+    renderEvents();
+    expect(await screen.findByTestId('create-blocked-timeline_event')).toHaveTextContent(/Timeline page/);
+  });
+
+  it('a reader who cannot manage loads no calendar and sees no note', async () => {
+    renderEvents({ canManage: false });
+    await screen.findByText('Born');
+    expect(settingsService.getCalendar).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('create-blocked-timeline_event')).toBeNull();
   });
 });

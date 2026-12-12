@@ -3,8 +3,9 @@ import { API_BASE } from '@/lib/api';
 
 // World content made from / linked to a STARTING POINT — a character, or an NPC the reader can edit
 // (backend gm/worlds/anchors.py; docs/systems/worlds-and-visibility.md). One path for every starting point and every
-// content type: `anchorType` is 'character' | 'npc', `contentType` 'location' (events and NPCs in later tickets).
-// Each item: { id (the link), content_type, content_id, name, description, can_edit, can_unlink }.
+// content type: `anchorType` is 'character' | 'npc', `contentType` 'location' | 'timeline_event' (NPCs in T5).
+// Each item: { id (the link), content_type, content_id, name, summary, description, can_edit, can_unlink,
+// unlink_deletes }.
 const api = createApiClient(`${API_BASE}/anchors`, { headers: { 'Content-Type': 'application/json' } });
 
 const path = (anchorType, anchorId, contentType) => `/${anchorType}/${anchorId}/${contentType}`;
@@ -16,7 +17,7 @@ const anchorService = {
     return res.data;
   },
 
-  /** Quick create: only the type's quick fields (a location: { name }) and how it is linked. Returns the new link. */
+  /** Quick create: only the type's quick fields (a location: { name }; an event: { title, era_id, year }) and how it is linked. Returns the new link. */
   create: async (anchorType, anchorId, contentType, fields, linkDescription) => {
     const res = await api.post(path(anchorType, anchorId, contentType), {
       ...fields, link_description: linkDescription || null,

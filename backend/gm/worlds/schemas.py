@@ -118,7 +118,10 @@ class WorldDeletePreview(BaseModel):
 class AnchoredCreate(BaseModel):
     """A quick create from a starting point: only the fields `anchors.CREATABLE` names for the type (a location: its
     name), and how it is linked ("born here"). The rest is filled in on the piece's own page."""
-    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    name: Optional[str] = Field(None, min_length=1, max_length=200)  # a location
+    title: Optional[str] = Field(None, min_length=1, max_length=500)  # an event: its title and date
+    era_id: Optional[int] = None
+    year: Optional[int] = None
     link_description: Optional[str] = None
 
 
@@ -133,6 +136,7 @@ class AnchoredLinkResponse(BaseModel):
     content_id: int
     name: str
     description: Optional[str] = None
+    summary: Optional[str] = None  # a line under the name, as this reader may see it (an event: its date)
     can_edit: bool  # this reader may edit the piece
     can_unlink: bool  # this reader may remove the link
     unlink_deletes: bool = False  # removing it deletes the piece (a player's own, untouched by anyone else)

@@ -5,7 +5,6 @@ from typing import List
 from players.characters.schemas import (
     CharacterCreate, CharacterGmUpdate, CharacterResponse,
     CharacterListItem, WorldCharacters, CharacterMoveRequest, CharacterMovePreview,
-    CharacterTimelineEventCreate, CharacterTimelineEventResponse,
     CharacterNpcCreate, CharacterNpcResponse,
     RestRequest, RestResponse, InitiativeOptionsItem,
 )
@@ -14,7 +13,6 @@ from players.characters.service import (
     update_character, delete_character, move_character,
     upload_character_image, delete_character_image,
     upload_character_music, delete_character_music,
-    get_character_timeline_events, create_character_timeline_event, remove_character_timeline_event,
     get_character_npcs, create_character_npc, remove_character_npc,
     apply_rest, get_initiative_options,
 )
@@ -163,37 +161,6 @@ def remove_music(
     db: Session = Depends(get_db)
 ):
     return delete_character_music(db, character_id, current_user.id, current_user.is_admin)
-
-
-# ── Character timeline events ─────────────────────────────────────────────────
-
-@router.get("/{character_id}/timeline-events", response_model=List[CharacterTimelineEventResponse])
-def list_timeline_events(
-    character_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    return get_character_timeline_events(db, character_id, current_user.id, current_user.is_admin)
-
-
-@router.post("/{character_id}/timeline-events", response_model=CharacterTimelineEventResponse, status_code=status.HTTP_201_CREATED)
-def add_timeline_event(
-    character_id: int,
-    data: CharacterTimelineEventCreate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    return create_character_timeline_event(db, character_id, data, current_user.id, current_user.is_admin)
-
-
-@router.delete("/{character_id}/timeline-events/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_timeline_event_link(
-    character_id: int,
-    link_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    remove_character_timeline_event(db, character_id, link_id, current_user.id, current_user.is_admin)
 
 
 # ── Character NPCs ────────────────────────────────────────────────────────────

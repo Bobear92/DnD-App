@@ -182,25 +182,34 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
 - **`ANCHORS`** has one row per starting point. Each row's `resolve` says who may manage it — the GM; a character's
   owner (not a frozen older version, not in an ended campaign); a player with `can_edit` on the NPC. It also says whose
   sharing is copied: a character's owner plus its grantees, or an NPC's grantees. Each row also names, per content type,
-  the table that links them (`LinkSpec`): character → `character_locations`, NPC → `location_npcs` (so a legend's places
-  show on the location's page too). **`CREATABLE`** lists the types (T3: `location`) with their quick-create fields.
+  the table that links them (`LinkSpec`): character → `character_locations` / `character_timeline_events`, NPC →
+  `location_npcs` / `timeline_event_npcs` (so a legend's places and events show on the location's / event's page too).
+  **`CREATABLE`** lists the types (`location`, `timeline_event`) with their quick-create fields and per-type hooks:
+  `prepare` (check and derive the quick-create values) and `summary` (a line under the name in the list).
 - **`create_from_anchor`** — for every row and type, the same steps:
   - records `created_by_user_id`;
   - shares the new piece, ALL of it, with everyone who sees the starting point, ONCE (sharing the starting point later
     does not share it);
   - a player creator also gets it with `can_edit` — edit rights are never copied;
   - writes the first revision and adds the link.
-- **Quick create, then edit:** the create asks only for the name and how it is linked ("born here"). The rest is filled
-  in on the piece's own page with the type's ordinary edit form.
+- **Quick create, then edit:** the create asks only for the name and how it is linked ("born here") — an event, its
+  title and date (era + year). The rest is filled in on the piece's own page with the type's ordinary edit form (an
+  event has no page of its own: the block links to `…/timeline?event=<id>`, which opens it, and its card's Edit opens
+  the Timeline's event dialog limited to the player's `editable_fields`; its History button — GM, or a player who can edit it — opens the shared history).
+- **Events are dated only in eras the player sees (T4):** the quick create's era must be shared with a player (else
+  403); with none shared the block shows a note instead of Create new. On edit, the date fields are player-editable
+  piece fields (the registry's `references` refuse naming a hidden era) and `timeline/service.py` refuses changing any
+  part of a date whose era is hidden from them — they would be re-dating inside it. The GM may use any era; the player
+  then sees the event with no era named.
 - **Link existing** grants nothing: the piece must already be visible to the player (else 403).
 - **Unlink** (Robert, 2026-12-11): the GM's removes the link and the piece stays. A player removes a link only when the
   link is THEIRS (every link table has `created_by_user_id`) AND the piece is purely theirs (the type's delete rule:
   they made it and nobody else has changed it). Removing such a link **deletes the piece** (`unlink_deletes`; the block
   asks first). Every other link stays (403 "This link stays…", no X): one the GM made, one to someone else's piece, one
   to a piece someone else has edited since.
-- **Delete** of a location: the GM, or its creator (`created_by_user_id`) **until someone else has changed it** (Robert,
+- **Delete** of a location or an event: the GM, or its creator (`created_by_user_id`) **until someone else has changed it** (Robert,
   2026-12-11): a save by the GM or another player — `revisions.edited_by_others`, a GM restore included — or a map (only
-  the GM adds maps) → 403 "ask the GM". Their own saves never block it. It is a real delete — its history stays,
+  the GM adds maps; locations only) → 403 "ask the GM". Their own saves never block it. It is a real delete — its history stays,
   readable by the GM. `can_delete` on the detail and update responses reflects the full check.
 - **Robert's rulings, 2026-12-11:** the owner sees what the GM makes from their sheet (never GM-only text: `gm_notes` is
   never revealed); a player never removes a link the GM or another player made (sheet or NPC); only an
@@ -209,8 +218,12 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
   under Unknown Locations for players is T6.
 - **Frontend:** `<LinkedContentBlock>` (`shared/components/`; service `shared/anchorService.js`) is the ONE block — list,
   Create new (with "Do you mean …?" against what the reader can see), Link existing, Unlink. Its per-type config
-  `LINKED_TYPES` is data. It sits on the character sheet (Narrative › Backstory) and on NPCDetail's Relationships tab.
-- **Adding a type** = a `CREATABLE` row (quick fields, its `player_delete_refusal` and `delete`) + a `LinkSpec` with a
+  `LINKED_TYPES` is data (quick fields may be `type: 'select'` with `loadOptions`, and `blockedReason` replaces Create new
+  with a note). Locations and events sit on the character sheet (Narrative › Backstory); on NPCDetail, locations on the
+  Relationships tab and events where the old Timeline Events card was. The sheet's inline event form and NPCDetail's GM
+  event form are gone (T4).
+- **Adding a type** = a `CREATABLE` row (quick fields, its `player_delete_refusal`, `delete`, and optional `prepare` /
+  `summary`) + a `LinkSpec` with a
   `creator_col` in every `ANCHORS` row + a `LINKED_TYPES` row. `tests/test_anchors.py`
   runs its whole matrix over every pair. If it needs more, stop and re-grill.
 

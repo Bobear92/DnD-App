@@ -108,9 +108,11 @@ characters
   theme_music_url (String(500), nullable),         ← pasted URL OR uploaded `uploads/music/...` path
   created_at, updated_at
 
-character_timeline_events                ← junction: timeline event linked to a character
+character_timeline_events                ← junction: timeline event linked to a character (gm/worlds/anchors.py)
   id, character_id (FK→characters CASCADE), event_id (FK→timeline_events CASCADE),
-  description, created_at
+  description,
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link (migration f4b8d2a6c9e1): a player removes only their own; NULL = made before T4
+  created_at
   UNIQUE(character_id, event_id) name="uq_character_timeline_event"
 
 character_npcs                           ← junction: NPC linked to a character
@@ -295,9 +297,11 @@ timeline_events                       ← one shared world timeline; every campa
   created_at, updated_at
   ← what a player sees: grants, content type 'timeline_event' (piece + 'description' section). No visibility column.
 
-timeline_event_npcs                  ← junction: NPC linked to a timeline event
+timeline_event_npcs                  ← junction: NPC linked to a timeline event (also an NPC starting point's event link)
   id, event_id (FK→timeline_events CASCADE), npc_id (FK→npcs CASCADE),
-  description, created_at
+  description,
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link (migration f4b8d2a6c9e1); NULL = the GM's route / before T4
+  created_at
   UNIQUE(event_id, npc_id)
 
 timeline_event_locations             ← junction: location linked to a timeline event

@@ -71,6 +71,10 @@ class EventResponse(BaseModel):
     # Sections this reader may see (gm/worlds/visibility.py); GM: all. is_shared: GM only, shared with anyone.
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None
+    # Player editing (T4): may this reader edit / delete it; a player's editable fields (None for the GM: all).
+    can_edit: bool = False
+    editable_fields: Optional[List[str]] = None
+    can_delete: bool = False
     npc_links: List["EventNPCResponse"] = []
     location_links: List["EventLocationResponse"] = []
     created_at: datetime
@@ -99,6 +103,10 @@ class EventListItem(BaseModel):
     era_dates: List[EraDate] = []
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None
+    # The Timeline page's Edit / Delete for a player come from the list (tests/test_timeline.py round-trip).
+    can_edit: bool = False
+    editable_fields: Optional[List[str]] = None
+    can_delete: bool = False
     created_at: datetime
 
     class Config:

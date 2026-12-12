@@ -13,8 +13,8 @@ What a create does, for every row and every type (`create_from_anchor`):
   - writes its first revision (gm/worlds/revisions.py) and adds the link.
 Linking an existing piece grants nothing: the player must already see it.
 
-Adding a content type = a `CREATABLE` entry + a `LinkSpec` in every row of `ANCHORS` (tests/test_anchors.py checks
-both). Adding a starting point = an `ANCHORS` row. If either needs more than that, stop: the abstraction is not finished.
+Adding a content type = a `CREATABLE` entry (its hooks point at the type's own service) + a `LinkSpec` in every row of
+`ANCHORS` (tests/test_anchors.py checks both). Adding a starting point = an `ANCHORS` row. If either needs more than that, stop: the abstraction is not finished.
 """
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple
@@ -25,11 +25,12 @@ from sqlalchemy.orm import Session
 
 from gm.campaigns.campaign_tools.locations.models import LocationNPC
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.campaign_tools.timeline.models import TimelineEventNPC
 from gm.campaigns.models import Campaign
 from gm.worlds.access import world_of_campaign, world_role
 from gm.worlds.revisions import record_revision
 from gm.worlds.visibility import content_view, get_type, grant_everything, piece_grantees
-from players.characters.models import Character, CharacterLocation
+from players.characters.models import Character, CharacterLocation, CharacterTimelineEvent
 
 
 # ── What a starting point allows ──────────────────────────────────────────────
@@ -78,6 +79,11 @@ class CreatableType:
     player_delete_refusal: Callable[[Session, object, int], Optional[str]] = lambda db, piece, user_id: "Not allowed"
     # The type's own delete (its grants, files and links go with it). (db, world_id, content_id, user_id).
     delete: Optional[Callable[[Session, int, int, int], object]] = None
+    # The type's own check of a quick create's values, and any it derives (an event: its era must be shared with a
+    # player; its absolute year). (db, world_id, values, user_id, is_gm) -> values. Raises to refuse.
+    prepare: Callable[[Session, int, dict, int, bool], dict] = lambda db, world_id, values, user_id, is_gm: values
+    # A line under the name in a list, as this reader may see it (an event: its date). (db, piece, user_id, role).
+    summary: Callable[[Session, object, int, str], Optional[str]] = lambda db, piece, user_id, role: None
 
 
 def _forbidden(detail: str) -> HTTPException:
@@ -127,12 +133,27 @@ def _location_service():
     return service
 
 
+def _timeline_service():
+    from gm.campaigns.campaign_tools.timeline import service  # lazy, like the location service
+    return service
+
+
 CREATABLE: Dict[str, CreatableType] = {
     "location": CreatableType(
         quick_fields=("name",), name_field="name",
         player_delete_refusal=lambda db, piece, user_id: _location_service().player_delete_refusal(db, piece, user_id),
         delete=lambda db, world_id, content_id, user_id: _location_service().delete_location(
             db, world_id, content_id, user_id),
+    ),
+    # An event is made dated ("born, 12 AR"); a player dates it only in an era shared with them.
+    "timeline_event": CreatableType(
+        quick_fields=("title", "era_id", "year"), name_field="title",
+        player_delete_refusal=lambda db, piece, user_id: _timeline_service().player_delete_refusal(db, piece, user_id),
+        delete=lambda db, world_id, content_id, user_id: _timeline_service().delete_event(
+            db, world_id, content_id, user_id),
+        prepare=lambda db, world_id, values, user_id, is_gm: _timeline_service().quick_create_values(
+            db, world_id, values, user_id, is_gm),
+        summary=lambda db, piece, user_id, role: _timeline_service().link_summary(db, piece, user_id, role),
     ),
 }
 
@@ -143,6 +164,8 @@ ANCHORS: Dict[str, AnchorSpec] = {
         links={
             "location": LinkSpec(CharacterLocation, anchor_col="character_id", content_col="location_id",
                                  creator_col="created_by_user_id"),
+            "timeline_event": LinkSpec(CharacterTimelineEvent, anchor_col="character_id", content_col="event_id",
+                                       creator_col="created_by_user_id"),
         },
     ),
     "npc": AnchorSpec(
@@ -151,6 +174,9 @@ ANCHORS: Dict[str, AnchorSpec] = {
         links={
             "location": LinkSpec(LocationNPC, anchor_col="npc_id", content_col="location_id",
                                  creator_col="created_by_user_id"),
+            # The event's own NPC link: the event lists the legend, and the legend's page lists the event.
+            "timeline_event": LinkSpec(TimelineEventNPC, anchor_col="npc_id", content_col="event_id",
+                                       creator_col="created_by_user_id"),
         },
     ),
 }
@@ -199,6 +225,7 @@ def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: st
         "content_id": getattr(row, link.content_col),
         "name": getattr(piece, creatable.name_field),
         "description": getattr(row, link.description_col),
+        "summary": creatable.summary(view.db, piece, user_id, "gm" if access.is_gm else "player"),
         "can_edit": view.can_edit(piece.id),
         # The GM removes any link (the piece stays); a player only their own to a piece that is purely theirs, and
         # that deletes it.
@@ -242,6 +269,7 @@ def create_from_anchor(db: Session, anchor_type: str, anchor_id: int, content_ty
     if missing:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Required: {', '.join(missing)}")
 
+    values = creatable.prepare(db, access.world_id, values, user_id, access.is_gm)
     spec = get_type(content_type)
     piece = spec.model(world_id=access.world_id, created_by_user_id=user_id, **values)
     db.add(piece)

@@ -23,7 +23,7 @@ function formatWhen(iso) {
 }
 
 /**
- * Every saved version of a piece of editable world content (an NPC; locations and events later), newest first: who
+ * Every saved version of a piece of editable world content (an NPC, a location, a timeline event), newest first: who
  * saved it and when, and what it said. The GM can restore an older version (it becomes the newest one); a player
  * reads each version redacted like the piece itself — the server does that (gm/worlds/revisions.py).
  *

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import settingsService from '../../settings/settingsService';
 import npcService from '../../npcs/npcService';
 import locationService from '../../locations/locationService';
@@ -14,12 +14,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import {
   Loader2, Plus, Trash2, Clock, EyeOff, ArrowUp, ArrowDown, ArrowUpDown,
-  ChevronDown, ChevronRight, Scroll, MoveRight, Users, CalendarDays,
+  ChevronDown, ChevronRight, Scroll, MoveRight, Users, CalendarDays, History,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
 import VisibilityButton from '@/shared/components/VisibilityButton';
+import RevisionHistory from '@/shared/components/RevisionHistory';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -152,15 +153,48 @@ function eraYearSpan(era) {
 
 // ── Event card (visual timeline) ──────────────────────────────────────────────
 
+// What this reader may do to an event on this page: { edit, del, share, history }. The GM (outside player view)
+// everything; a player what the server says of that event (`can_edit` / `can_delete`: one they made, or were given
+// edit rights on) — and its History when they can edit it, as on a location.
+// The server enforces it — this only shows the controls.
+const NO_RIGHTS = { edit: false, del: false, share: false, history: false };
+
+function EventControls({ event, rights, className, onEdit, onDelete, onShare, onHistory }) {
+  if (!rights.edit && !rights.del && !rights.share && !rights.history) return null;
+  return (
+    <div className={cn('flex items-center gap-1 mt-2', className)} onClick={e => e.stopPropagation()}>
+      {rights.edit && (
+        <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => onEdit(event)}>Edit</Button>
+      )}
+      {rights.share && (
+        <VisibilityButton size="xs" onClick={() => onShare(event)} shared={event.is_shared} name={event.title} />
+      )}
+      {rights.history && (
+        <Button size="sm" variant="ghost" className="h-6 px-2 text-xs gap-1" aria-label={`History of ${event.title}`}
+          onClick={() => onHistory(event)}>
+          <History className="w-3 h-3" />History
+        </Button>
+      )}
+      {rights.del && (
+        <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
+          aria-label={`Delete ${event.title}`} onClick={() => onDelete(event)}>
+          <Trash2 className="w-3 h-3" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function TimelineEventCard({
-  event, eraDates, side, eras, calendarMonths, isGm, scope, npcs, locations,
-  expanded, onToggle, onEdit, onDelete, onShare,
+  event, eraDates, side, eras, calendarMonths, isGm, rights, scope, npcs, locations,
+  expanded, onToggle, onEdit, onDelete, onShare, onHistory,
 }) {
   const isSpan = event.end_absolute_year != null || event.end_year != null
     || event.end_day != null || event.end_month_order != null;
 
   return (
     <div
+      id={`timeline-event-${event.id}`}
       className={cn(
         'w-full max-w-xs bg-card border border-border rounded-lg shadow-sm overflow-hidden',
         'hover:shadow-md hover:border-primary/40 transition-all duration-150 cursor-pointer',
@@ -202,21 +236,9 @@ function TimelineEventCard({
           </div>
         )}
 
-        {/* GM inline controls */}
-        {isGm && (
-          <div
-            className={cn('flex items-center gap-1 mt-2', side === 'left' ? 'justify-end' : 'justify-start')}
-            onClick={e => e.stopPropagation()}
-          >
-            <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
-              onClick={() => onEdit(event)}>Edit</Button>
-            <VisibilityButton size="xs" onClick={() => onShare(event)} shared={event.is_shared} name={event.title} />
-            <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
-              onClick={() => onDelete(event.id)}>
-              <Trash2 className="w-3 h-3" />
-            </Button>
-          </div>
-        )}
+        {/* Inline controls: the GM's, or a player's on an event they may edit / delete */}
+        <EventControls event={event} rights={rights} className={side === 'left' ? 'justify-end' : 'justify-start'}
+          onEdit={onEdit} onDelete={onDelete} onShare={onShare} onHistory={onHistory} />
       </div>
 
       {expanded && (
@@ -501,8 +523,10 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
 
 // ── Event form dialog (create + edit) ─────────────────────────────────────────
 
-function EventFormDialog({ open, onClose, eras, event, onSave }) {
+// `editableFields`: a player's — the fields they may change (the server's list); null for the GM (everything).
+function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = null }) {
   const isEdit = !!event;
+  const may = (field) => editableFields === null || editableFields.includes(field);
   const [form, setForm] = useState({
     title: event?.title ?? '',
     description: event?.description ?? '',
@@ -528,7 +552,7 @@ function EventFormDialog({ open, onClose, eras, event, onSave }) {
     try {
       const payload = {
         title: form.title.trim(),
-        description: form.description.trim() || null,
+        ...(may('description') ? { description: form.description.trim() || null } : {}),
         era_id: form.era_id !== '__none__' ? Number(form.era_id) : null,
         year: num(form.year),
         month_order: num(form.month_order),
@@ -561,12 +585,14 @@ function EventFormDialog({ open, onClose, eras, event, onSave }) {
             <Input value={form.title} onChange={e => f('title', e.target.value)} />
           </div>
 
-          <div className="space-y-1">
-            <Label>Description</Label>
-            <Textarea rows={3} value={form.description}
-              onChange={e => f('description', e.target.value)}
-              placeholder="What happened?" />
-          </div>
+          {may('description') && (
+            <div className="space-y-1">
+              <Label>Description</Label>
+              <Textarea rows={3} value={form.description}
+                onChange={e => f('description', e.target.value)}
+                placeholder="What happened?" />
+            </div>
+          )}
 
           {/* Start date */}
           <div>
@@ -895,8 +921,12 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
 
 // ── Visual timeline ───────────────────────────────────────────────────────────
 
-function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locations, onEdit, onDelete, onShare }) {
-  const [expandedId, setExpandedId] = useState(null);
+function VisualTimeline({
+  events, eras, calendarMonths, scope, isGm, rightsOf = () => NO_RIGHTS, focusId = null,
+  npcs, locations, onEdit, onDelete, onShare, onHistory,
+}) {
+  // An event linked from a character sheet or an NPC (`?event=<id>`) opens expanded.
+  const [expandedId, setExpandedId] = useState(focusId);
 
   const datedEvents = events.filter(e => e.absolute_year !== null);
   const undatedEvents = events.filter(e => e.absolute_year === null);
@@ -970,9 +1000,9 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                   {isLeft && (
                     <TimelineEventCard
                       event={event} eraDates={eventEraDates} side="left" eras={eras} calendarMonths={calendarMonths}
-                      isGm={isGm} scope={scope} npcs={npcs} locations={locations}
+                      isGm={isGm} rights={rightsOf(event)} scope={scope} npcs={npcs} locations={locations}
                       expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
-                      onEdit={onEdit} onDelete={onDelete} onShare={onShare}
+                      onEdit={onEdit} onDelete={onDelete} onShare={onShare} onHistory={onHistory}
                     />
                   )}
                 </div>
@@ -998,9 +1028,9 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                   {!isLeft && (
                     <TimelineEventCard
                       event={event} eraDates={eventEraDates} side="right" eras={eras} calendarMonths={calendarMonths}
-                      isGm={isGm} scope={scope} npcs={npcs} locations={locations}
+                      isGm={isGm} rights={rightsOf(event)} scope={scope} npcs={npcs} locations={locations}
                       expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
-                      onEdit={onEdit} onDelete={onDelete} onShare={onShare}
+                      onEdit={onEdit} onDelete={onDelete} onShare={onShare} onHistory={onHistory}
                     />
                   )}
                 </div>
@@ -1021,6 +1051,7 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
             {undatedEvents.map(event => (
               <div
                 key={event.id}
+                id={`timeline-event-${event.id}`}
                 className={cn(
                   'bg-card border border-border rounded-lg p-3 cursor-pointer',
                   'hover:shadow-md hover:border-primary/40 transition-all duration-150',
@@ -1037,17 +1068,8 @@ function VisualTimeline({ events, eras, calendarMonths, scope, isGm, npcs, locat
                     <EyeOff className="w-3 h-3" />Not shared
                   </Badge>
                 )}
-                {isGm && (
-                  <div className="flex items-center gap-1 mt-2" onClick={e => e.stopPropagation()}>
-                    <Button size="sm" variant="ghost" className="h-6 px-2 text-xs"
-                      onClick={() => onEdit(event)}>Edit</Button>
-                    <VisibilityButton size="xs" onClick={() => onShare(event)} shared={event.is_shared} name={event.title} />
-                    <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-destructive hover:text-destructive"
-                      onClick={() => onDelete(event.id)}>
-                      <Trash2 className="w-3 h-3" />
-                    </Button>
-                  </div>
-                )}
+                <EventControls event={event} rights={rightsOf(event)}
+                  onEdit={onEdit} onDelete={onDelete} onShare={onShare} onHistory={onHistory} />
                 {expandedId === event.id && (
                   <div className="mt-3 border-t border-border" onClick={e => e.stopPropagation()}>
                     <ExpandedEventDetail
@@ -1171,6 +1193,8 @@ function initDateDraft(cal) {
 
 export default function TimelinePage() {
   const { scope, isWorld, isGm, name: scopeName } = useContentScope();
+  const [searchParams] = useSearchParams();
+  const focusId = Number(searchParams.get('event')) || null;
 
   const [calendar, setCalendar] = useState(null);
   const [events, setEvents] = useState([]);
@@ -1185,6 +1209,8 @@ export default function TimelinePage() {
   const [showAddEra, setShowAddEra] = useState(false);
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
+  // The event whose History dialog is open
+  const [historyEvent, setHistoryEvent] = useState(null);
   // The piece whose "Shared with" dialog is open: {contentType, contentId, label, title}
   const [sharing, setSharing] = useState(null);
 
@@ -1320,10 +1346,29 @@ export default function TimelinePage() {
     await load();
   };
 
-  const handleDeleteEvent = async (eventId) => {
-    await settingsService.deleteEvent(scope, eventId);
-    setEvents(prev => prev.filter(e => e.id !== eventId));
+  const handleDeleteEvent = async (event) => {
+    // A player deletes only an event they made that nobody else has changed (the server decides: can_delete).
+    if (!isGm && !window.confirm(`Delete "${event.title}"? This removes the event entirely.`)) return;
+    try {
+      await settingsService.deleteEvent(scope, event.id);
+      setEvents(prev => prev.filter(e => e.id !== event.id));
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to delete the event');
+    }
   };
+
+  // The GM (outside player view) may do everything; a GM previewing player view nothing; a player what the server
+  // says of each event.
+  const rightsOf = (event) => {
+    if (effectiveIsGm) return { edit: true, del: true, share: true, history: true };
+    if (isGm) return NO_RIGHTS;
+    return { edit: !!event.can_edit, del: !!event.can_delete, share: false, history: !!event.can_edit };
+  };
+
+  // Linked from a sheet or an NPC: bring that event into view once the timeline has loaded.
+  useEffect(() => {
+    if (!loading && focusId) document.getElementById(`timeline-event-${focusId}`)?.scrollIntoView?.({ block: 'center' });
+  }, [loading, focusId]);
 
 
   const handleSaveDate = async () => {
@@ -1471,9 +1516,12 @@ export default function TimelinePage() {
         calendarMonths={calendar?.months ?? []}
         scope={scope}
         isGm={effectiveIsGm}
+        rightsOf={rightsOf}
+        focusId={focusId}
         npcs={npcs}
         locations={locations}
         onEdit={setEditingEvent}
+        onHistory={setHistoryEvent}
         onDelete={handleDeleteEvent}
         onShare={shareEvent}
       />
@@ -1611,12 +1659,30 @@ export default function TimelinePage() {
         </Dialog>
       )}
 
+      {historyEvent && (
+        <Dialog open onOpenChange={open => { if (!open) setHistoryEvent(null); }}>
+          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader><DialogTitle>History — {historyEvent.title}</DialogTitle></DialogHeader>
+            <RevisionHistory
+              worldId={calendar.world_id}
+              contentType="timeline_event"
+              contentId={historyEvent.id}
+              isGm={effectiveIsGm}
+              formatField={(key, value) => (key === 'era_id' || key === 'end_era_id'
+                ? eras.find(e => e.id === value)?.name : undefined)}
+              onRestored={load}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+
       {editingEvent && (
         <EventFormDialog
           open={!!editingEvent}
           onClose={() => setEditingEvent(null)}
           eras={sortedEras}
           event={editingEvent}
+          editableFields={isGm ? null : (editingEvent.editable_fields ?? [])}
           onSave={(data) => handleUpdateEvent(editingEvent.id, data)}
         />
       )}

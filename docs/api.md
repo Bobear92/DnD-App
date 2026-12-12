@@ -89,9 +89,6 @@ Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method
 | DELETE | /api/characters/{id}/image | Yes (owner or GM) |
 | POST | /api/characters/{id}/music | Yes (owner or GM, multipart); stores uploaded audio path into `theme_music_url` |
 | DELETE | /api/characters/{id}/music | Yes (owner or GM); clears `theme_music_url` |
-| GET | /api/characters/{id}/timeline-events | Yes (owner or GM) |
-| POST | /api/characters/{id}/timeline-events | Yes (owner or GM); creates a new `timeline_events` row + `character_timeline_events` junction. A player author is granted it; `share_with_campaign` also grants their campaign |
-| DELETE | /api/characters/{id}/timeline-events/{link_id} | Yes (owner or GM) |
 | GET | /api/characters/{id}/npcs | Yes (owner or GM) |
 | POST | /api/characters/{id}/npcs | Yes (owner or GM); creates a new `npcs` row + `character_npcs` junction |
 | DELETE | /api/characters/{id}/npcs/{link_id} | Yes (owner or GM) |
@@ -188,15 +185,17 @@ world: the new location is shared, all of it, with it — the session link card'
 
 ## Starting points — create and link from a character or an NPC
 `gm/worlds/anchors.py`, [worlds-and-visibility](systems/worlds-and-visibility.md#creating-from-a-starting-point). `{anchor_type}`
-is `character` | `npc`; `{content_type}` a type in `anchors.CREATABLE` (`location`; events T4, NPCs T5). Unknown → 404.
-Managing a starting point = the GM, a character's owner (not frozen, campaign not ended), or a player with `can_edit` on
-the NPC; anyone else → 403. Items: `{id (the link), content_type, content_id, name, description, can_edit, can_unlink,
-unlink_deletes, created_at}`.
+is `character` | `npc`; `{content_type}` a type in `anchors.CREATABLE` (`location`, `timeline_event`; NPCs T5). Unknown
+→ 404. Managing a starting point = the GM, a character's owner (not frozen, campaign not ended), or a player with
+`can_edit` on the NPC; anyone else → 403. Items: `{id (the link), content_type, content_id, name, summary, description,
+can_edit, can_unlink, unlink_deletes, created_at}` — `summary` is a line under the name as the reader may see it (an
+event: its date in the eras they see, "12 AR"). (The sheet's old `/api/characters/{id}/timeline-events` routes are gone,
+T4: events from a sheet go through here.)
 
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | GET | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (anyone who can read the starting point) — only the linked pieces the caller can see |
-| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (manager) — quick create `{name, link_description?}` (blank name → 400). The piece is shared, all of it, with everyone who sees the starting point (a character: its owner + its grantees), once; a player creator gets it with `can_edit`; first revision written; link added. 201 |
+| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (manager) — quick create: a location `{name, link_description?}`, an event `{title, era_id, year, link_description?}` (a missing or blank field → 400; an event's era must be shared with a player creator → 403, of this world → 404). The piece is shared, all of it, with everyone who sees the starting point (a character: its owner + its grantees), once; a player creator gets it with `can_edit`; first revision written; link added. 201 |
 | POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing | Yes (manager) — `{content_id, link_description?}`; a piece the caller cannot see → 403, not in the world → 404, already linked → 409. Grants nothing. 201 |
 | DELETE | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/{link_id} | Yes (manager). The GM: removes the link, the piece stays. A player: only their own link to a piece purely theirs (made by them, edited by nobody else) — and that DELETES the piece; anything else → 403 "This link stays…". 204 |
 
@@ -261,8 +260,8 @@ Non-primary eras require `anchor_era_id` + `anchor_era_year` for epoch offset ma
 | POST | /api/gm/campaigns/{id}/timeline | Yes (GM); optional `share_with_campaign_id` (a campaign of this world, else 400) shares it, all of it, with that campaign |
 | GET | /api/gm/campaigns/{id}/timeline | Yes (member; players see only events shared with them, sections redacted); `?location_id=N` / `?npc_id=N` filter to events linking it — `[]` for a player who cannot see that NPC/location (no oracle) |
 | GET | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (member; 403 for a player it is not shared with) |
-| PUT | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM) |
-| DELETE | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM) |
+| PUT | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM, or a player with `can_edit`: only title, date and the sections they see — `visibility.require_editable`; a date only in an era shared with them, and never re-dating inside a hidden era → 403). Every save is a revision |
+| DELETE | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM, or its creator until someone else has changed it → else 403 "ask the GM"). A real delete; its history stays. 204 |
 | GET/POST | /api/gm/campaigns/{id}/timeline/{event_id}/npcs | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/timeline/{event_id}/npcs/{link_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/timeline/{event_id}/locations | Yes (member / GM) |
