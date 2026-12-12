@@ -24,13 +24,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from gm.campaigns.campaign_tools.locations.models import LocationNPC
-from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.campaign_tools.npcs.models import NPC, NPCRelationship
 from gm.campaigns.campaign_tools.timeline.models import TimelineEventNPC
 from gm.campaigns.models import Campaign
 from gm.worlds.access import world_of_campaign, world_role
 from gm.worlds.revisions import record_revision
 from gm.worlds.visibility import content_view, get_type, grant_everything, piece_grantees
-from players.characters.models import Character, CharacterLocation, CharacterTimelineEvent
+from players.characters.models import Character, CharacterLocation, CharacterNpc, CharacterTimelineEvent
 
 
 # ── What a starting point allows ──────────────────────────────────────────────
@@ -58,6 +58,9 @@ class LinkSpec:
     description_col: str = "description"
     # The column naming who made the link: a player removes only their own (tests/test_anchors.py: every row has one).
     creator_col: Optional[str] = None
+    # A link between two pieces of the same type that reads both ways (an NPC relationship, Robert 2026-12-12): it lists
+    # on both ends, either end may remove it, and the reverse of an existing link is "already linked".
+    symmetric: bool = False
 
 
 @dataclass(frozen=True)
@@ -138,6 +141,11 @@ def _timeline_service():
     return service
 
 
+def _npc_service():
+    from gm.campaigns.campaign_tools.npcs import service  # lazy, like the location service
+    return service
+
+
 CREATABLE: Dict[str, CreatableType] = {
     "location": CreatableType(
         quick_fields=("name",), name_field="name",
@@ -155,6 +163,14 @@ CREATABLE: Dict[str, CreatableType] = {
             db, world_id, values, user_id, is_gm),
         summary=lambda db, piece, user_id, role: _timeline_service().link_summary(db, piece, user_id, role),
     ),
+    # "My old mentor": made from its name; race, occupation and the rest are filled in on its page.
+    "npc": CreatableType(
+        quick_fields=("name",), name_field="name",
+        player_delete_refusal=lambda db, piece, user_id: _npc_service().player_delete_refusal(db, piece, user_id),
+        delete=lambda db, world_id, content_id, user_id: _npc_service().delete_npc(db, content_id, user_id),
+        prepare=lambda db, world_id, values, user_id, is_gm: _npc_service().quick_create_values(values),
+        summary=lambda db, piece, user_id, role: _npc_service().link_summary(db, piece, user_id, role),
+    ),
 }
 
 ANCHORS: Dict[str, AnchorSpec] = {
@@ -166,6 +182,8 @@ ANCHORS: Dict[str, AnchorSpec] = {
                                  creator_col="created_by_user_id"),
             "timeline_event": LinkSpec(CharacterTimelineEvent, anchor_col="character_id", content_col="event_id",
                                        creator_col="created_by_user_id"),
+            "npc": LinkSpec(CharacterNpc, anchor_col="character_id", content_col="npc_id",
+                            creator_col="created_by_user_id"),
         },
     ),
     "npc": AnchorSpec(
@@ -177,6 +195,10 @@ ANCHORS: Dict[str, AnchorSpec] = {
             # The event's own NPC link: the event lists the legend, and the legend's page lists the event.
             "timeline_event": LinkSpec(TimelineEventNPC, anchor_col="npc_id", content_col="event_id",
                                        creator_col="created_by_user_id"),
+            # "My rival was <other legend>": a relationship, its label how they are linked. It goes both ways: both
+            # NPCs' pages list it (Robert, 2026-12-12).
+            "npc": LinkSpec(NPCRelationship, anchor_col="npc_a_id", content_col="npc_b_id",
+                            description_col="relationship_type", creator_col="created_by_user_id", symmetric=True),
         },
     ),
 }
@@ -222,7 +244,7 @@ def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: st
     return {
         "id": row.id,
         "content_type": content_type,
-        "content_id": getattr(row, link.content_col),
+        "content_id": piece.id,  # the other end (for a symmetric link listed from its far side, the row's anchor)
         "name": getattr(piece, creatable.name_field),
         "description": getattr(row, link.description_col),
         "summary": creatable.summary(view.db, piece, user_id, "gm" if access.is_gm else "player"),
@@ -245,10 +267,13 @@ def list_links(db: Session, anchor_type: str, anchor_id: int, content_type: str,
         raise _forbidden(f"This {anchor.label} is not visible to you")
     spec = get_type(content_type)
     view = content_view(db, user_id, access.world_id, content_type, "gm" if access.is_gm else "player")
-    rows = (db.query(link.model, spec.model)
-            .join(spec.model, spec.model.id == getattr(link.model, link.content_col))
-            .filter(getattr(link.model, link.anchor_col) == anchor_id)
-            .order_by(getattr(spec.model, creatable.name_field)).all())
+    ends = [(link.anchor_col, link.content_col)] + ([(link.content_col, link.anchor_col)] if link.symmetric else [])
+    rows = []
+    for here, there in ends:
+        rows += (db.query(link.model, spec.model)
+                 .join(spec.model, spec.model.id == getattr(link.model, there))
+                 .filter(getattr(link.model, here) == anchor_id).all())
+    rows.sort(key=lambda pair: getattr(pair[1], creatable.name_field).lower())
     return [_item(link, row, piece, creatable, content_type, view, access, user_id)
             for row, piece in rows if view.can_see(piece.id)]
 
@@ -302,6 +327,12 @@ def link_existing(db: Session, anchor_type: str, anchor_id: int, content_type: s
     piece = db.query(spec.model).filter(spec.model.id == content_id, spec.model.world_id == access.world_id).first()
     if piece is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{spec.label} not found in this world")
+    if anchor_type == content_type and content_id == anchor_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"A {spec.label} cannot be linked to itself")
+    if link.symmetric and db.query(link.model.id).filter(getattr(link.model, link.anchor_col) == content_id,
+                                                         getattr(link.model, link.content_col) == anchor_id).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"This {spec.label} is already linked")
     row = _new_link(link, anchor_id, content_id, link_description, user_id)
     db.add(row)
     try:
@@ -318,16 +349,19 @@ def unlink(db: Session, anchor_type: str, anchor_id: int, content_type: str, lin
     and that DELETES the piece (its other links go with it); anything else → 403, the link stays."""
     anchor, link, creatable = _spec(anchor_type, content_type)
     access = _manager(db, anchor, anchor_id, user_id)
-    row = db.query(link.model).filter(link.model.id == link_id,
-                                      getattr(link.model, link.anchor_col) == anchor_id).first()
-    if row is None:
+    row = db.query(link.model).filter(link.model.id == link_id).first()
+    # The link must touch this starting point: at its anchor end, or (a symmetric link) at either end.
+    near = row is not None and getattr(row, link.anchor_col) == anchor_id
+    far = row is not None and link.symmetric and getattr(row, link.content_col) == anchor_id
+    if not (near or far):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
     if access.is_gm:
         db.delete(row)
         db.commit()
         return
     spec = get_type(content_type)
-    piece = db.query(spec.model).filter(spec.model.id == getattr(row, link.content_col)).first()
+    other = getattr(row, link.content_col if near else link.anchor_col)
+    piece = db.query(spec.model).filter(spec.model.id == other).first()
     refusal = _player_unlink_refusal(db, link, row, piece, creatable, user_id)
     if refusal:
         raise _forbidden(refusal)
@@ -335,6 +369,15 @@ def unlink(db: Session, anchor_type: str, anchor_id: int, content_type: str, lin
 
 
 def _new_link(link: LinkSpec, anchor_id: int, content_id: int, description: Optional[str], user_id: int):
+    """The link row. Its text column's own rules apply: a required one gets "" when none was given (a relationship's
+    label), and a bounded one refuses longer text (400, not a database error)."""
+    column = link.model.__table__.c[link.description_col]
+    if description is None and not column.nullable:
+        description = ""
+    limit = getattr(column.type, "length", None)
+    if description and limit and len(description) > limit:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=f"How it is linked: at most {limit} characters")
     values = {link.anchor_col: anchor_id, link.content_col: content_id, link.description_col: description}
     if link.creator_col is not None:
         values[link.creator_col] = user_id

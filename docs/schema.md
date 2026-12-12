@@ -115,9 +115,11 @@ character_timeline_events                ← junction: timeline event linked to 
   created_at
   UNIQUE(character_id, event_id) name="uq_character_timeline_event"
 
-character_npcs                           ← junction: NPC linked to a character
+character_npcs                           ← junction: NPC made from / linked to a character (gm/worlds/anchors.py)
   id, character_id (FK→characters CASCADE), npc_id (FK→npcs CASCADE),
-  description, created_at
+  description,
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link (migration a5c9e3b7d1f4): a player removes only their own; NULL = made before T5
+  created_at
   UNIQUE(character_id, npc_id) name="uq_character_npc"
 
 character_locations                      ← junction: location made from / linked to a character (migration d8f2b4c6e1a3;
@@ -191,9 +193,12 @@ npcs
   created_at, updated_at
   -- What players see is content_grants (type 'npc'; sections identity/appearance/personality/backstory/whereabouts/stats)
 
-npc_relationships                    ← NPC-to-NPC named relationships
+npc_relationships                    ← NPC-to-NPC named relationships (anchors.py): made from a, listed on BOTH a and b (symmetric)
   id, npc_a_id (FK→npcs CASCADE), npc_b_id (FK→npcs CASCADE),
-  relationship_type, description, created_at
+  relationship_type,                 ← the block's "how it is linked" ("rival"); "" when none was given
+  description,                       ← written by the old GM dialog (gone in T5), no longer shown — drop later (contract)
+  created_by_user_id (FK→users SET NULL, nullable),  ← who made the link (migration a5c9e3b7d1f4); NULL = before T5
+  created_at
   UNIQUE(npc_a_id, npc_b_id)
 
 npc_player_relationships             ← NPC-to-player named relationships, per world (the NPC's); the user must be a player there

@@ -142,35 +142,6 @@ const characterService = {
     }
   },
 
-  // ── NPCs ───────────────────────────────────────────────────────────────────
-
-  getCharacterNpcs: async (characterId) => {
-    try {
-      const response = await api.get(`/${characterId}/npcs`);
-      return { success: true, data: response.data };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to fetch NPCs' };
-    }
-  },
-
-  createCharacterNpc: async (characterId, npcData) => {
-    try {
-      const response = await api.post(`/${characterId}/npcs`, npcData);
-      return { success: true, data: response.data };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to create NPC' };
-    }
-  },
-
-  removeCharacterNpc: async (characterId, linkId) => {
-    try {
-      await api.delete(`/${characterId}/npcs/${linkId}`);
-      return { success: true };
-    } catch (error) {
-      return { success: false, error: error.response?.data?.detail || 'Failed to remove NPC' };
-    }
-  },
-
   // ── Rest ───────────────────────────────────────────────────────────────────
 
   // `optIns` is only meaningful for restType 'initiative': {characterId: [featureName]} for

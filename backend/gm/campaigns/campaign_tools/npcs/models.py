@@ -71,14 +71,19 @@ class NPC(Base):
 
 
 class NPCRelationship(Base):
-    """NPC-to-NPC relationship (directional: a → b)."""
+    """NPC-to-NPC relationship — made or linked from NPC a (gm/worlds/anchors.py). It goes both ways (Robert,
+    2026-12-12): both NPCs' pages list it, and B → A is refused while A → B exists."""
     __tablename__ = "npc_relationships"
 
     id = Column(Integer, primary_key=True, index=True)
     npc_a_id = Column(Integer, ForeignKey('npcs.id', ondelete='CASCADE'), nullable=False, index=True)
     npc_b_id = Column(Integer, ForeignKey('npcs.id', ondelete='CASCADE'), nullable=False)
+    # "How it is linked" in the starting-point block ("rival"); "" when none was given.
     relationship_type = Column(String(100), nullable=False)
+    # Written by the old GM relationship dialog (gone in T5); no longer shown. Drop in a later release (contract).
     description = Column(Text, nullable=True)
+    # Who made the link (gm/worlds/anchors.py): a player removes only their own links (Robert, 2026-12-11).
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

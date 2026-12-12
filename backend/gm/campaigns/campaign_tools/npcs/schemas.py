@@ -134,31 +134,11 @@ class NPCResponse(BaseModel):
     # change (docs/tickets/player-legend-editing.md); None for the GM (everything).
     can_edit: bool = False
     editable_fields: Optional[List[str]] = None
+    # This reader may delete it: the GM; a player only one they made that nobody else has changed (T5).
+    can_delete: bool = False
 
     created_at: datetime
     updated_at: Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
-
-
-# ── NPC Relationships ──────────────────────────────────────────────────────────
-
-class NPCRelationshipCreate(BaseModel):
-    npc_b_id: int = Field(..., description="The related NPC")
-    relationship_type: str = Field(..., min_length=1, max_length=100,
-                                   description="ally / enemy / family / rival / employer / etc.")
-    description: Optional[str] = None
-
-
-class NPCRelationshipResponse(BaseModel):
-    id: int
-    npc_a_id: int
-    npc_b_id: int
-    npc_b_name: str
-    relationship_type: str
-    description: Optional[str] = None
-    created_at: datetime
 
     class Config:
         from_attributes = True

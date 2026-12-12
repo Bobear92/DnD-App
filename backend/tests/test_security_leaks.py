@@ -309,11 +309,11 @@ class TestLeakNpc:
 
     def test_not_through_npc_relationships(self, client):
         h_gm, h_p, _, _, shown, hidden = self._setup(client)
-        client.post(f"/api/gm/campaigns/npcs/{shown}/relationships",
-                    json={"npc_b_id": hidden, "relationship_type": "sibling"}, headers=h_gm)
-        assert self._names_in(client.get(f"/api/gm/campaigns/npcs/{shown}/relationships", headers=h_p),
-                              "npc_b_name") == set()
-        assert client.get(f"/api/gm/campaigns/npcs/{hidden}/relationships", headers=h_p).status_code == 403
+        r = client.post(f"/api/anchors/npc/{shown}/npc/existing", json={"content_id": hidden,
+                                                                       "link_description": "sibling"}, headers=h_gm)
+        assert r.status_code == 201, r.text
+        assert self._names_in(client.get(f"/api/anchors/npc/{shown}/npc", headers=h_p), "name") == set()
+        assert client.get(f"/api/anchors/npc/{hidden}/npc", headers=h_p).status_code == 403
         assert client.get(f"/api/gm/campaigns/npcs/{hidden}/player-relationships", headers=h_p).status_code == 403
 
     def test_not_through_session_links(self, client):
@@ -365,9 +365,10 @@ class TestLeakNpc:
             for npc in (shown, hidden):
                 db.add(CharacterNpc(character_id=char, npc_id=npc))
             db.commit()
-        links = client.get(f"/api/characters/{char}/npcs", headers=h_p).json()
-        assert [l["npc_name"] for l in links] == ["Shown"]
-        assert links[0]["npc_race"] is None  # identity not shared
+        client.put(f"/api/gm/campaigns/npcs/{shown}", json={"race": "Elf", "occupation": "Smith"}, headers=h_gm)
+        links = client.get(f"/api/anchors/character/{char}/npc", headers=h_p).json()
+        assert [l["name"] for l in links] == ["Shown"]
+        assert links[0]["summary"] is None  # identity (race, occupation) not shared
 
 
 class TestLeakNpcEdit:
@@ -1033,9 +1034,9 @@ class TestLeakCharacter:
         h_gm, h_p, _, h_o, _, cid = self._two_players(client)
         secret = self._character(client, h_o, cid, "Shadow Vex")
         assert "Shadow Vex" not in client.get(f"/api/characters/campaign/{cid}", headers=h_p).text
-        for path in ("", "/npcs"):
-            assert client.get(f"/api/characters/{secret}{path}", headers=h_p).status_code == 403
-        for content_type in ("location", "timeline_event"):
+        assert client.get(f"/api/characters/{secret}", headers=h_p).status_code == 403
+        from gm.worlds.anchors import ANCHORS
+        for content_type in ANCHORS["character"].links:  # every list hung off the sheet (npcs, locations, events)
             assert client.get(f"/api/anchors/character/{secret}/{content_type}", headers=h_p).status_code == 403
         # The owner and the GM always see it
         assert client.get(f"/api/characters/{secret}", headers=h_o).status_code == 200

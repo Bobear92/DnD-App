@@ -7,7 +7,6 @@ from shared.dependencies import get_current_user
 from auth.models import User
 from .schemas import (
     NPCCreate, NPCUpdate, NPCResponse,
-    NPCRelationshipCreate, NPCRelationshipResponse,
     NPCPlayerRelationshipCreate, NPCPlayerRelationshipResponse,
 )
 from . import service
@@ -92,30 +91,6 @@ async def upload_npc_music(npc_id: int, file: UploadFile = File(...),
 def delete_npc_music(npc_id: int, db: Session = Depends(get_db),
                      current_user: User = Depends(get_current_user)):
     return service.delete_npc_music_endpoint(db, npc_id, current_user.id)
-
-
-# ── NPC Relationships ──────────────────────────────────────────────────────────
-
-@router.get("/{npc_id}/relationships", response_model=List[NPCRelationshipResponse],
-            summary="List NPC-to-NPC relationships")
-def get_npc_relationships(npc_id: int, db: Session = Depends(get_db),
-                           current_user: User = Depends(get_current_user)):
-    return service.get_npc_relationships(db, npc_id, current_user.id)
-
-
-@router.post("/{npc_id}/relationships", response_model=NPCRelationshipResponse,
-             status_code=status.HTTP_201_CREATED, summary="Add NPC-to-NPC relationship (GM only)")
-def add_npc_relationship(npc_id: int, data: NPCRelationshipCreate,
-                          db: Session = Depends(get_db),
-                          current_user: User = Depends(get_current_user)):
-    return service.add_npc_relationship(db, npc_id, data, current_user.id)
-
-
-@router.delete("/{npc_id}/relationships/{rel_id}", status_code=status.HTTP_200_OK,
-               summary="Delete NPC-to-NPC relationship (GM only)")
-def delete_npc_relationship(npc_id: int, rel_id: int, db: Session = Depends(get_db),
-                             current_user: User = Depends(get_current_user)):
-    return service.delete_npc_relationship(db, npc_id, rel_id, current_user.id)
 
 
 # ── NPC–Player Relationships ───────────────────────────────────────────────────

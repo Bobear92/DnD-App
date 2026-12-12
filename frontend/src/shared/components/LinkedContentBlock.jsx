@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, Link2, MapPin, Pencil, Plus, X } from 'lucide-react';
+import { Clock, Link2, MapPin, Pencil, Plus, User, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,16 +8,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import anchorService from '@/shared/anchorService';
 import { useContentScope } from '@/shared/contentScope';
 import locationService from '@/locations/locationService';
+import npcService from '@/npcs/npcService';
 import settingsService from '@/settings/settingsService';
 
 /**
- * What each content type needs from the block — DATA, so a type onboarded later (events T4, NPCs T5) is a row here
+ * What each content type needs from the block — DATA, so a type (locations, events, NPCs) is a row here
  * plus its backend `anchors.CREATABLE` / `ANCHORS` rows, never a second block.
  *   quickFields: what a quick create asks for (the rest is filled in on the piece's own page). A field is text unless
  *     it says `type: 'number'` or `type: 'select'` (its choices come from loadOptions, by key).
  *   loadCandidates(scope): what the reader can see of the type, for "Link existing" and "Do you mean …?".
  *   loadOptions(scope, isGm): optional — { [fieldKey]: [{ value, label }] } for the select fields.
  *   blockedReason(options, isGm): optional — why nothing can be created right now (shown instead of Create new).
+ *   article: optional — 'an' where 'a' reads wrong ("Choose an NPC").
  */
 export const LINKED_TYPES = {
   location: {
@@ -52,6 +54,19 @@ export const LINKED_TYPES = {
     blockedReason: (options, isGm) => (options.era_id?.length ? null : isGm
       ? 'This world has no eras yet. Add one on the Timeline page to date an event.'
       : 'No era of the calendar is shared with you yet, so an event cannot be dated. Ask the GM to share one.'),
+  },
+  // "My old mentor" from a sheet; "my rival was <other legend>" from a legend (there the link is a relationship,
+  // its label how it is linked, listed on both NPCs). Race, occupation and the rest are filled in on the NPC's page.
+  npc: {
+    title: 'Related NPCs',
+    singular: 'NPC',
+    article: 'an',
+    icon: User,
+    quickFields: [{ key: 'name', label: 'Name', placeholder: 'e.g. Old Mira' }],
+    nameField: 'name',
+    linkPlaceholder: 'e.g. Childhood mentor, rival',
+    pagePath: (basePath, id) => `${basePath}/npcs/${id}`,
+    loadCandidates: (scope) => npcService.getNpcs(scope),
   },
 };
 
@@ -117,18 +132,20 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
     }
   }, [candidates, scope, config]);
 
+  // Never offered: what is already linked, or the starting point itself (an NPC is not its own relationship).
   const linkedIds = useMemo(() => new Set(links.map(l => l.content_id)), [links]);
   const unlinked = useMemo(
-    () => (candidates ?? []).filter(c => !linkedIds.has(c.id)),
-    [candidates, linkedIds],
+    () => (candidates ?? []).filter(c => !linkedIds.has(c.id) && !(anchorType === contentType && c.id === anchorId)),
+    [candidates, linkedIds, anchorType, contentType, anchorId],
   );
 
-  // "Do you mean …?" — what the reader can already see with a name like the one being typed, so a place is linked
-  // rather than made twice.
+  // "Do you mean …?" — what the reader can already see with a name like the one being typed, so a piece is linked
+  // rather than made twice. One that is ALREADY linked here is named too (not silently left out — QA read the empty
+  // box as "the check does nothing" twice, and it let a duplicate be made).
   const typedName = (form.fields[config.nameField] ?? '').trim().toLowerCase();
-  const matches = typedName.length >= 2
-    ? unlinked.filter(c => (c[config.nameField] ?? '').toLowerCase().includes(typedName)).slice(0, 5)
-    : [];
+  const nameMatches = (name) => typedName.length >= 2 && (name ?? '').toLowerCase().includes(typedName);
+  const matches = unlinked.filter(c => nameMatches(c[config.nameField])).slice(0, 5);
+  const alreadyLinked = links.filter(l => nameMatches(l.name)).slice(0, 5);
 
   const added = (link) => {
     setLinks(ls => [...ls, link].sort((a, b) => a.name.localeCompare(b.name)));
@@ -231,9 +248,16 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
                   )}
                 </div>
               ))}
-              {matches.length > 0 && (
+              {(matches.length > 0 || alreadyLinked.length > 0) && (
                 <div className="rounded-md border border-dashed p-2 space-y-1" data-testid="did-you-mean">
                   <p className="text-xs text-muted-foreground">Do you mean …?</p>
+                  {alreadyLinked.map(l => (
+                    <div key={`linked-${l.id}`} className="flex items-center justify-between gap-2 text-sm"
+                      data-testid={`already-linked-${l.content_id}`}>
+                      <span>{l.name}</span>
+                      <span className="text-xs text-muted-foreground">Already linked</span>
+                    </div>
+                  ))}
                   {matches.map(c => (
                     <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
                       <span>{c[config.nameField]}</span>
@@ -255,7 +279,7 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
                 <Label className="text-xs">{config.singular[0].toUpperCase() + config.singular.slice(1)}</Label>
                 <Select value={form.existingId} onValueChange={v => setForm(s => ({ ...s, existingId: v }))}>
                   <SelectTrigger className="h-8 text-sm" data-testid={`existing-${contentType}-select`}>
-                    <SelectValue placeholder={`Choose a ${config.singular}…`} />
+                    <SelectValue placeholder={`Choose ${config.article ?? 'a'} ${config.singular}…`} />
                   </SelectTrigger>
                   <SelectContent>
                     {unlinked.map(c => <SelectItem key={c.id} value={String(c.id)}>{c[config.nameField]}</SelectItem>)}

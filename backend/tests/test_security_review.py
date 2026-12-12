@@ -239,7 +239,7 @@ class TestHiddenNpcRelationships:
         hidden = _npc(client, h_gm, cid, "Secret Villain", visible=False)
         other = _npc(client, h_gm, cid, "Baker", visible=True)
         for a, b in ((shown, hidden), (shown, other), (hidden, other)):
-            r = client.post(f"{NPCS}/{a}/relationships", json={"npc_b_id": b, "relationship_type": "ally"},
+            r = client.post(f"/api/anchors/npc/{a}/npc/existing", json={"content_id": b, "link_description": "ally"},
                             headers=h_gm)
             assert r.status_code == 201, r.text
         r = client.post(f"{NPCS}/{hidden}/player-relationships",
@@ -249,18 +249,18 @@ class TestHiddenNpcRelationships:
 
     def test_player_cannot_read_a_hidden_npcs_relationships(self, client):
         _, h_p, _, hidden, _ = self._setup(client)
-        assert client.get(f"{NPCS}/{hidden}/relationships", headers=h_p).status_code == 403
+        assert client.get(f"/api/anchors/npc/{hidden}/npc", headers=h_p).status_code == 403
         assert client.get(f"{NPCS}/{hidden}/player-relationships", headers=h_p).status_code == 403
 
     def test_hidden_npc_is_not_named_in_a_visible_npcs_relationships(self, client):
         h_gm, h_p, shown, hidden, other = self._setup(client)
-        rels = client.get(f"{NPCS}/{shown}/relationships", headers=h_p).json()
-        assert [r["npc_b_id"] for r in rels] == [other]
+        rels = client.get(f"/api/anchors/npc/{shown}/npc", headers=h_p).json()
+        assert [r["content_id"] for r in rels] == [other]
         assert "Secret Villain" not in str(rels)
-        gm_rels = client.get(f"{NPCS}/{shown}/relationships", headers=h_gm).json()
-        assert {r["npc_b_id"] for r in gm_rels} == {hidden, other}
+        gm_rels = client.get(f"/api/anchors/npc/{shown}/npc", headers=h_gm).json()
+        assert {r["content_id"] for r in gm_rels} == {hidden, other}
 
     def test_gm_still_reads_hidden_npc_relationships(self, client):
         h_gm, _, _, hidden, _ = self._setup(client)
-        assert client.get(f"{NPCS}/{hidden}/relationships", headers=h_gm).status_code == 200
+        assert client.get(f"/api/anchors/npc/{hidden}/npc", headers=h_gm).status_code == 200
         assert len(client.get(f"{NPCS}/{hidden}/player-relationships", headers=h_gm).json()) == 1

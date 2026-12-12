@@ -101,7 +101,6 @@ import {
 import { cn } from '@/lib/utils';
 import { formatBonus, formatAbilityMod } from '@/characters/components/shared/abilityMath';
 import { buildCharacterContext } from '@/characters/components/shared/characterContext';
-import { uploadUrl } from '@/lib/api';
 
 // Racial rest-resource keys that are HP mechanics — tracked in the HP & Movement
 // sub-tab, between Max HP and Hit Dice.
@@ -180,8 +179,6 @@ const ALIGNMENTS = [
   'Lawful Evil', 'Neutral Evil', 'Chaotic Evil',
 ];
 
-const NPC_STATUSES = ['alive', 'dead', 'missing', 'unknown'];
-
 function useSection(initial) {
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(initial);
@@ -247,10 +244,6 @@ export default function CharacterDetail() {
   const musicInputRef = useRef(null);
 
   // NPCs linked to character
-  const [characterNpcs, setCharacterNpcs] = useState([]);
-  const [showNpcForm, setShowNpcForm] = useState(false);
-  const [npcForm, setNpcForm] = useState({ name: '', race: '', occupation: '', alignment: '', status: 'alive', summary: '', share_with_campaign: false, relationship_description: '' });
-  const [savingNpc, setSavingNpc] = useState(false);
 
   const identity = useSection(null);
   // Physical description (characters.appearance JSONB). Its own section rather than part of
@@ -277,10 +270,7 @@ export default function CharacterDetail() {
 
   const load = async () => {
     setLoading(true);
-    const [charResult, npcsResult] = await Promise.all([
-      characterService.getCharacterById(characterId),
-      characterService.getCharacterNpcs(characterId),
-    ]);
+    const charResult = await characterService.getCharacterById(characterId);
     if (charResult.success) {
       const c = charResult.data;
       setCharacter(c);
@@ -308,7 +298,6 @@ export default function CharacterDetail() {
     } else {
       setError(charResult.error);
     }
-    if (npcsResult.success) setCharacterNpcs(npcsResult.data);
     setLoading(false);
   };
 
@@ -545,29 +534,6 @@ export default function CharacterDetail() {
     } else {
       setError(result.error);
     }
-  };
-
-  const handleAddNpc = async () => {
-    if (!npcForm.name.trim()) return;
-    setSavingNpc(true);
-    const result = await characterService.createCharacterNpc(characterId, {
-      ...npcForm,
-      name: npcForm.name.trim(),
-    });
-    setSavingNpc(false);
-    if (result.success) {
-      setCharacterNpcs(n => [...n, result.data]);
-      setNpcForm({ name: '', race: '', occupation: '', alignment: '', status: 'alive', summary: '', share_with_campaign: false, relationship_description: '' });
-      setShowNpcForm(false);
-    } else {
-      setError(result.error);
-    }
-  };
-
-  const handleRemoveNpc = async (linkId) => {
-    const result = await characterService.removeCharacterNpc(characterId, linkId);
-    if (result.success) setCharacterNpcs(n => n.filter(x => x.id !== linkId));
-    else setError(result.error);
   };
 
   if (loading) {
@@ -1086,104 +1052,10 @@ export default function CharacterDetail() {
                 )}
               </SectionCard>
 
-              {/* Related NPCs */}
-              <div className="rounded-lg border bg-card">
-                <div className="flex items-center justify-between px-4 py-3 border-b">
-                  <div>
-                    <h2 className="font-semibold text-sm">Related NPCs</h2>
-                    {characterNpcs.length > 0 && (
-                      <span className="text-xs text-muted-foreground">{characterNpcs.length} linked</span>
-                    )}
-                  </div>
-                  {showEditable && (
-                    <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowNpcForm(v => !v)} data-testid="npcs-toggle">
-                      <Plus className="h-3 w-3" /> {showNpcForm ? 'Cancel' : 'Add NPC'}
-                    </Button>
-                  )}
-                </div>
-
-                {showNpcForm && showEditable && (
-                  <div className="p-4 border-b bg-muted/20 space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-xs">Name *</Label>
-                        <Input value={npcForm.name} onChange={e => setNpcForm(f => ({ ...f, name: e.target.value }))} placeholder="NPC name" className="h-8 text-sm" />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Race</Label>
-                        <Input value={npcForm.race} onChange={e => setNpcForm(f => ({ ...f, race: e.target.value }))} placeholder="e.g. Human" className="h-8 text-sm" />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Occupation</Label>
-                        <Input value={npcForm.occupation} onChange={e => setNpcForm(f => ({ ...f, occupation: e.target.value }))} placeholder="e.g. Blacksmith" className="h-8 text-sm" />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Status</Label>
-                        <Select value={npcForm.status} onValueChange={v => setNpcForm(f => ({ ...f, status: v }))}>
-                          <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {NPC_STATUSES.map(s => <SelectItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Summary</Label>
-                      <Textarea value={npcForm.summary} onChange={e => setNpcForm(f => ({ ...f, summary: e.target.value }))} placeholder="Brief description…" rows={2} className="text-sm resize-none" />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Relationship to character</Label>
-                      <Input value={npcForm.relationship_description} onChange={e => setNpcForm(f => ({ ...f, relationship_description: e.target.value }))} placeholder="e.g. Childhood mentor, estranged sibling…" className="h-8 text-sm" />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input type="checkbox" id="npc-visible" checked={npcForm.share_with_campaign} onChange={e => setNpcForm(f => ({ ...f, share_with_campaign: e.target.checked }))} className="rounded" />
-                      <Label htmlFor="npc-visible" className="text-xs cursor-pointer">Share with the whole campaign</Label>
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setShowNpcForm(false)}>Cancel</Button>
-                      <Button size="sm" className="h-7 text-xs" onClick={handleAddNpc} disabled={savingNpc || !npcForm.name.trim()}>
-                        {savingNpc ? 'Saving…' : 'Create & Link NPC'}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="p-4 space-y-2">
-                  {characterNpcs.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-4">No NPCs linked to this character yet.</p>
-                  ) : (
-                    characterNpcs.map(link => (
-                      <div key={link.id} className="flex items-center gap-3 rounded-md border bg-muted/20 p-3">
-                        {link.npc_image_path ? (
-                          <img src={uploadUrl(link.npc_image_path)} alt={link.npc_name} className="w-10 h-10 rounded-full object-cover flex-shrink-0" />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
-                            <User className="h-5 w-5 text-muted-foreground" />
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <Link to={`${basePath}/npcs/${link.npc_id}`} className="font-medium text-sm hover:underline">
-                            {link.npc_name}
-                          </Link>
-                          {(link.npc_race || link.npc_occupation) && (
-                            <p className="text-xs text-muted-foreground truncate">
-                              {[link.npc_race, link.npc_occupation].filter(Boolean).join(' · ')}
-                            </p>
-                          )}
-                          {link.relationship_description && (
-                            <p className="text-xs text-muted-foreground italic mt-0.5">{link.relationship_description}</p>
-                          )}
-                        </div>
-                        {showEditable && (
-                          <button onClick={() => handleRemoveNpc(link.id)} className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-destructive" data-testid={`unlink-npc-${link.id}`}>
-                            <X className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+              {/* People in the character's story ("my old mentor") — made or linked from the sheet (backend
+                  gm/worlds/anchors.py). What the owner makes is shared like the character; they edit it on its page. */}
+              <LinkedContentBlock key={`character-${character.id}-npc`} anchorType="character"
+                anchorId={character.id} contentType="npc" canManage={showEditable} />
 
               {/* Places in the character's story ("the village I was born in") — made or linked from the sheet
                   (backend gm/worlds/anchors.py). What the owner makes is shared like the character; they edit it on

@@ -6,6 +6,7 @@ vi.mock('@/shared/anchorService', () => ({
   default: { list: vi.fn(), create: vi.fn(), linkExisting: vi.fn(), unlink: vi.fn() },
 }));
 vi.mock('@/locations/locationService', () => ({ default: { getLocations: vi.fn() } }));
+vi.mock('@/npcs/npcService', () => ({ default: { getNpcs: vi.fn() } }));
 vi.mock('@/settings/settingsService', () => ({ default: { getEvents: vi.fn(), getCalendar: vi.fn() } }));
 vi.mock('@/shared/contentScope', () => ({ useContentScope: vi.fn() }));
 // A native <select> stands in for the Radix one (its portal does not open in jsdom).
@@ -23,6 +24,7 @@ vi.mock('@/components/ui/select', () => ({
 
 import anchorService from '@/shared/anchorService';
 import locationService from '@/locations/locationService';
+import npcService from '@/npcs/npcService';
 import settingsService from '@/settings/settingsService';
 import { useContentScope } from '@/shared/contentScope';
 import LinkedContentBlock, { LINKED_TYPES } from './LinkedContentBlock';
@@ -95,9 +97,10 @@ describe('LinkedContentBlock', () => {
     fireEvent.click(screen.getByTestId('create-location'));
     fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'mill' } });
     const offer = await screen.findByTestId('did-you-mean');
-    // Millhaven is already linked, so only Mill Creek is offered.
+    // Millhaven is already linked: named as such, with nothing to click; Mill Creek is offered.
     expect(offer).toHaveTextContent('Mill Creek');
-    expect(offer).not.toHaveTextContent('Millhaven');
+    expect(screen.getByTestId('already-linked-10')).toHaveTextContent('Millhaven');
+    expect(screen.getAllByRole('button', { name: 'Link this one' })).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Link this one' }));
     expect(await screen.findByRole('link', { name: 'Mill Creek' })).toBeInTheDocument();
     expect(anchorService.linkExisting).toHaveBeenCalledWith('character', 4, 'location', 11, '');
@@ -217,5 +220,55 @@ describe('LinkedContentBlock — timeline events (player legends T4)', () => {
     await screen.findByText('Born');
     expect(settingsService.getCalendar).not.toHaveBeenCalled();
     expect(screen.queryByTestId('create-blocked-timeline_event')).toBeNull();
+  });
+});
+
+
+describe('LinkedContentBlock — NPCs (player legends T5)', () => {
+  const MENTOR = { id: 3, content_type: 'npc', content_id: 30, name: 'Old Mira', description: 'My old mentor',
+    summary: 'Dwarf · Smith', can_edit: true, can_unlink: true };
+
+  beforeEach(() => {
+    anchorService.list.mockResolvedValue([MENTOR]);
+    npcService.getNpcs.mockResolvedValue([{ id: 4, name: 'Legend' }, { id: 30, name: 'Old Mira' },
+      { id: 31, name: 'Rival' }]);
+  });
+
+  it('lists each NPC with race · occupation and links to its page', async () => {
+    render(<MemoryRouter><LinkedContentBlock anchorType="character" anchorId={4} contentType="npc" canManage /></MemoryRouter>);
+    expect(await screen.findByRole('link', { name: 'Old Mira' })).toHaveAttribute('href', '/campaigns/42/npcs/30');
+    expect(screen.getByText('Dwarf · Smith')).toBeInTheDocument();
+    expect(screen.getByText('My old mentor')).toBeInTheDocument();
+  });
+
+  it('a quick create asks only for the name', async () => {
+    anchorService.create.mockResolvedValue({ ...MENTOR, id: 5, content_id: 32, name: 'Gordan' });
+    render(<MemoryRouter><LinkedContentBlock anchorType="character" anchorId={4} contentType="npc" canManage /></MemoryRouter>);
+    fireEvent.click(await screen.findByTestId('create-npc'));
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Gordan' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create NPC' }));
+    await waitFor(() => expect(anchorService.create).toHaveBeenCalledWith(
+      'character', 4, 'npc', { name: 'Gordan' }, ''));
+  });
+
+  it('"Do you mean …?" names an NPC that is already linked instead of showing nothing (QA, T5)', async () => {
+    render(<MemoryRouter><LinkedContentBlock anchorType="character" anchorId={4} contentType="npc" canManage /></MemoryRouter>);
+    await screen.findByRole('link', { name: 'Old Mira' });
+    fireEvent.click(screen.getByTestId('create-npc'));
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Old Mir' } });
+    const box = await screen.findByTestId('did-you-mean');
+    expect(screen.getByTestId('already-linked-30')).toHaveTextContent('Already linked');
+    expect(box).not.toHaveTextContent('Link this one');
+  });
+
+  it('a legend never offers itself as its own relationship', async () => {
+    render(<MemoryRouter><LinkedContentBlock anchorType="npc" anchorId={4} contentType="npc" canManage /></MemoryRouter>);
+    await screen.findByRole('link', { name: 'Old Mira' }); // the links are loaded before "already linked" is judged
+    fireEvent.click(screen.getByTestId('link-existing-npc'));
+    const select = await screen.findByTestId('native-select');
+    await waitFor(() => expect(select.querySelectorAll('option')).toHaveLength(2)); // "—" + Rival
+    expect(screen.getByRole('option', { name: 'Rival' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Legend' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Old Mira' })).toBeNull(); // already linked
   });
 });

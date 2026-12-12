@@ -4,10 +4,10 @@ from sqlalchemy.sql import func
 from fastapi import HTTPException, UploadFile, status
 from typing import List
 
-from players.characters.models import Character, CharacterLocation, CharacterTimelineEvent, CharacterNpc
+from players.characters.models import Character
 from players.characters.schemas import (
     CharacterCreate, CharacterUpdate, CharacterGmUpdate,
-    CharacterNpcCreate, CharacterNpcResponse, CharacterResponse,
+    CharacterResponse,
     CharacterMoveRequest, CharacterMovePreview,
     RestRequest, RestResponse, RestResultItem, InitiativeOption, InitiativeOptionsItem,
 )
@@ -15,10 +15,9 @@ from shared.file_storage import save_upload, delete_upload, delete_owned_upload,
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.campaigns.schemas import CampaignListItem
 from gm.worlds.access import world_of_campaign, world_role
-from gm.campaigns.campaign_tools.npcs.models import NPC, NPCStatus
 from gm.campaigns.service import require_campaign_active
-from gm.worlds.revisions import record_revision
-from gm.worlds.visibility import content_view, delete_grants, grant_everything, shared_ids
+from gm.worlds.anchors import ANCHORS
+from gm.worlds.visibility import content_view, delete_grants, shared_ids
 from shared.enums import OwnerType
 from players.races.models import Race
 from players.backgrounds.models import Background
@@ -437,14 +436,11 @@ def move_character(db: Session, character_id: int, data: CharacterMoveRequest, u
     copy = Character(**fields, campaign_id=target.id)
     db.add(copy)
     db.flush()
-    for link in db.query(CharacterNpc).filter(CharacterNpc.character_id == character.id).all():
-        db.add(CharacterNpc(character_id=copy.id, npc_id=link.npc_id, description=link.description))
-    for link in db.query(CharacterTimelineEvent).filter(CharacterTimelineEvent.character_id == character.id).all():
-        db.add(CharacterTimelineEvent(character_id=copy.id, event_id=link.event_id, description=link.description,
-                                      created_by_user_id=link.created_by_user_id))
-    for link in db.query(CharacterLocation).filter(CharacterLocation.character_id == character.id).all():
-        db.add(CharacterLocation(character_id=copy.id, location_id=link.location_id, description=link.description,
-                                 created_by_user_id=link.created_by_user_id))
+    # Everything linked to the sheet comes along — every link table of gm/worlds/anchors.py's character row.
+    for spec in ANCHORS["character"].links.values():
+        copied = [c.name for c in spec.model.__table__.columns if c.name not in ("id", spec.anchor_col, "created_at")]
+        for link in db.query(spec.model).filter(getattr(spec.model, spec.anchor_col) == character.id).all():
+            db.add(spec.model(**{spec.anchor_col: copy.id}, **{c: getattr(link, c) for c in copied}))
     character.is_frozen = True
     character.superseded_by_id = copy.id
     character.superseded_at = func.now()
@@ -522,116 +518,6 @@ def delete_character_music(db: Session, character_id: int, user_id: int, is_admi
         db.refresh(character)
     return _serialize(character, world_id, is_gm, is_owner,
                       shared=_is_shared(db, world_id, character.id) if is_gm else None)
-
-
-# ── Character NPCs ────────────────────────────────────────────────────────────
-
-def get_character_npcs(db: Session, character_id: int, user_id: int, is_admin: bool) -> List[CharacterNpcResponse]:
-    character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-    _require_readable(db, character, world_id, user_id, is_gm, is_owner)
-
-    links = db.query(CharacterNpc).filter(
-        CharacterNpc.character_id == character_id
-    ).all()
-
-    # NPCs are world content: a player sees one (and its sections) only as the GM has shared it.
-    npc_view = content_view(db, user_id, world_id, "npc",
-                            role="gm" if is_gm else "player")
-    result = []
-    for link in links:
-        npc = db.query(NPC).filter(NPC.id == link.npc_id).first()
-        if not npc or not npc_view.can_see(npc.id):
-            continue
-        shown = npc_view.redact({"race": npc.race, "occupation": npc.occupation, "image_path": npc.image_path},
-                                npc.id)
-        result.append(CharacterNpcResponse(
-            id=link.id,
-            character_id=link.character_id,
-            npc_id=link.npc_id,
-            npc_name=npc.name,
-            npc_race=shown["race"],
-            npc_occupation=shown["occupation"],
-            npc_image_path=shown["image_path"],
-            relationship_description=link.description,
-            created_at=link.created_at,
-        ))
-    return result
-
-
-def create_character_npc(
-    db: Session, character_id: int, data: CharacterNpcCreate, user_id: int, is_admin: bool
-) -> CharacterNpcResponse:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-
-    if not (is_gm or is_owner):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can add NPCs")
-    _require_not_frozen(character)
-
-    try:
-        npc_status = NPCStatus(data.status) if data.status else NPCStatus.alive
-    except ValueError:
-        npc_status = NPCStatus.alive
-
-    world_id = world_of_campaign(db, character.campaign_id)
-    npc = NPC(
-        world_id=world_id,
-        name=data.name,
-        race=data.race or "",
-        occupation=data.occupation,
-        alignment=data.alignment,
-        status=npc_status,
-        summary=data.summary,
-    )
-    db.add(npc)
-    db.flush()
-
-    # A player who writes an NPC into their character's story sees all of it; optionally so does their campaign.
-    # (The GM sees everything anyway.) Sections come from the one registry, gm/worlds/visibility.py.
-    grantees = [] if is_gm else [("user", user_id)]
-    if data.share_with_campaign:
-        grantees.append(("campaign", character.campaign_id))
-    for grantee_type, grantee_id in grantees:
-        grant_everything(db, world_id, "npc", npc.id, grantee_type, grantee_id)
-    record_revision(db, "npc", npc, user_id)  # every save of world content is history (gm/worlds/revisions.py)
-
-    link = CharacterNpc(
-        character_id=character_id,
-        npc_id=npc.id,
-        description=data.relationship_description,
-    )
-    db.add(link)
-    db.commit()
-    db.refresh(link)
-
-    return CharacterNpcResponse(
-        id=link.id,
-        character_id=link.character_id,
-        npc_id=link.npc_id,
-        npc_name=npc.name,
-        npc_race=npc.race,
-        npc_occupation=npc.occupation,
-        npc_image_path=npc.image_path,
-        relationship_description=link.description,
-        created_at=link.created_at,
-    )
-
-
-def remove_character_npc(db: Session, character_id: int, link_id: int, user_id: int, is_admin: bool) -> None:
-    character, _, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
-
-    if not (is_gm or is_owner):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the character owner or GM can remove NPCs")
-    _require_not_frozen(character)
-
-    link = db.query(CharacterNpc).filter(
-        CharacterNpc.id == link_id,
-        CharacterNpc.character_id == character_id,
-    ).first()
-    if not link:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NPC link not found")
-
-    db.delete(link)
-    db.commit()
 
 
 # ── Rest ──────────────────────────────────────────────────────────────────────

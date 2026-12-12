@@ -93,13 +93,15 @@ class CharacterTimelineEvent(Base):
 
 
 class CharacterNpc(Base):
-    """Junction: NPC created from / linked to a character."""
+    """Junction: an NPC made from / linked to a character ("my old mentor") — gm/worlds/anchors.py."""
     __tablename__ = "character_npcs"
 
     id = Column(Integer, primary_key=True, index=True)
     character_id = Column(Integer, ForeignKey("characters.id", ondelete="CASCADE"), nullable=False, index=True)
     npc_id = Column(Integer, ForeignKey("npcs.id", ondelete="CASCADE"), nullable=False)
     description = Column(Text, nullable=True)
+    # Who made the link (gm/worlds/anchors.py): a player removes only their own links (Robert, 2026-12-11).
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

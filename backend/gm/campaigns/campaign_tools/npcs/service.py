@@ -1,17 +1,17 @@
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from fastapi import HTTPException, UploadFile, status
-from typing import List
+from typing import List, Optional
 
-from .models import NPC, NPCRelationship, NPCPlayerRelationship
+from .models import NPC, NPCPlayerRelationship
 from .schemas import (
     NPCCreate, NPCUpdate,
-    NPCRelationshipCreate, NPCRelationshipResponse,
     NPCPlayerRelationshipCreate, NPCPlayerRelationshipResponse,
 )
 from shared.file_storage import save_upload, delete_upload, delete_owned_upload, delete_upload_folder, NPC_IMAGE, MUSIC
 from gm.worlds.models import World
 from gm.worlds.access import require_world_access, require_world_gm, world_of_campaign, world_role
+from gm.worlds import revisions
 from gm.worlds.revisions import record_revision, snapshot
 from gm.worlds.visibility import (
     ContentView, content_view, delete_grants, grant_everything, require_editable, require_upload, shared_ids,
@@ -54,30 +54,46 @@ def _serialize(npc: NPC, view: ContentView, shared: set, location_view: ContentV
     # exactly which fields (derived from the registry; the server enforces the same set in require_editable).
     data["can_edit"] = view.can_edit(npc.id)
     data["editable_fields"] = None if view.is_gm else sorted(view.editable_fields(npc.id))
+    # The full check (nobody else has edited it) needs a query: the detail and update responses refine it
+    # (_serialize_one); a list never shows it.
+    data["can_delete"] = view.is_gm or (npc.created_by_user_id == view.user_id and view.can_see(npc.id))
     return data
 
 
 def _serialize_one(db: Session, npc: NPC, view: ContentView, location_view: ContentView = None) -> dict:
-    return _serialize(npc, view, shared_ids(db, npc.world_id, "npc", [npc.id]) if view.is_gm else set(),
+    data = _serialize(npc, view, shared_ids(db, npc.world_id, "npc", [npc.id]) if view.is_gm else set(),
                       location_view)
+    if not view.is_gm and data["can_delete"]:
+        data["can_delete"] = player_delete_refusal(db, npc, view.user_id) is None
+    return data
+
+
+def player_delete_refusal(db: Session, npc: NPC, user_id: int) -> Optional[str]:
+    """Why this player may not delete the NPC, or None: only its creator, and only until someone else — the GM or
+    another player — has changed it (Robert, 2026-12-11; the same rule as a location or an event)."""
+    if npc.created_by_user_id != user_id:
+        return "Only the GM or the player who made this NPC can delete it"
+    if revisions.edited_by_others(db, "npc", npc.id, user_id):
+        return "Someone else has changed this NPC since you made it; ask the GM to delete it"
+    return None
+
+
+def quick_create_values(values: dict) -> dict:
+    """The quick-create hook for gm/worlds/anchors.py: an NPC is made from its name alone; its race (required by the
+    table) is filled in on its page."""
+    return {**values, "race": ""}
+
+
+def link_summary(db: Session, npc: NPC, user_id: int, role: str) -> Optional[str]:
+    """Race · occupation, as this reader may see them (unshared sections blanked), for a starting point's list."""
+    view = content_view(db, user_id, npc.world_id, "npc", role)
+    shown = view.redact({"race": npc.race, "occupation": npc.occupation}, npc.id)
+    return " · ".join(v for v in (shown["race"], shown["occupation"]) if v) or None
 
 
 def _gm_view(db: Session, npc: NPC, user_id: int) -> dict:
     """After a GM write: the full NPC."""
     return _serialize_one(db, npc, content_view(db, user_id, npc.world_id, "npc", role="gm"))
-
-
-def _build_relationship_response(rel: NPCRelationship, db: Session) -> NPCRelationshipResponse:
-    npc_b = db.query(NPC).filter(NPC.id == rel.npc_b_id).first()
-    return NPCRelationshipResponse(
-        id=rel.id,
-        npc_a_id=rel.npc_a_id,
-        npc_b_id=rel.npc_b_id,
-        npc_b_name=npc_b.name if npc_b else "Unknown",
-        relationship_type=rel.relationship_type,
-        description=rel.description,
-        created_at=rel.created_at,
-    )
 
 
 def _build_player_rel_response(rel: NPCPlayerRelationship, db: Session) -> NPCPlayerRelationshipResponse:
@@ -168,8 +184,15 @@ def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: i
 
 
 def delete_npc(db: Session, npc_id: int, current_user_id: int) -> dict:
+    """The GM, or the player who made it while nobody else has changed it (a real delete: its history keeps the last
+    text, readable by the GM)."""
     npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
+    role = require_world_access(db, npc.world_id, current_user_id)
+    if role != "gm":
+        content_view(db, current_user_id, npc.world_id, "npc", role).require(npc.id)
+        refusal = player_delete_refusal(db, npc, current_user_id)
+        if refusal:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=refusal)
 
     name, world_id = npc.name, npc.world_id
     delete_grants(db, "npc", npc.id)
@@ -246,7 +269,8 @@ def delete_npc_music_endpoint(db: Session, npc_id: int, current_user_id: int) ->
     return _gm_view(db, npc, current_user_id)
 
 
-# ── NPC Relationships ──────────────────────────────────────────────────────────
+# ── NPC–Player Relationships ───────────────────────────────────────────────────
+# (NPC-to-NPC relationships are made, linked and removed from NPC a through gm/worlds/anchors.py.)
 
 def _readable_npc_view(db: Session, npc: NPC, user_id: int) -> ContentView:
     """A player may not reach a hidden NPC through any endpoint — same rule (and 403) as the NPC detail."""
@@ -255,57 +279,6 @@ def _readable_npc_view(db: Session, npc: NPC, user_id: int) -> ContentView:
     view.require(npc.id)
     return view
 
-
-def get_npc_relationships(db: Session, npc_id: int, current_user_id: int) -> List[NPCRelationshipResponse]:
-    npc = _get_npc_or_404(db, npc_id)
-    view = _readable_npc_view(db, npc, current_user_id)
-    rels = db.query(NPCRelationship).filter(NPCRelationship.npc_a_id == npc_id).all()
-    # The other side of the relationship is named in the response, so a hidden one would leak.
-    return [_build_relationship_response(r, db) for r in rels if view.can_see(r.npc_b_id)]
-
-
-def add_npc_relationship(db: Session, npc_id: int, data: NPCRelationshipCreate,
-                         current_user_id: int) -> NPCRelationshipResponse:
-    npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
-
-    npc_b = _get_npc_or_404(db, data.npc_b_id)
-    if npc_b.world_id != npc.world_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Both NPCs must belong to the same world")
-    if data.npc_b_id == npc_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="An NPC cannot have a relationship with itself")
-
-    rel = NPCRelationship(npc_a_id=npc_id, npc_b_id=data.npc_b_id,
-                          relationship_type=data.relationship_type, description=data.description)
-    db.add(rel)
-    try:
-        db.commit()
-        db.refresh(rel)
-        return _build_relationship_response(rel, db)
-    except IntegrityError:
-        db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
-                            detail="This relationship already exists")
-
-
-def delete_npc_relationship(db: Session, npc_id: int, rel_id: int, current_user_id: int) -> dict:
-    npc = _get_npc_or_404(db, npc_id)
-    require_world_gm(db, npc.world_id, current_user_id)
-    rel = db.query(NPCRelationship).filter(
-        NPCRelationship.id == rel_id,
-        NPCRelationship.npc_a_id == npc_id,
-    ).first()
-    if not rel:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail=f"Relationship {rel_id} not found")
-    db.delete(rel)
-    db.commit()
-    return {"message": "Relationship deleted"}
-
-
-# ── NPC–Player Relationships ───────────────────────────────────────────────────
 
 def get_npc_player_relationships(db: Session, npc_id: int,
                                   current_user_id: int) -> List[NPCPlayerRelationshipResponse]:

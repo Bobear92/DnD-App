@@ -64,20 +64,7 @@ const npcService = {
     return res.data;
   },
 
-  // NPC-to-NPC relationships
-  getRelationships: async (npcId) => {
-    const res = await api.get(`/npcs/${npcId}/relationships`);
-    return res.data;
-  },
-
-  createRelationship: async (npcId, data) => {
-    const res = await api.post(`/npcs/${npcId}/relationships`, data);
-    return res.data;
-  },
-
-  deleteRelationship: async (npcId, relId) => {
-    await api.delete(`/npcs/${npcId}/relationships/${relId}`);
-  },
+  // NPC-to-NPC relationships are links from NPC a's starting-point block (shared/anchorService.js).
 
   // NPC-to-player relationships
   getPlayerRelationships: async (npcId) => {
