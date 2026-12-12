@@ -72,10 +72,10 @@ class TestMove:
 
     def test_the_copy_keeps_its_story_links(self, client):
         h_gm, h_p, _, a, b, char = _setup(client)
-        assert client.post(f"/api/characters/{char}/npcs", json={"name": "My Sister"}, headers=h_p).status_code == 201
+        assert client.post(f"/api/anchors/character/{char}/npc", json={"name": "My Sister"}, headers=h_p).status_code == 201
         new = _move(client, h_gm, char, b).json()["new_character_id"]
-        assert [n["npc_name"] for n in client.get(f"/api/characters/{new}/npcs", headers=h_p).json()] == ["My Sister"]
-        assert [n["npc_name"] for n in client.get(f"/api/characters/{char}/npcs", headers=h_p).json()] == ["My Sister"]
+        assert [n["name"] for n in client.get(f"/api/anchors/character/{new}/npc", headers=h_p).json()] == ["My Sister"]
+        assert [n["name"] for n in client.get(f"/api/anchors/character/{char}/npc", headers=h_p).json()] == ["My Sister"]
 
     def test_dry_run_changes_nothing(self, client):
         h_gm, _, _, a, b, char = _setup(client)
@@ -214,7 +214,7 @@ class TestFrozen:
         for h in (h_p, h_gm):
             r = client.put(f"/api/characters/{char}", json={"name": "Changed"}, headers=h)
             assert r.status_code == 400 and "frozen" in r.json()["detail"]
-        assert client.post(f"/api/characters/{char}/npcs", json={"name": "X"}, headers=h_p).status_code == 400
+        assert client.post(f"/api/anchors/character/{char}/npc", json={"name": "X"}, headers=h_p).status_code == 403
         assert client.delete(f"/api/characters/{char}/image", headers=h_p).status_code == 400
         assert client.delete(f"/api/characters/{char}", headers=h_p).status_code == 400
         # A player cannot unfreeze it either (the field is GM-only, and it stays refused)
@@ -293,7 +293,7 @@ class TestSharingAfterAMove:
                              headers=h_gm).json()["id"]
         share_with_campaign(client, h_gm, "npc", npc_a, a)
         share(client, h_gm, wid, "npc", npc_me, user_id=uid_p)
-        mine = client.post(f"/api/characters/{char}/npcs", json={"name": "My Sister"}, headers=h_p)
+        mine = client.post(f"/api/anchors/character/{char}/npc", json={"name": "My Sister"}, headers=h_p)
         assert mine.status_code == 201, mine.text
 
         def seen():
@@ -305,6 +305,6 @@ class TestSharingAfterAMove:
         new = _move(client, h_gm, char, b).json()["new_character_id"]
         assert seen() == known
         assert new in _ids(client, h_p, b) and char in _ids(client, h_p, a)
-        assert [n["npc_name"] for n in client.get(f"/api/characters/{new}/npcs", headers=h_p).json()] == ["My Sister"]
+        assert [n["name"] for n in client.get(f"/api/anchors/character/{new}/npc", headers=h_p).json()] == ["My Sister"]
         with _SessionLocal() as db:
             assert db.get(Character, new).campaign_id == b and db.get(Character, char).campaign_id == a

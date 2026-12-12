@@ -89,9 +89,6 @@ Campaign PUT accepts all settings fields: `use_alignment`, `ability_score_method
 | DELETE | /api/characters/{id}/image | Yes (owner or GM) |
 | POST | /api/characters/{id}/music | Yes (owner or GM, multipart); stores uploaded audio path into `theme_music_url` |
 | DELETE | /api/characters/{id}/music | Yes (owner or GM); clears `theme_music_url` |
-| GET | /api/characters/{id}/npcs | Yes (owner or GM) |
-| POST | /api/characters/{id}/npcs | Yes (owner or GM); creates a new `npcs` row + `character_npcs` junction |
-| DELETE | /api/characters/{id}/npcs/{link_id} | Yes (owner or GM) |
 | POST | /api/characters/campaign/{id}/rest | Yes (GM of campaign); body `{ rest_type: "short"\|"long"\|"initiative", character_ids: int[], opt_ins?, dry_run? }` (unknown `rest_type` → 422); returns `RestResponse` with per-character `changes`. `dry_run: true` returns the same changes WITHOUT saving (the rest dialog shows it). Every class/subclass pool is ONE ROW in `_REST_RESOURCES`; `initiative` uses `_INITIATIVE_RESOURCES` (modes `regain_when_empty` / `floor` / `opt_in`). A long rest restores HP to the effective max (`_effective_max_hp`). Full behaviour: [docs/systems/rest-and-initiative.md](systems/rest-and-initiative.md) |
 | GET | /api/characters/campaign/{id}/initiative-options?character_ids=1,2 | Yes (GM of campaign); read-only. Per character, the initiative features they must CHOOSE to use and whether the charge is still `available`. Characters with no choice are omitted, so an empty list means nobody has one. Exists so the encounter page can offer the opt-in **without** mirroring `_INITIATIVE_RESOURCES` |
 
@@ -129,8 +126,9 @@ NPCs, locations, the calendar and the timeline are WORLD content: "GM" and "memb
 `revealed_sections` (all of them for the GM) and `is_shared` (GM only; null for a player). The old
 `PATCH …/npcs/{id}/visibility` toggle is gone. NPC relationships, location NPC cards, session/timeline NPC links and
 character NPC links all drop NPCs the player cannot see; a location's "last seen here" NPCs also need `whereabouts`.
-`POST /api/characters/{id}/npcs` takes `share_with_campaign` (was `is_visible_to_players`); a player creating one is
-always granted it themselves.
+An NPC is made from a character sheet, and an NPC-to-NPC relationship made, through the starting-point routes
+(`/api/anchors/{character|npc}/{id}/npc`, below) — the sheet's `/api/characters/{id}/npcs` routes and the NPC
+`/relationships` routes were removed in player legends T5.
 
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
@@ -138,13 +136,11 @@ always granted it themselves.
 | GET | /api/gm/campaigns/npcs/campaign/{id} | Yes (member) |
 | GET | /api/gm/campaigns/npcs/{id} | Yes (member) |
 | PUT | /api/gm/campaigns/npcs/{id} | Yes (GM of world, or a player with `can_edit` on it) — a player changes only the name + the fields of their shared sections, never gm_notes/stats/theme music (`visibility.require_editable`; a field equal to what they were shown is ignored, anything else outside the set → 403; a last known location must be one they can see). Every save writes a revision. Responses carry `can_edit` and, for a player, `editable_fields` |
-| DELETE | /api/gm/campaigns/npcs/{id} | Yes (GM of campaign) |
+| DELETE | /api/gm/campaigns/npcs/{id} | Yes (GM of world, or the player who made it until someone else has changed it — `npcs/service.py player_delete_refusal`; else 403). Detail / update responses carry `can_delete` |
 | POST | /api/gm/campaigns/npcs/{id}/image | Yes (GM, or a player with `can_edit` who sees its Appearance — `visibility.require_upload`; multipart; a revision) |
 | DELETE | /api/gm/campaigns/npcs/{id}/image | Yes (as the POST; a revision when there was one) |
 | POST | /api/gm/campaigns/npcs/{id}/music | Yes (GM, multipart); stores uploaded audio path into `theme_music_url` |
 | DELETE | /api/gm/campaigns/npcs/{id}/music | Yes (GM of campaign); clears `theme_music_url` |
-| GET/POST | /api/gm/campaigns/npcs/{id}/relationships | Yes (member / GM) |
-| DELETE | /api/gm/campaigns/npcs/{id}/relationships/{rel_id} | Yes (GM of campaign) |
 | GET/POST | /api/gm/campaigns/npcs/{id}/player-relationships | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/npcs/{id}/player-relationships/{rel_id} | Yes (GM of campaign) |
 
@@ -195,8 +191,8 @@ T4: events from a sheet go through here.)
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | GET | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (anyone who can read the starting point) — only the linked pieces the caller can see |
-| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (manager) — quick create: a location `{name, link_description?}`, an event `{title, era_id, year, link_description?}` (a missing or blank field → 400; an event's era must be shared with a player creator → 403, of this world → 404). The piece is shared, all of it, with everyone who sees the starting point (a character: its owner + its grantees), once; a player creator gets it with `can_edit`; first revision written; link added. 201 |
-| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing | Yes (manager) — `{content_id, link_description?}`; a piece the caller cannot see → 403, not in the world → 404, already linked → 409. Grants nothing. 201 |
+| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type} | Yes (manager) — quick create: a location or an NPC `{name, link_description?}`, an event `{title, era_id, year, link_description?}` (a missing or blank field → 400; an event's era must be shared with a player creator → 403, of this world → 404). The piece is shared, all of it, with everyone who sees the starting point (a character: its owner + its grantees), once; a player creator gets it with `can_edit`; first revision written; link added. 201 |
+| POST | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing | Yes (manager) — `{content_id, link_description?}`; a piece the caller cannot see → 403, not in the world → 404, already linked → 409. Grants nothing. An NPC relationship goes both ways: it lists from both NPCs (GET), and B → A while A → B exists → 409; DELETE accepts it from either end. A piece linked to itself (an NPC as its own relationship) → 400; "how it is linked" longer than its column (an NPC relationship's label: 100) → 400. 201 |
 | DELETE | /api/anchors/{anchor_type}/{anchor_id}/{content_type}/{link_id} | Yes (manager). The GM: removes the link, the piece stays. A player: only their own link to a piece purely theirs (made by them, edited by nobody else) — and that DELETES the piece; anything else → 403 "This link stays…". 204 |
 
 ## Loot Tables

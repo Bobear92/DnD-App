@@ -207,7 +207,12 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
   they made it and nobody else has changed it). Removing such a link **deletes the piece** (`unlink_deletes`; the block
   asks first). Every other link stays (403 "This link stays…", no X): one the GM made, one to someone else's piece, one
   to a piece someone else has edited since.
-- **Delete** of a location or an event: the GM, or its creator (`created_by_user_id`) **until someone else has changed it** (Robert,
+- **NPCs (T5):** made from a name alone (race "" until filled in on its page); the list's `summary` is race ·
+  occupation as the reader may see them. From an NPC the link is an `npc_relationships` row a → b whose label
+  (`relationship_type`) is "how it is linked". **It goes both ways** (Robert, 2026-12-12): `LinkSpec.symmetric` lists
+  it on both NPCs' pages, either end's manager may remove it (same rules: the GM, or a player's own link to a purely
+  theirs piece), and B → A while A → B exists is 409. An NPC is never linked to itself (400). The sheet's own NPC routes and NPCDetail's GM relationship dialog are gone.
+- **Delete** of a location, an event or an NPC: the GM, or its creator (`created_by_user_id`) **until someone else has changed it** (Robert,
   2026-12-11): a save by the GM or another player — `revisions.edited_by_others`, a GM restore included — or a map (only
   the GM adds maps; locations only) → 403 "ask the GM". Their own saves never block it. It is a real delete — its history stays,
   readable by the GM. `can_delete` on the detail and update responses reflects the full check.
@@ -217,11 +222,13 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
 - A player-made location has no parent, so the GM finds it in Unsorted and places it. Showing an unplaced shared location
   under Unknown Locations for players is T6.
 - **Frontend:** `<LinkedContentBlock>` (`shared/components/`; service `shared/anchorService.js`) is the ONE block — list,
-  Create new (with "Do you mean …?" against what the reader can see), Link existing, Unlink. Its per-type config
+  Create new (with "Do you mean …?" against what the reader can see — one already linked here is named "Already
+  linked", never silently left out), Link existing, Unlink. Its per-type config
   `LINKED_TYPES` is data (quick fields may be `type: 'select'` with `loadOptions`, and `blockedReason` replaces Create new
-  with a note). Locations and events sit on the character sheet (Narrative › Backstory); on NPCDetail, locations on the
-  Relationships tab and events where the old Timeline Events card was. The sheet's inline event form and NPCDetail's GM
-  event form are gone (T4).
+  with a note). NPCs, locations and events sit on the character sheet (Narrative › Backstory); on NPCDetail, NPCs and
+  locations on the Relationships tab and events where the old Timeline Events card was. The sheet's inline NPC and
+  event forms (with their "share with campaign" box) and NPCDetail's GM event and relationship forms are gone (T4/T5).
+  A character move copies every link table of the `character` row (`players/characters/service.py`).
 - **Adding a type** = a `CREATABLE` row (quick fields, its `player_delete_refusal`, `delete`, and optional `prepare` /
   `summary`) + a `LinkSpec` with a
   `creator_col` in every `ANCHORS` row + a `LINKED_TYPES` row. `tests/test_anchors.py`

@@ -16,9 +16,6 @@ vi.mock('../characterService', () => ({
     moveCharacter: vi.fn(),
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
-    getCharacterNpcs: vi.fn(),
-    createCharacterNpc: vi.fn(),
-    removeCharacterNpc: vi.fn(),
   },
   mapCharacterImageUrl: (path) => path ? `http://localhost:8000/${path}` : null,
 }));
@@ -183,7 +180,6 @@ describe('CharacterDetail', () => {
     useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
     useAuth.mockReturnValue({ user: { id: 2, username: 'player' } });
     characterService.getCharacterById.mockResolvedValue({ success: true, data: BASE_CHARACTER });
-    characterService.getCharacterNpcs.mockResolvedValue({ success: true, data: [] });
     settingsService.getCalendar.mockResolvedValue(null);
   });
 
@@ -2067,100 +2063,6 @@ describe('CharacterDetail', () => {
     });
   });
 
-  describe('Related NPCs card', () => {
-    it('shows empty state when no NPCs are linked', async () => {
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('No NPCs linked to this character yet.')).toBeInTheDocument());
-    });
-
-    it('shows add NPC toggle button for character owner', async () => {
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Aldric')).toBeInTheDocument());
-      expect(screen.getByTestId('npcs-toggle')).toBeInTheDocument();
-    });
-
-    it('hides add NPC toggle for non-owner player', async () => {
-      useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
-      useAuth.mockReturnValue({ user: { id: 3, username: 'other' } });
-      characterService.getCharacterById.mockResolvedValue({
-        success: true,
-        data: { ...BASE_CHARACTER, user_id: 2 },
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Aldric')).toBeInTheDocument());
-      expect(screen.queryByTestId('npcs-toggle')).not.toBeInTheDocument();
-    });
-
-    it('shows linked NPC name and relationship when NPCs exist', async () => {
-      characterService.getCharacterNpcs.mockResolvedValue({
-        success: true,
-        data: [{ id: 10, npc_id: 5, npc_name: 'Elara', npc_race: 'Elf', npc_occupation: 'Wizard', npc_image_path: null, relationship_description: 'Childhood mentor' }],
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Elara')).toBeInTheDocument());
-      expect(screen.getByText('Childhood mentor')).toBeInTheDocument();
-    });
-
-    it('calls createCharacterNpc with correct args on form submit', async () => {
-      characterService.createCharacterNpc.mockResolvedValue({
-        success: true,
-        data: { id: 11, npc_id: 6, npc_name: 'Gordan', npc_race: 'Human', npc_occupation: 'Blacksmith', npc_image_path: null, relationship_description: '' },
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByTestId('npcs-toggle')).toBeInTheDocument());
-
-      fireEvent.click(screen.getByTestId('npcs-toggle'));
-      fireEvent.change(screen.getByPlaceholderText('NPC name'), { target: { value: 'Gordan' } });
-      fireEvent.click(screen.getByText('Create & Link NPC'));
-
-      await waitFor(() =>
-        expect(characterService.createCharacterNpc).toHaveBeenCalledWith(
-          '1',
-          expect.objectContaining({ name: 'Gordan', share_with_campaign: false })
-        )
-      );
-    });
-
-    it('"Share with the whole campaign" sends share_with_campaign (grants replace the visibility flag)', async () => {
-      characterService.createCharacterNpc.mockResolvedValue({
-        success: true,
-        data: { id: 12, npc_id: 7, npc_name: 'Sister', npc_race: null, npc_occupation: null, npc_image_path: null, relationship_description: '' },
-      });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      fireEvent.click(await screen.findByTestId('npcs-toggle'));
-      fireEvent.change(screen.getByPlaceholderText('NPC name'), { target: { value: 'Sister' } });
-      fireEvent.click(screen.getByLabelText('Share with the whole campaign'));
-      fireEvent.click(screen.getByText('Create & Link NPC'));
-      await waitFor(() => expect(characterService.createCharacterNpc).toHaveBeenCalledWith(
-        '1', expect.objectContaining({ name: 'Sister', share_with_campaign: true }),
-      ));
-      expect(characterService.createCharacterNpc.mock.calls[0][1]).not.toHaveProperty('is_visible_to_players');
-    });
-
-    it('calls removeCharacterNpc and removes NPC from list', async () => {
-      characterService.getCharacterNpcs.mockResolvedValue({
-        success: true,
-        data: [{ id: 10, npc_id: 5, npc_name: 'Elara', npc_race: null, npc_occupation: null, npc_image_path: null, relationship_description: null }],
-      });
-      characterService.removeCharacterNpc.mockResolvedValue({ success: true });
-      renderDetail();
-      await openNarrativeSubTab('backstory');
-      await waitFor(() => expect(screen.getByText('Elara')).toBeInTheDocument());
-
-      fireEvent.click(screen.getByTestId('unlink-npc-10'));
-      await waitFor(() =>
-        expect(characterService.removeCharacterNpc).toHaveBeenCalledWith('1', 10)
-      );
-      await waitFor(() => expect(screen.queryByText('Elara')).not.toBeInTheDocument());
-    });
-  });
-
   // ── Race-granted skill proficiencies on the skill panel ────────────────
   //
   // Existing characters created before this feature may not have race-granted
@@ -3658,7 +3560,6 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'gm' } });
     useAuth.mockReturnValue({ user: { id: 1, username: 'gm' } });
     characterService.getCharacterById.mockResolvedValue({ success: true, data: { ...BASE_CHARACTER, gm_notes: 'x' } });
-    characterService.getCharacterNpcs.mockResolvedValue({ success: true, data: [] });
   });
 
   it('defaults to Appearance, holding the portrait, theme music and description only', async () => {
@@ -3667,7 +3568,7 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     expect(screen.getByText('Character Portrait')).toBeInTheDocument();
     expect(screen.getByText('Theme Music')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Backstory' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Related NPCs')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('linked-block-character-npc')).not.toBeInTheDocument();
     expect(screen.queryByText('GM Notes')).not.toBeInTheDocument();
   });
 
@@ -3675,15 +3576,15 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     renderDetail();
     await openNarrativeSubTab('backstory');
     expect(await screen.findByRole('heading', { name: 'Backstory' })).toBeInTheDocument();
-    expect(screen.getByText('Related NPCs')).toBeInTheDocument();
+    expect(screen.getByTestId('linked-block-character-npc')).toBeInTheDocument();
     expect(screen.getByTestId('linked-block-character-timeline_event')).toBeInTheDocument();
     expect(screen.queryByText('Character Portrait')).not.toBeInTheDocument();
     expect(screen.queryByText('Public Notes')).not.toBeInTheDocument();
     expect(screen.queryByText('GM Notes')).not.toBeInTheDocument();
   });
 
-  it.each(['location', 'timeline_event'])(
-    'Backstory holds the %s block of the story: the owner and the GM manage it (player legends T3/T4)',
+  it.each(['npc', 'location', 'timeline_event'])(
+    'Backstory holds the %s block of the story: the owner and the GM manage it (player legends T3–T5)',
     async (contentType) => {
       renderDetail();
       await openNarrativeSubTab('backstory');
@@ -3692,11 +3593,12 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
       expect(block).toHaveAttribute('data-manage', 'true');
     });
 
-  it('the sheet has no event form of its own any more — the block is the one create path (T4)', async () => {
+  it('the sheet has no NPC or event form of its own any more — the block is the one create path (T4/T5)', async () => {
     renderDetail();
     await openNarrativeSubTab('backstory');
-    await screen.findByTestId('linked-block-character-timeline_event');
+    await screen.findByTestId('linked-block-character-npc');
     expect(screen.queryByTestId('timeline-events-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('npcs-toggle')).not.toBeInTheDocument();
     expect(screen.queryByText(/Share with the whole campaign/i)).not.toBeInTheDocument();
   });
 
@@ -3708,6 +3610,7 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     await openNarrativeSubTab('backstory');
     expect(await screen.findByTestId('linked-block-character-location')).toHaveAttribute('data-manage', 'false');
     expect(screen.getByTestId('linked-block-character-timeline_event')).toHaveAttribute('data-manage', 'false');
+    expect(screen.getByTestId('linked-block-character-npc')).toHaveAttribute('data-manage', 'false');
   });
 
   it('Notes holds the public, personal and GM notes only', async () => {
@@ -3717,7 +3620,7 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     expect(screen.getByText('Personal Notes')).toBeInTheDocument();
     expect(screen.getByText('GM Notes')).toBeInTheDocument();
     expect(screen.queryByText('Character Portrait')).not.toBeInTheDocument();
-    expect(screen.queryByText('Related NPCs')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('linked-block-character-npc')).not.toBeInTheDocument();
   });
 });
 
@@ -3842,7 +3745,6 @@ describe('CharacterDetail — Samurai Elegant Courtier', () => {
     vi.clearAllMocks();
     useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole: 'player' } });
     useAuth.mockReturnValue({ user: { id: 2, username: 'player' } });
-    characterService.getCharacterNpcs.mockResolvedValue({ success: true, data: [] });
     settingsService.getCalendar.mockResolvedValue(null);
   });
 

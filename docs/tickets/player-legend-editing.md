@@ -14,7 +14,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 4/6 done (T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
+**Status:** 5/6 done (T5 built 2026-12-12, in-app QA pending; T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -166,7 +166,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 - **For T5:** NPC quick create needs only `name`, so no `prepare`; `character_npcs` and `npc_relationships` still need
   `created_by_user_id`.
 
-## T5 — NPCs onto the shared path  ⬜
+## T5 — NPCs onto the shared path  ✅ (built; in-app QA pending)
 - deps: T3
 - scope: NPCs from both starting points (from an NPC, the link is an `npc_relationships` row: this absorbs the old
   "link another legend" ticket). `create_character_npc` becomes a call to it, so the sheet's NPCs now give their creator
@@ -177,6 +177,20 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   relationship.
 - done: from their sheet the player makes "my old mentor" and edits it later; from their legend they write "my rival
   was <other legend>" as a link.
+
+- built as (2026-12-12): a `CREATABLE["npc"]` row (quick field `name`; `prepare` sets the required `race` to ""; `summary`
+  = race · occupation as the reader may see them) and a `LinkSpec` per `ANCHORS` row (`character_npcs`,
+  `npc_relationships` with `description_col="relationship_type"`; both given `created_by_user_id` — migration
+  a5c9e3b7d1f4). Two generic changes in anchors.py, no NPC branch: a NOT NULL link-text column gets "" when none was
+  given and a bounded one refuses longer text (400), and a piece is never linked to itself (400). NPC delete is open to
+  its creator until someone else has edited it (`can_delete` on the NPC response; a player Delete on NPCDetail).
+  **Removed, not wrapped:** the sheet's `/api/characters/{id}/npcs` routes and the NPC `/relationships` GET/POST/DELETE
+  routes — the block is the one path. NPCDetail's Relationships tab is now two blocks (NPCs, locations). A character
+  move now copies every link table of the `character` row from the registry (it was three hand-copied loops).
+  **QA (Robert, 2026-12-12):** a relationship goes both ways — B's page lists A → B too (`LinkSpec.symmetric`; B → A
+  is then 409; either end's manager may remove it). And "Do you mean …?" now names a match that is already linked
+  ("Already linked") instead of silently hiding it — that hidden case read as a broken check in both T3's and T5's QA. The old relationships' free-text
+  `description` is no longer shown (the block's label is `relationship_type`); the column is left for a later contract.
 
 ## T6 — Unplaced shared locations show under Unknown Locations for players  ⬜
 - deps: T3

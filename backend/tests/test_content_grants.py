@@ -9,7 +9,7 @@ import pathlib
 
 from gm.worlds.visibility import REVEALABLE_TYPES
 from tests.conftest import (
-    ALL_NPC_SECTIONS, invite_player, make_campaign_in_world, make_user, make_world, share,
+    ALL_NPC_SECTIONS, invite_player, make_campaign_in_world, make_user, make_world, share, share_with_campaign,
 )
 
 NPCS = "/api/gm/campaigns/npcs"
@@ -245,16 +245,17 @@ class TestPlayerCreatedNpc:
         assert resp.status_code == 201, resp.text
         return resp.json()["id"]
 
-    def test_the_creator_sees_it_and_the_campaign_only_when_shared(self, client):
+    def test_the_creator_sees_it_and_the_campaign_only_when_the_character_was_shared(self, client):
+        """T5: an NPC made from a sheet copies the character's sharing ONCE, at creation (gm/worlds/anchors.py)."""
         h_gm, wid, ca, _, (h_a, _), _ = _world_two_campaigns(client)
         h_a2, uid_a2 = make_user(client, 4)
         invite_player(client, h_gm, ca, uid_a2)
         char = self._character(client, h_a, ca)
-        private = client.post(f"/api/characters/{char}/npcs", json={"name": "Old Mentor", "race": "Human"},
-                              headers=h_a).json()["npc_id"]
-        public = client.post(f"/api/characters/{char}/npcs",
-                             json={"name": "Sister", "race": "Elf", "share_with_campaign": True},
-                             headers=h_a).json()["npc_id"]
+        made = lambda name: client.post(f"/api/anchors/character/{char}/npc", json={"name": name},
+                                        headers=h_a).json()["content_id"]
+        private = made("Old Mentor")
+        share_with_campaign(client, h_gm, "character", char, ca)
+        public = made("Sister")
         assert _detail(client, h_a, private).json()["revealed_sections"] == ALL_NPC_SECTIONS
         assert _detail(client, h_a2, private).status_code == 403
         assert _detail(client, h_a2, public).status_code == 200

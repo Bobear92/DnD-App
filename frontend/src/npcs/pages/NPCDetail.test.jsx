@@ -15,10 +15,9 @@ vi.mock('../npcService', () => ({
   default: {
     getNpc: vi.fn(),
     getNpcs: vi.fn(),
-    getRelationships: vi.fn(),
     getPlayerRelationships: vi.fn(),
     getCampaignDetails: vi.fn(),
-    createRelationship: vi.fn(),
+    deleteNpc: vi.fn(),
     updateNpc: vi.fn(),
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
@@ -90,7 +89,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   npcService.getNpc.mockResolvedValue(NPC);
   npcService.getNpcs.mockResolvedValue([NPC]);
-  npcService.getRelationships.mockResolvedValue([]);
   npcService.getPlayerRelationships.mockResolvedValue([]);
   npcService.getCampaignDetails.mockResolvedValue({ id: 1, members: [] });
   locationService.getLocations.mockResolvedValue([]);
@@ -461,20 +459,28 @@ describe('NPCDetail — Backstory tab (rich text)', () => {
 });
 
 
-describe('NPCDetail — places of the NPC\'s story (player legends T3)', () => {
+describe('NPCDetail — places and people of the NPC\'s story (player legends T3, T5)', () => {
   const openRelationships = async () => {
     const tab = await screen.findByRole('tab', { name: 'Relationships' });
     fireEvent.mouseDown(tab, { button: 0 });
     fireEvent.click(tab);
   };
 
-  it('the GM manages the NPC\'s locations on the Relationships tab', async () => {
+  it.each(['npc', 'location'])('the GM manages the NPC\'s %s links on the Relationships tab', async (contentType) => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
     await openRelationships();
-    const block = await screen.findByTestId('linked-block-npc-location');
+    const block = await screen.findByTestId(`linked-block-npc-${contentType}`);
     expect(block).toHaveAttribute('data-anchor', '1');
     expect(block).toHaveAttribute('data-manage', 'true');
+  });
+
+  it('the NPC relationships are the block — no relationship dialog of its own (T5)', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await openRelationships();
+    await screen.findByTestId('linked-block-npc-npc');
+    expect(screen.queryByRole('button', { name: /Add Relationship/ })).toBeNull();
   });
 
   it('a player manages them only with edit rights on the NPC', async () => {
@@ -488,5 +494,36 @@ describe('NPCDetail — places of the NPC\'s story (player legends T3)', () => {
     renderDetail();
     await openRelationships();
     expect(await screen.findByTestId('linked-block-npc-location')).toHaveAttribute('data-manage', 'true');
+    expect(screen.getByTestId('linked-block-npc-npc')).toHaveAttribute('data-manage', 'true');
+  });
+});
+
+
+describe('NPCDetail — a player deletes an NPC they made (player legends T5)', () => {
+  it('shows Delete only when the server says can_delete, and deletes after a confirm', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, can_delete: true,
+      editable_fields: ['name'] });
+    npcService.deleteNpc.mockResolvedValue();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-delete'));
+    await waitFor(() => expect(npcService.deleteNpc).toHaveBeenCalledWith(NPC.id));
+    window.confirm.mockRestore();
+  });
+
+  it('no Delete without can_delete, nor for the GM (who deletes from the list)', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, can_delete: false,
+      editable_fields: ['name'] });
+    const { unmount } = renderDetail();
+    await screen.findByTestId('npc-edit-toggle');
+    expect(screen.queryByTestId('npc-delete')).toBeNull();
+    unmount();
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, can_delete: true });
+    renderDetail();
+    await screen.findByText('A noble gnome prince.');
+    expect(screen.queryByTestId('npc-delete')).toBeNull();
   });
 });

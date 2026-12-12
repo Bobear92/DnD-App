@@ -203,32 +203,3 @@ class RestResultItem(BaseModel):
 class RestResponse(BaseModel):
     rest_type: str
     applied_to: List[RestResultItem]
-
-
-# ── Narrative: NPC create + response ─────────────────────────────────────────
-
-class CharacterNpcCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=200)
-    race: Optional[str] = None
-    occupation: Optional[str] = None
-    alignment: Optional[str] = None
-    status: Optional[str] = "alive"
-    summary: Optional[str] = None
-    # Share the new NPC (every section) with the character's whole campaign. Whoever creates it always sees it.
-    share_with_campaign: bool = False
-    relationship_description: Optional[str] = None
-
-
-class CharacterNpcResponse(BaseModel):
-    id: int
-    character_id: int
-    npc_id: int
-    npc_name: str
-    npc_race: Optional[str]
-    npc_occupation: Optional[str]
-    npc_image_path: Optional[str]
-    relationship_description: Optional[str]
-    created_at: datetime
-
-    class Config:
-        from_attributes = True

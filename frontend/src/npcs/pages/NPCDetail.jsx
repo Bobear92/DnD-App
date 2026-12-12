@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
   ArrowLeft, Eye, EyeOff, Upload, Plus, X, Loader2,
   UserCircle, Trash2, MapPin, Music, Heart, BookOpen,
-  Users, ExternalLink, Shield, Scroll, Pencil,
+  Users, Shield, Scroll, Pencil,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
@@ -125,10 +125,8 @@ export default function NPCDetail() {
   const showCombatStats = campaignFeatures(isWorld ? null : campaign).npcCombatStats;
 
   const [npc, setNpc] = useState(null);
-  const [allNpcs, setAllNpcs] = useState([]);
   const [allLocations, setAllLocations] = useState([]);
   const [campaignMembers, setCampaignMembers] = useState([]);
-  const [relationships, setRelationships] = useState([]);
   const [playerRelationships, setPlayerRelationships] = useState([]);
   const [sessions, setSessions] = useState([]);
 
@@ -150,12 +148,6 @@ export default function NPCDetail() {
   const [musicUploading, setMusicUploading] = useState(false);
   const musicInputRef = useRef(null);
 
-  // NPC relationship dialog
-  const [showAddRel, setShowAddRel] = useState(false);
-  const [relForm, setRelForm] = useState({ related_npc_id: '', relationship_type: '', description: '' });
-  const [addingRel, setAddingRel] = useState(false);
-  const [deletingRelId, setDeletingRelId] = useState(null);
-
   // Player relationship dialog
   const [showAddPlayerRel, setShowAddPlayerRel] = useState(false);
   const [playerRelForm, setPlayerRelForm] = useState({ user_id: '', relationship_type: '', description: '' });
@@ -174,19 +166,15 @@ export default function NPCDetail() {
     setLoading(true);
     setError('');
     try {
-      const [npcData, npcsData, locsData, relsData, playerRelsData, sessionsData] = await Promise.all([
+      const [npcData, locsData, playerRelsData, sessionsData] = await Promise.all([
         npcService.getNpc(npcId),
-        npcService.getNpcs(scope),
         locationService.getLocations(scope),
-        npcService.getRelationships(npcId),
         isGm ? npcService.getPlayerRelationships(npcId) : Promise.resolve([]),
         (isWorldScope(scope) ? Promise.resolve([]) : sessionService.listSessions(scope, { npc_id: npcId })).catch(() => []),
       ]);
       setNpc(npcData);
       setEditForm(toEditForm(npcData));
-      setAllNpcs(npcsData.filter(n => n.id !== Number(npcId)));
       setAllLocations(locsData);
-      setRelationships(relsData);
       setPlayerRelationships(playerRelsData);
       setSessions(sessionsData);
 
@@ -318,35 +306,14 @@ export default function NPCDetail() {
   };
   const removeLanguage = (lang) => setField('languages', editForm.languages.filter(l => l !== lang));
 
-  // NPC relationships
-  const handleAddRelationship = async () => {
-    if (!relForm.related_npc_id || !relForm.relationship_type.trim()) return;
-    setAddingRel(true);
+  // A player deletes only an NPC they made that nobody else has changed (the server decides: can_delete).
+  const handleDeleteNpc = async () => {
+    if (!window.confirm(`Delete "${npc.name}"? Its history stays readable by the GM.`)) return;
     try {
-      const created = await npcService.createRelationship(npcId, {
-        npc_b_id: Number(relForm.related_npc_id),
-        relationship_type: relForm.relationship_type,
-        description: relForm.description,
-      });
-      setRelationships(prev => [...prev, created]);
-      setShowAddRel(false);
-      setRelForm({ related_npc_id: '', relationship_type: '', description: '' });
+      await npcService.deleteNpc(npc.id);
+      navigate(`${scopeBasePath(scope)}/npcs`);
     } catch (err) {
-      setSaveError(err.response?.data?.detail || 'Failed to add relationship.');
-    } finally {
-      setAddingRel(false);
-    }
-  };
-
-  const handleDeleteRelationship = async (relId) => {
-    setDeletingRelId(relId);
-    try {
-      await npcService.deleteRelationship(npcId, relId);
-      setRelationships(prev => prev.filter(r => r.id !== relId));
-    } catch (err) {
-      setSaveError(err.response?.data?.detail || 'Failed to delete relationship.');
-    } finally {
-      setDeletingRelId(null);
+      setSaveError(err.response?.data?.detail || 'Failed to delete');
     }
   };
 
@@ -382,13 +349,6 @@ export default function NPCDetail() {
       setDeletingPlayerRelId(null);
     }
   };
-
-  const npcMap = Object.fromEntries(allNpcs.map(n => [n.id, n]));
-  // also include current npc in lookup
-  const fullNpcMap = npc ? { ...npcMap, [npc.id]: npc } : npcMap;
-
-  const getOtherNpcId = (rel) =>
-    rel.npc_a_id === Number(npcId) ? rel.npc_b_id : rel.npc_a_id;
 
   if (loading) {
     return (
@@ -475,6 +435,12 @@ export default function NPCDetail() {
             >
               <Pencil className="w-4 h-4 mr-2" />
               {editing ? 'Done editing' : 'Edit'}
+            </Button>
+          )}
+          {!isGm && npc?.can_delete && (
+            <Button variant="outline" size="sm" onClick={handleDeleteNpc} data-testid="npc-delete"
+              className="text-destructive">
+              <Trash2 className="w-4 h-4 mr-2" /> Delete
             </Button>
           )}
           {isGm && (
@@ -1000,58 +966,12 @@ export default function NPCDetail() {
           {/* ── Relationships Tab ── */}
           <TabsContent value="relationships">
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-sm">NPC Relationships</h3>
-                {isGm && !playerView && (
-                  <Button size="sm" onClick={() => setShowAddRel(true)}>
-                    <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Relationship
-                  </Button>
-                )}
-              </div>
-
-              {relationships.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-40 text-center text-muted-foreground">
-                  <Users className="w-8 h-8 mb-2 opacity-40" />
-                  <p className="text-sm">No NPC relationships recorded yet.</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {relationships.map(rel => {
-                    const otherId = getOtherNpcId(rel);
-                    const other = fullNpcMap[otherId];
-                    return (
-                      <Card key={rel.id}>
-                        <CardContent className="p-3 flex items-start gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-0.5">
-                              <button
-                                className="font-medium text-sm text-primary hover:underline flex items-center gap-1"
-                                onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${otherId}`)}
-                              >
-                                {other?.name || `NPC #${otherId}`}
-                                <ExternalLink className="w-3 h-3" />
-                              </button>
-                              <Badge variant="secondary" className="text-xs">{rel.relationship_type}</Badge>
-                            </div>
-                            {rel.description && <p className="text-xs text-muted-foreground">{rel.description}</p>}
-                          </div>
-                          {isGm && !playerView && (
-                            <button
-                              onClick={() => handleDeleteRelationship(rel.id)}
-                              disabled={deletingRelId === rel.id}
-                              className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
-                            >
-                              {deletingRelId === rel.id
-                                ? <Loader2 className="w-4 h-4 animate-spin" />
-                                : <Trash2 className="w-4 h-4" />}
-                            </button>
-                          )}
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              )}
+              {/* Other NPCs in this one's story ("my rival was <other legend>") — the same block as on a character
+                  sheet (backend gm/worlds/anchors.py): each link is a relationship, its label how they are linked.
+                  It goes both ways: the other NPC's page lists it too. A player who can edit this NPC makes and links
+                  them. */}
+              <LinkedContentBlock key={`npc-${npc.id}-npc`} anchorType="npc" anchorId={npc.id}
+                contentType="npc" canManage={isGm ? !playerView : !!npc.can_edit} />
 
               {/* Places in this NPC's story — made or linked from here (backend gm/worlds/anchors.py). A player who can
                   edit the NPC (their legend) creates and links them; what they make is shared like the NPC. */}
@@ -1174,56 +1094,6 @@ export default function NPCDetail() {
             </TabsContent>
           )}
         </Tabs>
-
-        {/* Add NPC Relationship Dialog */}
-        <Dialog open={showAddRel} onOpenChange={setShowAddRel}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Add NPC Relationship</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>Related NPC *</Label>
-                <Select value={relForm.related_npc_id} onValueChange={v => setRelForm(f => ({ ...f, related_npc_id: v }))}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select an NPC…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {allNpcs.map(n => (
-                      <SelectItem key={n.id} value={String(n.id)}>{n.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Relationship Type *</Label>
-                <Input
-                  placeholder="e.g. Ally, Rival, Family, Employer"
-                  value={relForm.relationship_type}
-                  onChange={e => setRelForm(f => ({ ...f, relationship_type: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Description</Label>
-                <Textarea
-                  rows={2}
-                  placeholder="Additional context…"
-                  value={relForm.description}
-                  onChange={e => setRelForm(f => ({ ...f, description: e.target.value }))}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setShowAddRel(false)}>Cancel</Button>
-              <Button
-                onClick={handleAddRelationship}
-                disabled={addingRel || !relForm.related_npc_id || !relForm.relationship_type.trim()}
-              >
-                {addingRel ? 'Adding…' : 'Add Relationship'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
 
         {/* Add Player Relationship Dialog */}
         <Dialog open={showAddPlayerRel} onOpenChange={setShowAddPlayerRel}>

@@ -20,16 +20,24 @@ PAIRS = [(a, t) for a, spec in anchors.ANCHORS.items() for t in spec.links]
 QUICK = {
     "location": lambda w: {"name": "Millhaven"},
     "timeline_event": lambda w: {"title": "Born", "era_id": w.era, "year": 12},
+    "npc": lambda w: {"name": "Old Mentor"},
 }
-_SEGMENT = {"location": "locations", "timeline_event": "timeline"}
+# Where each type lives: its world-scoped segment, or (NPCs) its own routes.
+_SEGMENT = {"location": "locations", "timeline_event": "timeline", "npc": None}
+# What the GM's own create route needs beyond the quick fields.
+_GM_EXTRA = {"npc": lambda w: {"world_id": w.wid, "race": "Human"}}
 
 
 def _piece_url(wid, content_type, content_id):
+    if _SEGMENT[content_type] is None:
+        return f"/api/gm/campaigns/{content_type}s/{content_id}"
     return f"/api/gm/worlds/{wid}/{_SEGMENT[content_type]}/{content_id}"
 
 
 def _create_url(wid, content_type):
     """The GM's own create route for the type."""
+    if _SEGMENT[content_type] is None:
+        return f"/api/gm/campaigns/{content_type}s"
     return f"/api/gm/worlds/{wid}/{_SEGMENT[content_type]}"
 
 
@@ -67,6 +75,11 @@ class _World:
 
     def quick(self, content_type):
         return QUICK[content_type](self)
+
+    def gm_body(self, content_type):
+        """A body for the GM's own create route (_create_url)."""
+        extra = _GM_EXTRA.get(content_type)
+        return {**self.quick(content_type), **(extra(self) if extra else {})}
 
     def starting_point(self, anchor_type, shared=True):
         """A starting point p1 may manage, shared (all of it) with C1 when `shared`."""
@@ -189,7 +202,7 @@ class TestCreateMatrix:
 
     def test_link_an_invisible_piece_is_403(self, world, anchor_type, content_type):
         anchor_id = world.starting_point(anchor_type)
-        hidden = world.client.post(_create_url(world.wid, content_type), json=world.quick(content_type),
+        hidden = world.client.post(_create_url(world.wid, content_type), json=world.gm_body(content_type),
                                    headers=world.h_gm).json()["id"]  # the GM's, shared with no one
         resp = world.client.post(f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing",
                                  json={"content_id": hidden}, headers=world.h1)
@@ -261,7 +274,7 @@ class TestCreateMatrix:
     def test_a_link_to_someone_elses_piece_stays(self, world, anchor_type, content_type):
         """Linked by the player themselves, but the piece is the GM's: the link stays on their sheet / legend."""
         anchor_id = world.starting_point(anchor_type)
-        gm_piece = world.client.post(_create_url(world.wid, content_type), json=world.quick(content_type),
+        gm_piece = world.client.post(_create_url(world.wid, content_type), json=world.gm_body(content_type),
                                      headers=world.h_gm).json()["id"]
         share(world.client, world.h_gm, world.wid, content_type, gm_piece, user_id=world.u1)
         linked = world.client.post(f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}/existing",
@@ -290,14 +303,16 @@ class TestStartingPointRules:
         assert world.client.get(_piece_url(world.wid, "location", cid), headers=world.h2).status_code == 403
 
     def test_a_player_never_removes_a_link_the_gm_made(self, world):
-        for anchor_type in anchors.ANCHORS:
+        """Every starting point × every type (T5: a GM-made relationship on a legend included)."""
+        for anchor_type, content_type in PAIRS:
             anchor_id = world.starting_point(anchor_type)
-            gm_link = world.create(world.h_gm, anchor_type, anchor_id, "location").json()
-            own = world.create(world.h1, anchor_type, anchor_id, "location").json()
+            gm_link = world.create(world.h_gm, anchor_type, anchor_id, content_type).json()
+            own = world.create(world.h1, anchor_type, anchor_id, content_type).json()
             assert gm_link["can_unlink"] is True  # the GM's own reading
-            listed = {x["id"]: x["can_unlink"] for x in world.links(world.h1, anchor_type, anchor_id, "location").json()}
-            assert listed == {gm_link["id"]: False, own["id"]: True}, anchor_type
-            base = f"/api/anchors/{anchor_type}/{anchor_id}/location"
+            listed = {x["id"]: x["can_unlink"]
+                      for x in world.links(world.h1, anchor_type, anchor_id, content_type).json()}
+            assert listed == {gm_link["id"]: False, own["id"]: True}, (anchor_type, content_type)
+            base = f"/api/anchors/{anchor_type}/{anchor_id}/{content_type}"
             assert world.client.delete(f"{base}/{gm_link['id']}", headers=world.h1).status_code == 403
             assert world.client.delete(f"{base}/{own['id']}", headers=world.h1).status_code == 204
 
@@ -521,3 +536,78 @@ class TestEventDating:
         assert "title" in mine[cid]["editable_fields"]
         theirs = {e["id"]: e for e in world.client.get(f"/api/gm/worlds/{world.wid}/timeline", headers=world.h2).json()}
         assert (theirs[cid]["can_edit"], theirs[cid]["can_delete"]) == (False, False)
+
+
+class TestNpcs:
+    """T5: NPCs on the shared path — "my old mentor" from a sheet, "my rival was <other legend>" from a legend."""
+
+    def test_my_old_mentor_from_the_sheet_is_edited_later(self, world):
+        char = world.starting_point("character")
+        made = world.create(world.h1, "character", char, "npc", link_description="My old mentor").json()
+        url = _piece_url(world.wid, "npc", made["content_id"])
+        put = world.client.put(url, json={"race": "Dwarf", "occupation": "Smith", "backstory": "Taught me"},
+                               headers=world.h1)
+        assert put.status_code == 200, put.text
+        assert put.json()["can_delete"] is True
+        listed = world.links(world.h2, "character", char, "npc").json()
+        assert [(x["name"], x["description"], x["summary"]) for x in listed] == [
+            ("Old Mentor", "My old mentor", "Dwarf · Smith")]
+
+    def test_the_summary_shows_only_shared_sections(self, world):
+        char = world.starting_point("character")
+        gm_npc = world.client.post(_create_url(world.wid, "npc"), json={**world.gm_body("npc"), "occupation": "Spy"},
+                                   headers=world.h_gm).json()["id"]
+        share(world.client, world.h_gm, world.wid, "npc", gm_npc, user_id=world.u1, sections=[])
+        world.client.post(f"/api/anchors/character/{char}/npc/existing", json={"content_id": gm_npc},
+                          headers=world.h1)
+        assert world.links(world.h1, "character", char, "npc").json()[0]["summary"] is None
+        assert world.links(world.h_gm, "character", char, "npc").json()[0]["summary"] == "Human · Spy"
+
+    def test_my_rival_was_another_legend(self, world):
+        """A legend links another player's legend as a relationship: no edit rights on it, and it stays theirs."""
+        mine = world.starting_point("npc")
+        theirs = world.client.post(_create_url(world.wid, "npc"), json={**world.gm_body("npc"), "name": "Rival"},
+                                   headers=world.h_gm).json()["id"]
+        share(world.client, world.h_gm, world.wid, "npc", theirs, user_id=world.u2, can_edit=True)
+        share(world.client, world.h_gm, world.wid, "npc", theirs, campaign_id=world.c1)
+        linked = world.client.post(f"/api/anchors/npc/{mine}/npc/existing",
+                                   json={"content_id": theirs, "link_description": "rival"}, headers=world.h1)
+        assert linked.status_code == 201, linked.text
+        assert (linked.json()["can_edit"], linked.json()["can_unlink"]) == (False, False)
+        # p2, its editor, does not manage p1's legend
+        resp = world.client.post(f"/api/anchors/npc/{mine}/npc/existing", json={"content_id": theirs},
+                                 headers=world.h2)
+        assert resp.status_code == 403
+
+    def test_a_relationship_lists_on_both_legends(self, world):
+        """Robert, 2026-12-12: a relationship goes both ways. The other legend's editor sees it on their legend, but
+        cannot remove a link p1 made; an unrelated link id is 404 from a legend it does not touch."""
+        mine = world.starting_point("npc")
+        theirs = world.client.post(_create_url(world.wid, "npc"), json={**world.gm_body("npc"), "name": "Rival"},
+                                   headers=world.h_gm).json()["id"]
+        share(world.client, world.h_gm, world.wid, "npc", theirs, user_id=world.u2, can_edit=True)
+        share(world.client, world.h_gm, world.wid, "npc", mine, user_id=world.u2)
+        share(world.client, world.h_gm, world.wid, "npc", theirs, user_id=world.u1)
+        link = world.client.post(f"/api/anchors/npc/{mine}/npc/existing",
+                                 json={"content_id": theirs, "link_description": "rival"}, headers=world.h1).json()
+        from_theirs = world.links(world.h2, "npc", theirs, "npc").json()
+        assert [(x["content_id"], x["description"], x["can_unlink"]) for x in from_theirs] == [(mine, "rival", False)]
+        assert world.client.delete(f"/api/anchors/npc/{theirs}/npc/{link['id']}", headers=world.h2).status_code == 403
+        assert world.client.post(f"/api/anchors/npc/{theirs}/npc/existing", json={"content_id": mine},
+                                 headers=world.h2).status_code == 409
+        third = world.starting_point("npc")
+        assert world.client.delete(f"/api/anchors/npc/{third}/npc/{link['id']}", headers=world.h_gm).status_code == 404
+        assert world.client.delete(f"/api/anchors/npc/{theirs}/npc/{link['id']}", headers=world.h_gm).status_code == 204
+        assert world.links(world.h1, "npc", mine, "npc").json() == []
+
+    def test_a_legend_cannot_be_its_own_relationship(self, world):
+        mine = world.starting_point("npc")
+        resp = world.client.post(f"/api/anchors/npc/{mine}/npc/existing", json={"content_id": mine},
+                                 headers=world.h1)
+        assert resp.status_code == 400
+
+    def test_the_sheet_npc_routes_are_gone(self, world):
+        """The block is the one path (as the sheet's event routes went in T4)."""
+        char = world.starting_point("character")
+        assert world.client.post(f"/api/characters/{char}/npcs", json={"name": "X"},
+                                 headers=world.h1).status_code in (404, 405)

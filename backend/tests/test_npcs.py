@@ -1,4 +1,5 @@
-from tests.conftest import make_user, make_campaign, invite_player, share_npc_with_campaign, share_with_campaign
+from gm.campaigns.campaign_tools.npcs.models import NPCRelationship
+from tests.conftest import _SessionLocal, make_user, make_campaign, invite_player, share_npc_with_campaign, share_with_campaign
 
 NPC_PAYLOAD = {
     "name": "Gareth the Blacksmith",
@@ -360,117 +361,75 @@ class TestLastKnownLocation:
 
 
 # ── NPC Relationships ──────────────────────────────────────────────────────────
+# An NPC-to-NPC relationship is a link from NPC a's starting-point block (gm/worlds/anchors.py, T5): its label is
+# "how it is linked" and lands in relationship_type. The matrix in tests/test_anchors.py covers rights; these pin the
+# relationship-specific rules.
+
+def _rel_url(npc_a):
+    return f"/api/anchors/npc/{npc_a}/npc"
+
+
+def _link(client, h, npc_a, npc_b, label="ally"):
+    return client.post(f"{_rel_url(npc_a)}/existing", json={"content_id": npc_b, "link_description": label},
+                       headers=h)
+
 
 class TestNPCRelationships:
-    def test_gm_can_add_relationship(self, client):
+    def test_gm_links_lists_and_unlinks(self, client):
         h, _ = make_user(client, 1)
         campaign_id = make_campaign(client, h)
         npc_a = make_npc(client, h, campaign_id, name="Aldric")
         npc_b = make_npc(client, h, campaign_id, name="Mira")
+        resp = _link(client, h, npc_a, npc_b, "rival")
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["name"] == "Mira" and resp.json()["description"] == "rival"
+        with _SessionLocal() as db:
+            rel = db.query(NPCRelationship).filter_by(npc_a_id=npc_a).one()
+            assert rel.relationship_type == "rival" and rel.npc_b_id == npc_b
+        assert [r["content_id"] for r in client.get(_rel_url(npc_a), headers=h).json()] == [npc_b]
+        # It goes both ways (Robert, 2026-12-12): B's page lists A, with the same label and link id
+        from_b = client.get(_rel_url(npc_b), headers=h).json()
+        assert [(r["id"], r["content_id"], r["description"]) for r in from_b] == [(resp.json()["id"], npc_a, "rival")]
+        # ... so B → A is the same relationship
+        assert _link(client, h, npc_b, npc_a, "rival").status_code == 409
+        # Removed from B's side, it is gone from both
+        assert client.delete(f"{_rel_url(npc_b)}/{resp.json()['id']}", headers=h).status_code == 204
+        assert client.get(_rel_url(npc_a), headers=h).json() == []
+        assert client.get(_rel_url(npc_b), headers=h).json() == []
+        assert client.get(f"/api/gm/campaigns/npcs/{npc_b}", headers=h).status_code == 200  # the NPC stays
 
-        resp = client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "ally", "description": "Childhood friends"},
-            headers=h,
-        )
-        assert resp.status_code == 201
-        data = resp.json()
-        assert data["npc_a_id"] == npc_a
-        assert data["npc_b_id"] == npc_b
-        assert data["relationship_type"] == "ally"
-        assert data["npc_b_name"] == "Mira"
-
-    def test_gm_can_list_relationships(self, client):
+    def test_a_label_is_optional_and_bounded(self, client):
         h, _ = make_user(client, 1)
         campaign_id = make_campaign(client, h)
         npc_a = make_npc(client, h, campaign_id, name="Aldric")
         npc_b = make_npc(client, h, campaign_id, name="Mira")
-        client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "ally"},
-            headers=h,
-        )
+        assert _link(client, h, npc_a, npc_b, "x" * 101).status_code == 400
+        assert _link(client, h, npc_a, npc_b, None).status_code == 201
 
-        resp = client.get(f"/api/gm/campaigns/npcs/{npc_a}/relationships", headers=h)
-        assert resp.status_code == 200
-        assert len(resp.json()) == 1
-
-    def test_gm_can_delete_relationship(self, client):
-        h, _ = make_user(client, 1)
-        campaign_id = make_campaign(client, h)
-        npc_a = make_npc(client, h, campaign_id, name="Aldric")
-        npc_b = make_npc(client, h, campaign_id, name="Mira")
-        rel = client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "ally"},
-            headers=h,
-        ).json()
-
-        resp = client.delete(f"/api/gm/campaigns/npcs/{npc_a}/relationships/{rel['id']}", headers=h)
-        assert resp.status_code == 200
-
-        resp = client.get(f"/api/gm/campaigns/npcs/{npc_a}/relationships", headers=h)
-        assert resp.json() == []
-
-    def test_cannot_add_relationship_to_self(self, client):
+    def test_cannot_link_an_npc_to_itself(self, client):
         h, _ = make_user(client, 1)
         campaign_id = make_campaign(client, h)
         npc_a = make_npc(client, h, campaign_id)
-
-        resp = client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_a, "relationship_type": "ally"},
-            headers=h,
-        )
-        assert resp.status_code == 400
+        assert _link(client, h, npc_a, npc_a).status_code == 400
 
     def test_cannot_add_duplicate_relationship(self, client):
         h, _ = make_user(client, 1)
         campaign_id = make_campaign(client, h)
         npc_a = make_npc(client, h, campaign_id, name="Aldric")
         npc_b = make_npc(client, h, campaign_id, name="Mira")
-        client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "ally"},
-            headers=h,
-        )
-        resp = client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "enemy"},
-            headers=h,
-        )
-        assert resp.status_code == 409
+        assert _link(client, h, npc_a, npc_b).status_code == 201
+        assert _link(client, h, npc_a, npc_b, "enemy").status_code == 409
 
-    def test_player_can_view_relationships(self, client):
+    def test_player_views_but_cannot_add_without_edit_rights(self, client):
         h_gm, _ = make_user(client, 1)
         h_player, uid_player = make_user(client, 2)
         campaign_id = make_campaign(client, h_gm)
         invite_player(client, h_gm, campaign_id, uid_player)
         npc_a = make_npc(client, h_gm, campaign_id, name="Aldric", visible=True)
         npc_b = make_npc(client, h_gm, campaign_id, name="Mira", visible=True)
-        client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "ally"},
-            headers=h_gm,
-        )
-
-        resp = client.get(f"/api/gm/campaigns/npcs/{npc_a}/relationships", headers=h_player)
-        assert resp.status_code == 200
-
-    def test_player_cannot_add_relationship(self, client):
-        h_gm, _ = make_user(client, 1)
-        h_player, uid_player = make_user(client, 2)
-        campaign_id = make_campaign(client, h_gm)
-        invite_player(client, h_gm, campaign_id, uid_player)
-        npc_a = make_npc(client, h_gm, campaign_id, name="Aldric", visible=True)
-        npc_b = make_npc(client, h_gm, campaign_id, name="Mira", visible=True)
-
-        resp = client.post(
-            f"/api/gm/campaigns/npcs/{npc_a}/relationships",
-            json={"npc_b_id": npc_b, "relationship_type": "ally"},
-            headers=h_player,
-        )
-        assert resp.status_code == 403
+        _link(client, h_gm, npc_a, npc_b)
+        assert client.get(_rel_url(npc_a), headers=h_player).status_code == 200
+        assert _link(client, h_player, npc_b, npc_a).status_code == 403
 
 
 # ── NPC–Player Relationships ───────────────────────────────────────────────────
