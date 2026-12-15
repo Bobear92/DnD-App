@@ -8,9 +8,9 @@ area: campaign-tools
 tags: [build, qa, bugfix, campaign-tools, visibility, player-editing, worlds, guard-test, user-rule]
 issues: []
 summary: Player legends T6 (is_unplaced → Unknown Locations); Location page split into topic tabs; unplaced branches as trees
-turns: 6
+turns: 7
 stepped_in: true
-last_uuid: 84ed5aed-a4b5-4af1-803e-0a3179f13a24
+last_uuid: e77e28a1-f08c-4e45-aff5-97d4ff4b86be
 ---
 
 # Unplaced locations, topic tabs, branch trees
@@ -156,3 +156,15 @@ last_uuid: 84ed5aed-a4b5-4af1-803e-0a3179f13a24
 > Everything from this session is still on `feature/player-legen …
 
 **Commands run:** 8
+
+### 7. 2026-12-15 13:21
+
+**Robert:**
+> okay looks good. 
+> 
+> Lets /ship-it  first
+
+**Claude:**
+> Everything is staged. I'll commit and merge once the backend suite reports back.
+
+**Commands run:** 9
