@@ -14,7 +14,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 5/6 done (T5 built 2026-12-12, in-app QA pending; T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
+**Status:** 5/6 done (T5 built 2026-12-12, QA'd 2026-12-15; T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -166,7 +166,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 - **For T5:** NPC quick create needs only `name`, so no `prepare`; `character_npcs` and `npc_relationships` still need
   `created_by_user_id`.
 
-## T5 — NPCs onto the shared path  ✅ (built; in-app QA pending)
+## T5 — NPCs onto the shared path  ✅ (QA'd 2026-12-15)
 - deps: T3
 - scope: NPCs from both starting points (from an NPC, the link is an `npc_relationships` row: this absorbs the old
   "link another legend" ticket). `create_character_npc` becomes a call to it, so the sheet's NPCs now give their creator

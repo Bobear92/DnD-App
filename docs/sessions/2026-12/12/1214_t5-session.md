@@ -3,14 +3,14 @@ session_id: c95b160d-a214-4815-a4e9-21fe158009d5
 title: Player legends T5 — NPCs on the shared path
 date: 2026-12-12
 started: 12:14
-branch: feature/player-legends-t5
+branch: feature/t5-qa
 area: campaign-tools
 tags: [build, qa, campaign-tools, worlds, starting-points, player-editing, visibility, migration, user-rule, guard-test, worldbuilding-demo]
 issues: [presentation, mechanism-extended]
 summary: NPCs join the one create path from a sheet or legend; relationships go both ways; Do-you-mean names linked matches
-turns: 6
+turns: 8
 stepped_in: true
-last_uuid: 615697c8-b5d9-4b0d-a70b-d435f50e97ed
+last_uuid: 1422c01d-44af-4aa4-b900-f90eb7719be4
 ---
 
 # Player legends T5 — NPCs on the shared path
@@ -29,6 +29,7 @@ last_uuid: 615697c8-b5d9-4b0d-a70b-d435f50e97ed
 - Generic anchors.py additions: NOT NULL link text gets "", bounded text 400, no self-link 400, `LinkSpec.symmetric`.
 - QA fixes: relationships list on both NPCs; "Do you mean …?" names an already-linked match ("Already linked").
 - Tests: full backend 1568 passed / frontend 4186 passed; anchors matrix gained npc × both.
+- Shipped 3f9e08b. Re-QA'd 2026-12-15 on `feature/t5-qa` (Already-linked match, both-ways relationship, GM unlink from the far side): all good, docs-only ship.
 
 ## Where Claude struggled / where Robert stepped in
 
@@ -170,3 +171,50 @@ last_uuid: 615697c8-b5d9-4b0d-a70b-d435f50e97ed
 > - Either side can be the one to remove it. The GM always can; a player can only remove a link they made themselves, so the player who edits Prin …
 
 **Commands run:** 13
+
+### 7. 2026-12-12 13:38
+
+**Robert:**
+> okay looks good lets /ship-it
+
+**Claude:**
+> T5 is shipped: `main` is at **3f9e08b** and pushed, and the feature branch is deleted. Production is untouched until you run `/release`.
+> 
+> Before committing I re-checked everything:
+> - **Tests:** the full frontend suite passes (4,186). The full backend run (1,568 passed, 1 skipped) finished before the two QA fixes. After them I re-ran the backend test files those fixes touch, and they all pass.
+> - **Feat coverage check:** passes.
+> - **Frontend build:** succeeds.
+> - **Running app:** on the live backend, Prince Thep's relationships list Test NPC as "Rival", and testuser has no X on it.
+> 
+> The session log is in `docs/sessions/2026-12/12/1214_t5-session.md`. It records the two corrections you made: you overruled the ticket's "B's page doesn't list it" default, and "Do you mean …?" was the same QA confusion as in T3, so I changed what the box shows instead of explaining it again.
+> 
+> What's left on the …
+
+**Commands run:** 10
+
+### 8. 2026-12-15 12:39
+
+**Robert:**
+> okay i was away. Run the front end and back end and give me the instructions for QA along with the test users emails
+
+**Claude:**
+> Both servers are up:
+> - **Frontend:** http://localhost:5173
+> - **Backend:** http://localhost:8000 (health check OK)
+> 
+> I branched `feature/t5-qa` off the latest `main` in case this pass turns up fixes.
+> 
+> **Test users** (all in the **Yaara** campaign):
+> 
+> | Role | Email | Password | What they have |
+> |---|---|---|---|
+> | GM | `gm@dnd.com` | `password123` | GM of Yaara |
+> | Player 1 | `test@test.com` | `password123` | owns **TestUser Character**, can edit the legend **Test NPC** |
+> | Player 2 | `test4@test.com` | `password123` | second player, used to check what others see |
+> 
+> Your data from last time is still there: Old Mira is on TestUser Character's sheet (linked as "Mentor"), and Test NPC → Prince Thep is linked as "Rival".
+> 
+> ### 1. The two QA fixes
+> 1. **"Do you mean …?"** (Player 1): open TestUser Character → Narrative → Backstory → Related NPCs → **Create new**, and type "Old Mir". The box should …
+
+**Commands run:** 3
