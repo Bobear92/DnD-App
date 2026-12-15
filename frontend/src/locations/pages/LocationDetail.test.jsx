@@ -7,12 +7,22 @@ vi.mock('../../shared/components/layout/MainLayout', () => ({
 }));
 
 // Render all tab panels unconditionally so tests can find content without clicking tabs
-vi.mock('@/components/ui/tabs', () => ({
-  Tabs: ({ children }) => <div>{children}</div>,
+// (Tabs reports its active value, and a trigger switches it, so the page's own tab logic stays testable.)
+vi.mock('@/components/ui/tabs', async () => {
+  const React = await vi.importActual('react');
+  const SetTab = React.createContext(null);
+  return {
+  Tabs: ({ value, onValueChange, children }) => (
+    <SetTab.Provider value={onValueChange}><div data-testid="tabs" data-active={value}>{children}</div></SetTab.Provider>
+  ),
   TabsList: ({ children }) => <div>{children}</div>,
-  TabsTrigger: ({ value, children }) => <button data-value={value}>{children}</button>,
+  TabsTrigger: function TabsTrigger({ value, children }) {
+    const setTab = React.useContext(SetTab);
+    return <button data-value={value} onClick={() => setTab?.(value)}>{children}</button>;
+  },
   TabsContent: ({ children }) => <div>{children}</div>,
-}));
+};
+});
 vi.mock('../../campaigns/CampaignContext', () => ({ useCampaign: vi.fn() }));
 vi.mock('react-router-dom', async () => ({
   ...await vi.importActual('react-router-dom'),
@@ -520,5 +530,110 @@ describe('LocationDetail — a player edits a location they may edit (player leg
     expect(await screen.findByTestId('history-location-7')).toHaveAttribute('data-gm', 'true');
     expect(screen.queryByTestId('location-delete')).toBeNull();
     expect(screen.queryByTestId('location-edit-toggle')).toBeNull();
+  });
+});
+
+describe('LocationDetail — Hierarchy: choosing a parent unticks Unknown (QA 2026-12-15)', () => {
+  // The bug: picking a parent cleared only Top Level, so the save sent parent + is_unknown:true and the backend (an
+  // Unknown location has no parent) silently dropped the parent.
+  it('a parent picked for an Unknown location is saved, and Unknown goes off', async () => {
+    const UNKNOWN = { ...BASE_LOCATION, is_unknown: true };
+    const PORT = { ...BASE_LOCATION, id: 8, name: 'Lusitania', is_unknown: false };
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue(UNKNOWN);
+    locationService.getLocations.mockResolvedValue([UNKNOWN, PORT]);
+    locationService.updateLocation.mockResolvedValue({ ...UNKNOWN, is_unknown: false, parent_location_id: 8 });
+    renderDetail();
+    const unknownBox = await screen.findByLabelText('Mark as Unknown Location');
+    expect(unknownBox).toBeChecked();
+    const select = screen.getByDisplayValue('— No parent —');
+    await screen.findByRole('option', { name: 'Lusitania' });
+    fireEvent.change(select, { target: { value: '8' } });
+    expect(unknownBox).not.toBeChecked();
+    fireEvent.click(screen.getAllByRole('button', { name: /save/i })[0]); // the GM's save sends the whole form
+    await waitFor(() => expect(locationService.updateLocation).toHaveBeenCalled());
+    const payload = locationService.updateLocation.mock.calls[0][2];
+    expect(payload.parent_location_id).toBe(8);
+    expect(payload.is_unknown).toBe(false);
+  });
+});
+
+describe('LocationDetail — one short tab per topic, not one long Info page (Robert, 2026-12-15)', () => {
+  const triggers = (container) => [...container.querySelectorAll('button[data-value]')].map(b => b.dataset.value);
+  const FULL = {
+    ...BASE_LOCATION, history: 'Old', weather: 'Rain', threats: 'Pirates',
+  };
+
+  it('the GM gets every topic tab, Hierarchy included, and the page opens on the maps', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    const { container } = renderDetail();
+    await screen.findByText('Olissipo');
+    expect(triggers(container)).toEqual(['maps', 'details', 'lore', 'environment', 'adventure', 'hierarchy', 'npcs',
+      'timeline', 'sessions', 'sharing', 'history']);
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active', 'maps');
+    expect(screen.queryByText('Info')).toBeNull();
+  });
+
+  it('a player gets only the tabs with something shared in them — never Hierarchy', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue({ ...FULL, is_shared: null, revealed_sections: ['details', 'lore'] });
+    const { container } = renderDetail();
+    await screen.findByText('Olissipo');
+    expect(triggers(container)).toEqual(['maps', 'details', 'lore']);
+  });
+
+  it('a shared section with nothing written in it gets no tab', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue({ ...BASE_LOCATION, is_shared: null });
+    const { container } = renderDetail();
+    await screen.findByText('Olissipo');
+    expect(triggers(container)).toEqual(['maps', 'details']);
+  });
+
+  it('a player who may edit gets the tabs of what they may change while editing, even when empty', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue({
+      ...BASE_LOCATION, is_shared: null, revealed_sections: ['details', 'lore'], can_edit: true,
+      editable_fields: ['name', 'description', 'history', 'rumors'],
+    });
+    const { container } = renderDetail();
+    fireEvent.click(await screen.findByTestId('location-edit-toggle'));
+    expect(triggers(container)).toEqual(['maps', 'details', 'lore', 'history']);
+  });
+
+  it("switching on Player View while on Hierarchy falls back to the maps", async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    const { container } = renderDetail();
+    await screen.findByText('Olissipo');
+    fireEvent.click(container.querySelector('button[data-value="hierarchy"]'));
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active', 'hierarchy');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active', 'maps');
+    expect(container.querySelector('button[data-value="hierarchy"]')).toBeNull();
+  });
+});
+
+describe('LocationDetail — a new map is named after its location, not its file (Robert, 2026-12-15)', () => {
+  it('the name starts as the location name and choosing a file does not replace it', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    locationService.uploadMap.mockResolvedValue({ id: 40, location_id: 7, name: 'Olissipo', image_path: 'x.png', is_shared: false });
+    renderDetail();
+    fireEvent.click(await screen.findByRole('button', { name: /upload map/i }));
+    const nameBox = screen.getByPlaceholderText(/City Overview/);
+    expect(nameBox).toHaveValue('Olissipo');
+    fireEvent.change(document.querySelector('input[type="file"]'),
+      { target: { files: [new File(['x'], '9_1_22.png', { type: 'image/png' })] } });
+    expect(nameBox).toHaveValue('Olissipo');
+    fireEvent.click(screen.getByRole('button', { name: /^upload$/i }));
+    await waitFor(() => expect(locationService.uploadMap).toHaveBeenCalled());
+    expect(locationService.uploadMap.mock.calls[0][2]).toBe('Olissipo');
+  });
+
+  it('the GM can still type a different name', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    fireEvent.click(await screen.findByRole('button', { name: /upload map/i }));
+    fireEvent.change(screen.getByPlaceholderText(/City Overview/), { target: { value: 'Harbour District' } });
+    expect(screen.getByPlaceholderText(/City Overview/)).toHaveValue('Harbour District');
   });
 });

@@ -67,6 +67,12 @@ function SaveResetButtons({ onReset, onSave, saving }) {
 }
 
 // Read-only text block — only rendered in player view when non-empty.
+// The page's topic tabs, in order (Maps & Pins comes first; Sharing and History last).
+const TOPIC_TABS = [
+  ['details', 'Details'], ['lore', 'Lore'], ['environment', 'Environment'], ['adventure', 'Adventure'],
+  ['hierarchy', 'Hierarchy'], ['npcs', 'NPCs'], ['timeline', 'Timeline'], ['sessions', 'Sessions'],
+];
+
 function PlayerField({ label, value }) {
   if (!value) return null;
   return (
@@ -114,8 +120,9 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   // Edit location state
   const [editForm, setEditForm] = useState({});
   const [saving, setSaving] = useState(false);
-  // A player with edit rights switches the Info tab into the edit cards (the GM is always in them).
+  // A player with edit rights switches the topic tabs into the edit cards (the GM is always in them).
   const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState('maps');
 
   // Map upload state
   const [showUpload, setShowUpload] = useState(false);
@@ -258,7 +265,6 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
       return;
     }
     setUploadFile(f);
-    if (!uploadName) setUploadName(f.name.replace(/\.[^.]+$/, ''));
     setUploadPreview(URL.createObjectURL(f));
   };
 
@@ -489,6 +495,31 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   const editsAny = (keys) => keys.some(canEditField);
   const showEditCards = !asPlayer || (playerCanEdit && editing);
   const showHistory = (isGm && !playerView) || playerCanEdit;
+  // The GM's own cards (not the Player View preview): every topic tab, with its editing controls.
+  const gmCards = isGm && !asPlayer;
+  // A section's read card shows only when it is shared with the reader and has something in it.
+  const has = (...keys) => keys.some(k => location?.[k]);
+  const readable = {
+    details: shows('details') && has('location_type', 'status', 'description'),
+    lore: shows('lore') && has('history', 'rumors', 'government', 'religion', 'economy'),
+    environment: shows('environment') && has('weather', 'climate', 'terrain', 'plant_life', 'animal_life'),
+    adventure: shows('adventure') && has('threats', 'available_services', 'points_of_interest'),
+  };
+  // Which topic tabs this reader gets: the edit card's rights while editing, otherwise whether there is anything to read.
+  const tabs = {
+    details: showEditCards ? editsAny(['name', 'location_type', 'status', 'description']) : readable.details,
+    lore: showEditCards ? editsAny(['history']) : readable.lore,
+    environment: showEditCards ? editsAny(['weather']) : readable.environment,
+    adventure: showEditCards ? editsAny(['threats']) : readable.adventure,
+    hierarchy: gmCards,
+    npcs: gmCards || visibleNpcs.length > 0,
+    timeline: gmCards || timelineEvents.length > 0,
+    sessions: gmCards ? !isWorld : sessions.length > 0,
+    sharing: isGm && !playerView,
+    history: showHistory,
+  };
+  // A tab that goes away under the reader (Player View switched on, Edit switched off) falls back to the maps.
+  const activeTab = tab === 'maps' || tabs[tab] ? tab : 'maps';
 
   const handleDeleteLocation = async () => {
     if (!window.confirm(`Delete "${location.name}"? Its history stays readable by the GM.`)) return;
@@ -508,7 +539,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
     }
   }, [asPlayer]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Info tab helpers ──────────────────────────────────────────────────────
+  // ── Topic tab helpers ──────────────────────────────────────────────────────
 
   const field = (key) => editForm[key] ?? '';
   const setField = (key) => (e) => setEditForm(f => ({ ...f, [key]: e.target.value }));
@@ -596,10 +627,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
           </div>
         )}
 
-        <Tabs defaultValue="maps">
-          <TabsList className="mb-4">
+        <Tabs value={activeTab} onValueChange={setTab}>
+          <TabsList className="mb-4 h-auto flex-wrap justify-start">
             <TabsTrigger value="maps">Maps & Pins</TabsTrigger>
-            <TabsTrigger value="info">Info</TabsTrigger>
+            {TOPIC_TABS.filter(([key]) => tabs[key]).map(([key, label]) => (
+              <TabsTrigger key={key} value={key} data-testid={`tab-${key}`}>{label}</TabsTrigger>
+            ))}
             {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
             {showHistory && <TabsTrigger value="history" data-testid="history-tab">History</TabsTrigger>}
           </TabsList>
@@ -614,7 +647,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     variant="outline"
                     size="sm"
                     className="w-full"
-                    onClick={() => { setShowUpload(true); setUploadName(''); setUploadFile(null); setUploadPreview(null); setUploadFailure(''); }}
+                    onClick={() => { setShowUpload(true); setUploadName(location.name); setUploadFile(null); setUploadPreview(null); setUploadFailure(''); }}
                   >
                     <Upload className="w-3 h-3 mr-1" /> Upload Map
                   </Button>
@@ -785,7 +818,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                       <>
                         <p className="text-muted-foreground text-sm">No map selected</p>
                         {isGm && (
-                          <Button variant="outline" size="sm" className="mt-3" onClick={() => { setShowUpload(true); setUploadName(''); setUploadFile(null); setUploadPreview(null); setUploadFailure(''); }}>
+                          <Button variant="outline" size="sm" className="mt-3" onClick={() => { setShowUpload(true); setUploadName(location.name); setUploadFile(null); setUploadPreview(null); setUploadFailure(''); }}>
                             <Upload className="w-3.5 h-3.5 mr-1" /> Upload First Map
                           </Button>
                         )}
@@ -797,156 +830,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
             </div>
           </TabsContent>
 
-          {/* ───── INFO TAB ───── */}
-          <TabsContent value="info">
-            {!showEditCards ? (
-              /* ── Player view: read-only, fields hidden if empty ── */
-              <div className="space-y-6">
-                {/* Details — each card shows only when its section is shared and it has data */}
-                {shows('details') && (location.location_type || location.status || location.description) && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><LandPlot className="w-4 h-4" /> Details</CardTitle></CardHeader>
-                    <CardContent className="space-y-4 text-sm">
-                      <div className="grid grid-cols-2 gap-4">
-                        <PlayerField label="Type" value={location.location_type} />
-                        <PlayerField label="Status" value={location.status} />
-                      </div>
-                      <PlayerField label="Description" value={location.description} />
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Lore & Culture */}
-                {shows('lore') && (location.history || location.rumors || location.government || location.religion || location.economy) && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-4 h-4" /> Lore & Culture</CardTitle></CardHeader>
-                    <CardContent className="space-y-4 text-sm">
-                      <PlayerField label="History" value={location.history} />
-                      <PlayerField label="Rumors & Legends" value={location.rumors} />
-                      <PlayerField label="Government" value={location.government} />
-                      <PlayerField label="Religion" value={location.religion} />
-                      <PlayerField label="Economy" value={location.economy} />
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Environment */}
-                {shows('environment') && (location.weather || location.climate || location.terrain || location.plant_life || location.animal_life) && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Wind className="w-4 h-4" /> Environment</CardTitle></CardHeader>
-                    <CardContent className="space-y-4 text-sm">
-                      <div className="grid grid-cols-2 gap-4">
-                        <PlayerField label="Weather" value={location.weather} />
-                        <PlayerField label="Climate" value={location.climate} />
-                        <PlayerField label="Terrain" value={location.terrain} />
-                      </div>
-                      <PlayerField label="Plant Life" value={location.plant_life} />
-                      <PlayerField label="Animal Life" value={location.animal_life} />
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Adventure */}
-                {shows('adventure') && (location.threats || location.available_services || location.points_of_interest) && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Sword className="w-4 h-4" /> Adventure</CardTitle></CardHeader>
-                    <CardContent className="space-y-4 text-sm">
-                      <PlayerField label="Threats & Hazards" value={location.threats} />
-                      <PlayerField label="Available Services" value={location.available_services} />
-                      <PlayerField label="Points of Interest" value={location.points_of_interest} />
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Important NPCs — player view */}
-                {visibleNpcs.length > 0 && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><UserCircle className="w-4 h-4" /> Important NPCs</CardTitle></CardHeader>
-                    <CardContent>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {visibleNpcs.map(npc => {
-                          const imgUrl = mapNpcImageUrl(npc.image_path);
-                          return (
-                            <div
-                              key={npc.id}
-                              className="border rounded-md overflow-hidden cursor-pointer hover:bg-muted/50 transition-colors"
-                              onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${npc.npc_id}`)}
-                            >
-                              <div className="flex items-stretch gap-0">
-                                {imgUrl && (
-                                  <div className="w-16 shrink-0 bg-muted">
-                                    <img src={imgUrl} alt={npc.name} className="w-full h-full object-cover" />
-                                  </div>
-                                )}
-                                <div className="p-3 space-y-1 min-w-0">
-                                  <p className="font-medium text-sm">{npc.name}</p>
-                                  <p className="text-xs text-muted-foreground">{npc.race}{npc.occupation ? ` · ${npc.occupation}` : ''}</p>
-                                  {npc.description && <p className="text-xs text-primary/80 italic">{npc.description}</p>}
-                                  {npc.summary && <p className="text-xs text-muted-foreground">{npc.summary}</p>}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Timeline Events — player view */}
-                {timelineEvents.length > 0 && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Clock className="w-4 h-4" /> Timeline Events</CardTitle></CardHeader>
-                    <CardContent>
-                      <div className="space-y-2">
-                        {timelineEvents.map(ev => (
-                          <div key={ev.id} className="text-sm space-y-0.5">
-                            <p className="font-medium">{ev.title}</p>
-                            {ev.era_dates.length > 0 ? (
-                              <p className="text-xs text-muted-foreground">
-                                {ev.era_dates.map((d, i) => (
-                                  <span key={d.era_id}>{i > 0 && ' · '}{d.year} {d.abbreviation}</span>
-                                ))}
-                              </p>
-                            ) : (
-                              <p className="text-xs text-muted-foreground italic">Unknown date</p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Sessions — player view */}
-                {sessions.length > 0 && (
-                  <Card>
-                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Scroll className="w-4 h-4" /> Sessions</CardTitle></CardHeader>
-                    <CardContent>
-                      <div className="space-y-1">
-                        {sessions.map(s => (
-                          <div key={s.id} className="flex items-center justify-between gap-2 text-sm">
-                            <button
-                              className="text-left hover:underline font-medium"
-                              onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
-                            >
-                              {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
-                            </button>
-                            {s.real_world_date && (
-                              <span className="text-xs text-muted-foreground shrink-0">{s.real_world_date}</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-              </div>
-            ) : (
-              /* ── Edit cards: the GM always; a player with edit rights while editing, only what they may change ── */
-              <div className="space-y-6">
-                {/* Row 1: Details + GM Notes */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* ───── ONE SHORT TAB PER TOPIC (Robert, 2026-12-15: more short pages, not one long Info page). A tab shows
+                 only when it has something for this reader; each holds the read card, or the edit card while editing. ───── */}
+            {tabs.details && (
+              <TabsContent value="details">
+                {showEditCards ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {editsAny(['name', 'location_type', 'status', 'description']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><LandPlot className="w-4 h-4" /> Details</CardTitle></CardHeader>
@@ -977,7 +866,6 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </CardContent>
                   </Card>
                   )}
-
                   {isGm && (
                   <Card>
                     <CardHeader>
@@ -992,10 +880,30 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </CardContent>
                   </Card>
                   )}
-                </div>
-
-                {/* Row 2: Lore & Culture + Environment */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  </div>
+                ) : (
+                  <>
+                {/* Details — each card shows only when its section is shared and it has data */}
+                {readable.details && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><LandPlot className="w-4 h-4" /> Details</CardTitle></CardHeader>
+                    <CardContent className="space-y-4 text-sm">
+                      <div className="grid grid-cols-2 gap-4">
+                        <PlayerField label="Type" value={location.location_type} />
+                        <PlayerField label="Status" value={location.status} />
+                      </div>
+                      <PlayerField label="Description" value={location.description} />
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+            {tabs.lore && (
+              <TabsContent value="lore">
+                {showEditCards ? (
+                  <>
                   {editsAny(['history']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-4 h-4" /> Lore & Culture</CardTitle></CardHeader>
@@ -1024,7 +932,30 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </CardContent>
                   </Card>
                   )}
-
+                  </>
+                ) : (
+                  <>
+                {/* Lore & Culture */}
+                {readable.lore && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><BookOpen className="w-4 h-4" /> Lore & Culture</CardTitle></CardHeader>
+                    <CardContent className="space-y-4 text-sm">
+                      <PlayerField label="History" value={location.history} />
+                      <PlayerField label="Rumors & Legends" value={location.rumors} />
+                      <PlayerField label="Government" value={location.government} />
+                      <PlayerField label="Religion" value={location.religion} />
+                      <PlayerField label="Economy" value={location.economy} />
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+            {tabs.environment && (
+              <TabsContent value="environment">
+                {showEditCards ? (
+                  <>
                   {editsAny(['weather']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><Wind className="w-4 h-4" /> Environment</CardTitle></CardHeader>
@@ -1055,10 +986,32 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </CardContent>
                   </Card>
                   )}
-                </div>
-
-                {/* Row 3: Adventure */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  </>
+                ) : (
+                  <>
+                {/* Environment */}
+                {readable.environment && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Wind className="w-4 h-4" /> Environment</CardTitle></CardHeader>
+                    <CardContent className="space-y-4 text-sm">
+                      <div className="grid grid-cols-2 gap-4">
+                        <PlayerField label="Weather" value={location.weather} />
+                        <PlayerField label="Climate" value={location.climate} />
+                        <PlayerField label="Terrain" value={location.terrain} />
+                      </div>
+                      <PlayerField label="Plant Life" value={location.plant_life} />
+                      <PlayerField label="Animal Life" value={location.animal_life} />
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+            {tabs.adventure && (
+              <TabsContent value="adventure">
+                {showEditCards ? (
+                  <>
                   {editsAny(['threats']) && (
                   <Card>
                     <CardHeader><CardTitle className="text-base flex items-center gap-2"><Sword className="w-4 h-4" /> Adventure</CardTitle></CardHeader>
@@ -1079,10 +1032,27 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </CardContent>
                   </Card>
                   )}
-                </div>
-
-                {/* Row 4: Hierarchy, and rows 5–7 (NPCs, events, sessions): the GM's only */}
-                {isGm && (() => {
+                  </>
+                ) : (
+                  <>
+                {/* Adventure */}
+                {readable.adventure && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Sword className="w-4 h-4" /> Adventure</CardTitle></CardHeader>
+                    <CardContent className="space-y-4 text-sm">
+                      <PlayerField label="Threats & Hazards" value={location.threats} />
+                      <PlayerField label="Available Services" value={location.available_services} />
+                      <PlayerField label="Points of Interest" value={location.points_of_interest} />
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+            {tabs.hierarchy && (
+              <TabsContent value="hierarchy">
+                {(() => {
                   const locMap = Object.fromEntries(allLocations.map(l => [l.id, l]));
                   const childrenByParent = allLocations.filter(l => l.parent_location_id === parseInt(locationId));
                   const pinChildIds = locationListItem?.pin_child_ids ?? [];
@@ -1128,7 +1098,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                             className="w-full border rounded-md px-3 py-2 text-sm bg-background"
                             value={editForm.parent_location_id ?? ''}
                             disabled={editForm.is_top_level || false}
-                            onChange={(e) => setHierarchyField('parent_location_id', e.target.value ? parseInt(e.target.value) : null, e.target.value ? ['is_top_level'] : [])}
+                            onChange={(e) => setHierarchyField('parent_location_id', e.target.value ? parseInt(e.target.value) : null, e.target.value ? ['is_top_level', 'is_unknown'] : [])}
                           >
                             <option value="">— No parent —</option>
                             {allLocations
@@ -1189,8 +1159,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </Card>
                   );
                 })()}
-
-                {isGm && (<>
+              </TabsContent>
+            )}
+            {tabs.npcs && (
+              <TabsContent value="npcs">
+                {gmCards ? (
+                  <>
                 {/* Row 5: Important NPCs — GM view */}
                 <Card>
                   <CardHeader>
@@ -1250,7 +1224,51 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     )}
                   </CardContent>
                 </Card>
-
+                  </>
+                ) : (
+                  <>
+                {/* Important NPCs — player view */}
+                {visibleNpcs.length > 0 && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><UserCircle className="w-4 h-4" /> Important NPCs</CardTitle></CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {visibleNpcs.map(npc => {
+                          const imgUrl = mapNpcImageUrl(npc.image_path);
+                          return (
+                            <div
+                              key={npc.id}
+                              className="border rounded-md overflow-hidden cursor-pointer hover:bg-muted/50 transition-colors"
+                              onClick={() => navigate(`${scopeBasePath(scope)}/npcs/${npc.npc_id}`)}
+                            >
+                              <div className="flex items-stretch gap-0">
+                                {imgUrl && (
+                                  <div className="w-16 shrink-0 bg-muted">
+                                    <img src={imgUrl} alt={npc.name} className="w-full h-full object-cover" />
+                                  </div>
+                                )}
+                                <div className="p-3 space-y-1 min-w-0">
+                                  <p className="font-medium text-sm">{npc.name}</p>
+                                  <p className="text-xs text-muted-foreground">{npc.race}{npc.occupation ? ` · ${npc.occupation}` : ''}</p>
+                                  {npc.description && <p className="text-xs text-primary/80 italic">{npc.description}</p>}
+                                  {npc.summary && <p className="text-xs text-muted-foreground">{npc.summary}</p>}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+            {tabs.timeline && (
+              <TabsContent value="timeline">
+                {gmCards ? (
+                  <>
                 {/* Row 6: Timeline Events — GM view */}
                 <Card>
                   <CardHeader><CardTitle className="text-base flex items-center gap-2"><Clock className="w-4 h-4" /> Timeline Events</CardTitle></CardHeader>
@@ -1282,7 +1300,41 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     )}
                   </CardContent>
                 </Card>
-
+                  </>
+                ) : (
+                  <>
+                {/* Timeline Events — player view */}
+                {timelineEvents.length > 0 && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Clock className="w-4 h-4" /> Timeline Events</CardTitle></CardHeader>
+                    <CardContent>
+                      <div className="space-y-2">
+                        {timelineEvents.map(ev => (
+                          <div key={ev.id} className="text-sm space-y-0.5">
+                            <p className="font-medium">{ev.title}</p>
+                            {ev.era_dates.length > 0 ? (
+                              <p className="text-xs text-muted-foreground">
+                                {ev.era_dates.map((d, i) => (
+                                  <span key={d.era_id}>{i > 0 && ' · '}{d.year} {d.abbreviation}</span>
+                                ))}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-muted-foreground italic">Unknown date</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
+            )}
+            {tabs.sessions && (
+              <TabsContent value="sessions">
+                {gmCards ? (
+                  <>
                 {/* Row 7: Sessions — GM view (a campaign's; hidden when building the world on its own) */}
                 <Card className={isWorld ? 'hidden' : undefined}>
                   <CardHeader><CardTitle className="text-base flex items-center gap-2"><Scroll className="w-4 h-4" /> Sessions</CardTitle></CardHeader>
@@ -1313,10 +1365,36 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     )}
                   </CardContent>
                 </Card>
-                </>)}
-              </div>
+                  </>
+                ) : (
+                  <>
+                {/* Sessions — player view */}
+                {sessions.length > 0 && (
+                  <Card>
+                    <CardHeader><CardTitle className="text-base flex items-center gap-2"><Scroll className="w-4 h-4" /> Sessions</CardTitle></CardHeader>
+                    <CardContent>
+                      <div className="space-y-1">
+                        {sessions.map(s => (
+                          <div key={s.id} className="flex items-center justify-between gap-2 text-sm">
+                            <button
+                              className="text-left hover:underline font-medium"
+                              onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
+                            >
+                              {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
+                            </button>
+                            {s.real_world_date && (
+                              <span className="text-xs text-muted-foreground shrink-0">{s.real_world_date}</span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+                  </>
+                )}
+              </TabsContent>
             )}
-          </TabsContent>
 
           {/* ───── SHARING TAB (GM only): the "Shared with" picker ───── */}
           {isGm && !playerView && (

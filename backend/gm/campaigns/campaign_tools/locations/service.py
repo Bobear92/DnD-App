@@ -246,9 +246,25 @@ def get_locations(db: Session, world_id: int, user_id: int) -> List[LocationList
             if child_id not in pin_children[parent_id]:
                 pin_children[parent_id].append(child_id)
 
+    # Placement is read from the REAL hierarchy, before any redaction: a player's town whose parent is hidden is
+    # placed (it starts their tree); a location nobody has placed yet is not. ONE answer for GM and player (T6).
+    pinned_anywhere = {
+        child_id for (child_id,) in
+        db.query(MapPin.linked_location_id)
+        .join(LocationMap, MapPin.map_id == LocationMap.id)
+        .join(Location, LocationMap.location_id == Location.id)
+        .filter(Location.world_id == world_id, MapPin.linked_location_id.isnot(None))
+        .distinct()
+    }
+
+    def is_unplaced(loc: Location) -> bool:
+        return (loc.parent_location_id is None and not loc.is_top_level and not loc.is_unknown
+                and loc.id not in pinned_anywhere)
+
     shared = vis.shared_ids(db, world_id, "location") if view.is_gm else set()
     return [
-        LocationListItem(**_location_out(loc, view, can_see, shared), pin_child_ids=pin_children.get(loc.id, []))
+        LocationListItem(**_location_out(loc, view, can_see, shared), pin_child_ids=pin_children.get(loc.id, []),
+                         is_unplaced=is_unplaced(loc))
         for loc in locations
     ]
 

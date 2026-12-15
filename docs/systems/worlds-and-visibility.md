@@ -219,8 +219,9 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
 - **Robert's rulings, 2026-12-11:** the owner sees what the GM makes from their sheet (never GM-only text: `gm_notes` is
   never revealed); a player never removes a link the GM or another player made (sheet or NPC); only an
   active (unfrozen) character in an active campaign is a starting point.
-- A player-made location has no parent, so the GM finds it in Unsorted and places it. Showing an unplaced shared location
-  under Unknown Locations for players is T6.
+- A player-made location has no parent, so the GM finds it in Unsorted and places it; until then a player sees it under
+  Unknown Locations (T6). ONE answer for both: the list's `is_unplaced` (`get_locations`), read from the real hierarchy
+  before redaction — it tells a player "placed somewhere" vs. "placed nowhere", never where.
 - **Frontend:** `<LinkedContentBlock>` (`shared/components/`; service `shared/anchorService.js`) is the ONE block — list,
   Create new (with "Do you mean …?" against what the reader can see — one already linked here is named "Already
   linked", never silently left out), Link existing, Unlink. Its per-type config

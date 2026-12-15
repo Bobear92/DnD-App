@@ -160,7 +160,7 @@ world: the new location is shared, all of it, with it — the session link card'
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/gm/campaigns/{id}/locations | Yes (GM) |
-| GET | /api/gm/campaigns/{id}/locations | Yes (member) |
+| GET | /api/gm/campaigns/{id}/locations | Yes (member) — each item carries `pin_child_ids` and `is_unplaced` (placed nowhere: the GM's Unsorted, a player's Unknown Locations) |
 | GET | /api/gm/campaigns/{id}/locations/{lid} | Yes (member; 403 for a player it is not shared with) |
 | PUT | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or a player with `can_edit`: name + the fields of the sections they see, never `gm_notes` or the tree → 403; `visibility.require_editable`). Every save is a revision |
 | DELETE | /api/gm/campaigns/{id}/locations/{lid} | Yes (GM, or the player who made it — `created_by_user_id` — while they still see it and nobody else has changed it: a save by the GM / another player, or a map → 403). A real delete: its history stays |

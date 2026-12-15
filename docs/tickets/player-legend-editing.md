@@ -14,7 +14,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 **Source list:** no machine worklist — the units are the three editable content types (`npc`, `location`,
 `timeline_event` in `gm/worlds/visibility.py` `REVEALABLE_TYPES`) and the surfaces below.
 
-**Status:** 5/6 done (T5 built 2026-12-12, QA'd 2026-12-15; T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
+**Status:** 6/6 built (T6 built 2026-12-15, in-app QA pending; T5 built 2026-12-12, QA'd 2026-12-15; T1 built 2026-12-10; T2 built and QA'd 2026-12-11; T3 built 2026-12-11, in-app QA pending; T4 built 2026-12-11, in-app QA pending; T1 awaiting Robert's in-app QA). T3–T6 re-planned 2026-12-11.
 
 **Decisions (Robert, 2026-12-10):**
 - **"Can edit" is granted per item, per player**, on the sharing picker the GM already uses. A campaign share never
@@ -192,7 +192,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
   ("Already linked") instead of silently hiding it — that hidden case read as a broken check in both T3's and T5's QA. The old relationships' free-text
   `description` is no longer shown (the block's label is `relationship_type`); the column is left for a later contract.
 
-## T6 — Unplaced shared locations show under Unknown Locations for players  ⬜
+## T6 — Unplaced shared locations show under Unknown Locations for players  ✅ (built 2026-12-15; in-app QA pending)
 - deps: T3
 - scope: LocationList player view (`asPlayer`): a shown location with no shown parent, not pinned by a shown map, not
   the top level → listed under Unknown Locations instead of as its own root. Check whether the backend's root logic
@@ -200,3 +200,7 @@ re-grilled (GO): ONE create path from a starting point, and the sheet's two path
 - guard: LocationList tests (player sees it under Unknown; GM view unchanged — still Unsorted; placed → moves into the
   tree).
 - done: as a player, a freshly made village sits under Unknown Locations; once the GM places it, it moves into the tree.
+- **Built:** the backend IS the one resolution point — the frontend could not do it, because a hidden parent is blanked
+  to null, so "parent hidden" (a root, Robert 2026-12-08) and "placed nowhere" looked the same. `LocationListItem.
+  is_unplaced` (`get_locations`: no parent, not top level, not unknown, pinned on no map in the world) feeds BOTH the
+  GM's Unsorted and the player's Unknown Locations, and player roots skip it.

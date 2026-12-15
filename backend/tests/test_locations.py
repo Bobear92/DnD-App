@@ -899,6 +899,67 @@ class TestPinParentPersistence:
         assert resp.json()["parent_location_id"] is None
 
 
+class TestIsUnplaced:
+    """is_unplaced: placed nowhere yet. The GM lists these under Unsorted, a player under Unknown Locations (T6).
+    Read from the real hierarchy, so a hidden parent still counts as placed — without naming it."""
+
+    def _listed(self, client, cid, h):
+        return {l["id"]: l for l in client.get(BASE(cid), headers=h).json()}
+
+    def test_fresh_location_is_unplaced(self, client):
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        lid = make_location(client, h, cid, name="Village")
+        assert self._listed(client, cid, h)[lid]["is_unplaced"] is True
+
+    def test_parent_top_level_and_unknown_are_placed(self, client):
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        top = make_location(client, h, cid, name="World")
+        client.put(f"{BASE(cid)}/{top}", json={"is_top_level": True}, headers=h)
+        child = make_location(client, h, cid, name="Town", parent_location_id=top)
+        unknown = make_location(client, h, cid, name="Mist")
+        client.put(f"{BASE(cid)}/{unknown}", json={"is_unknown": True}, headers=h)
+        listed = self._listed(client, cid, h)
+        assert [listed[i]["is_unplaced"] for i in (top, child, unknown)] == [False, False, False]
+
+    def test_pinned_on_a_map_is_placed_even_without_parent(self, client):
+        h, _ = make_user(client, 1)
+        cid = make_campaign(client, h)
+        parent = make_location(client, h, cid, name="City")
+        child = make_location(client, h, cid, name="Tavern")
+        mid = _upload_map(client, h, cid, parent).json()["id"]
+        make_pin(client, h, cid, parent, mid, linked_location_id=child)
+        client.put(f"{BASE(cid)}/{child}", json={"parent_location_id": None}, headers=h)
+        assert self._listed(client, cid, h)[child]["is_unplaced"] is False
+
+    def test_player_hidden_parent_is_placed_and_unnamed(self, client):
+        h_gm, _ = make_user(client, 1)
+        h_p, uid = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid)
+        hidden = make_location(client, h_gm, cid, name="Kingdom")
+        town = make_location(client, h_gm, cid, name="Town", parent_location_id=hidden, visible=True)
+        village = make_location(client, h_gm, cid, name="Village", visible=True)
+        listed = self._listed(client, cid, h_p)
+        assert hidden not in listed
+        assert listed[town]["parent_location_id"] is None
+        assert listed[town]["is_unplaced"] is False
+        assert listed[village]["is_unplaced"] is True
+
+    def test_player_pinned_on_hidden_map_is_placed(self, client):
+        h_gm, _ = make_user(client, 1)
+        h_p, uid = make_user(client, 2)
+        cid = make_campaign(client, h_gm)
+        invite_player(client, h_gm, cid, uid)
+        parent = make_location(client, h_gm, cid, name="City")
+        child = make_location(client, h_gm, cid, name="Tavern", visible=True)
+        mid = _upload_map(client, h_gm, cid, parent).json()["id"]
+        make_pin(client, h_gm, cid, parent, mid, linked_location_id=child)
+        client.put(f"{BASE(cid)}/{child}", json={"parent_location_id": None}, headers=h_gm)
+        assert self._listed(client, cid, h_p)[child]["is_unplaced"] is False
+
+
 # ── List schema round-trip ────────────────────────────────────────────────────
 
 class TestLocationListFieldRoundTrip:
@@ -972,3 +1033,10 @@ class TestLocationListFieldRoundTrip:
         child_lid = make_location(client, h, cid, name="Child", parent_location_id=parent_lid)
         item = next(loc for loc in self._list(client, cid, h) if loc["id"] == child_lid)
         assert item["parent_location_id"] == parent_lid
+
+    def test_is_unplaced_in_list_after_update(self, client):
+        h, cid = self._setup(client)
+        lid = make_location(client, h, cid)
+        assert self._list(client, cid, h)[0]["is_unplaced"] is True
+        client.put(BASE(cid) + f"/{lid}", json={"is_unknown": True}, headers=h)
+        assert self._list(client, cid, h)[0]["is_unplaced"] is False

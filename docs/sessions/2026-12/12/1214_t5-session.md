@@ -3,14 +3,14 @@ session_id: c95b160d-a214-4815-a4e9-21fe158009d5
 title: Player legends T5 — NPCs on the shared path
 date: 2026-12-12
 started: 12:14
-branch: feature/t5-qa
+branch: main
 area: campaign-tools
 tags: [build, qa, campaign-tools, worlds, starting-points, player-editing, visibility, migration, user-rule, guard-test, worldbuilding-demo]
 issues: [presentation, mechanism-extended]
 summary: NPCs join the one create path from a sheet or legend; relationships go both ways; Do-you-mean names linked matches
-turns: 8
+turns: 10
 stepped_in: true
-last_uuid: 1422c01d-44af-4aa4-b900-f90eb7719be4
+last_uuid: b0fd47f5-9f22-41fd-b7b8-21aba0d046b6
 ---
 
 # Player legends T5 — NPCs on the shared path
@@ -218,3 +218,42 @@ last_uuid: 1422c01d-44af-4aa4-b900-f90eb7719be4
 > 1. **"Do you mean …?"** (Player 1): open TestUser Character → Narrative → Backstory → Related NPCs → **Create new**, and type "Old Mir". The box should …
 
 **Commands run:** 3
+
+### 9. 2026-12-15 12:47
+
+**Robert:**
+> everything looks good. If we are ready lets /ship-it
+
+**Claude:**
+> Shipped: `main` is at **4fd219b** and pushed, and the QA branch is deleted.
+> 
+> Your QA pass needed no code changes, so this commit only updates docs:
+> - The ticket now marks T5 as QA'd on 2026-12-15.
+> - The session log records the re-check.
+> 
+> I didn't re-run the tests or check the running app for this one; the suites passed on the same code when T5 shipped at 3f9e08b.
+> 
+> Production is untouched until you run `/release`. Next is **T6**, the last ticket: a player sees an unplaced shared location under Unknown Locations. In-app QA for T1, T3 and T4 is still marked pending in the ticket.
+
+**Commands run:** 2
+
+### 10. 2026-12-15 12:49
+
+**Robert:**
+> we will do T6 in a new session then bring everything to the release branch
+
+**Claude:**
+> Noted in my saved notes for this project: **T6 next, in a new session, then `/release` everything to production.**
+> 
+> Where things stand:
+> - `main` is at **4fd219b** and pushed, and the working tree is clean. T1–T5 are on `main` and T5 is QA'd. In-app QA for T1, T3 and T4 is still marked pending.
+> - To start T6, ask to "begin T6". It's in [docs/tickets/player-legend-editing.md](docs/tickets/player-legend-editing.md): a player sees an unplaced shared location under Unknown Locations until the GM places it.
+> - **Release:** production is still on v0.6.0 from 2026-12-10, so `/release` will carry all of T1–T6, including these migrations:
+>   - T3's player-legend migrations
+>   - the location link creators (`e3a7c9d1f5b8`)
+>   - the event link creators (`f4b8d2a6c9e1`)
+>   - the NPC link creators (`a5c9e3b7d1f4`)
+>   
+>   All are additive only. `/release` checks the data and asks for your yes before anything i …
+
+**Commands run:** 2
