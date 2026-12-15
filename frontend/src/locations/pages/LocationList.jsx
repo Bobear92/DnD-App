@@ -251,40 +251,48 @@ export default function LocationList() {
 
   // Where the hierarchy starts. The GM's is the world's top-level location. A player's is the uppermost place they
   // can see (Robert, 2026-12-08: a party may know its town long before the world map) — every shown location whose
-  // parent they cannot see and that no shown location pins.
+  // parent they cannot see and that no shown location pins. A location placed NOWHERE yet (`is_unplaced`, decided by
+  // the server from the real hierarchy) is not a root: it waits under Unknown Locations until the GM places it (T6).
+  // With the top level shown, a place whose parent they cannot see starts a tree of its own BESIDE it (it used to be
+  // drawn nowhere: the town survived only while the whole world was hidden).
+  const top = useMemo(() => displayLocs.find(l => l.is_top_level) ?? null, [displayLocs]);
   const roots = useMemo(() => {
-    const top = displayLocs.find(l => l.is_top_level);
-    if (top) return [top];
-    if (!asPlayer) return [];
+    if (!asPlayer) return top ? [top] : [];
     const pinned = new Set(displayLocs.flatMap(l => l.pin_child_ids));
-    return displayLocs
-      .filter(l => !l.is_unknown && !locMap[l.parent_location_id] && !pinned.has(l.id))
+    const orphans = displayLocs
+      .filter(l => !l.is_top_level && !l.is_unknown && !l.is_unplaced && !locMap[l.parent_location_id] && !pinned.has(l.id))
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [displayLocs, locMap, asPlayer]);
+    return top ? [top, ...orphans] : orphans;
+  }, [displayLocs, locMap, asPlayer, top]);
 
   const trees = useMemo(() => buildHierarchyForest(roots, locMap, displayLocs), [roots, locMap, displayLocs]);
 
-  // A single root's page is shown above the tree (it is the start of the hierarchy)
-  const pageLoc = roots.length === 1 ? roots[0] : null;
+  // The start of the hierarchy's page is shown above the trees: the top level, or else a single root
+  const pageLoc = top ?? (roots.length === 1 ? roots[0] : null);
 
-  const allPinChildIds = useMemo(
-    () => new Set(displayLocs.flatMap(l => l.pin_child_ids)),
-    [displayLocs]
-  );
-
+  // Placed nowhere yet — one answer from the server for both views: the GM sorts these (Unsorted); a player sees
+  // them under Unknown Locations until they are placed (T6, option B).
   const unsortedLocs = useMemo(
-    () => displayLocs.filter(l =>
-      !l.is_top_level &&
-      !l.is_unknown &&
-      l.parent_location_id === null &&
-      !allPinChildIds.has(l.id)
-    ),
-    [displayLocs, allPinChildIds]
+    () => (asPlayer ? [] : displayLocs.filter(l => l.is_unplaced)),
+    [displayLocs, asPlayer]
   );
 
   const unknownLocs = useMemo(
-    () => displayLocs.filter(l => l.is_unknown),
-    [displayLocs]
+    () => displayLocs.filter(l => l.is_unknown || (asPlayer && l.is_unplaced)),
+    [displayLocs, asPlayer]
+  );
+
+  // Each of those is the root of its own small tree (QA 2026-12-15: Millhaven, put under an unplaced Stormkeep, showed
+  // nowhere — both lists were flat and only the main tree drew children). They stay separate trees until the GM places
+  // their root, then the whole branch joins the main tree.
+  const byName = (a, b) => a.name.localeCompare(b.name);
+  const unsortedTrees = useMemo(
+    () => buildHierarchyForest([...unsortedLocs].sort(byName), locMap, displayLocs),
+    [unsortedLocs, locMap, displayLocs]
+  );
+  const unknownTrees = useMemo(
+    () => buildHierarchyForest([...unknownLocs].sort(byName), locMap, displayLocs),
+    [unknownLocs, locMap, displayLocs]
   );
 
   const toggleProps = { scope, isGm, asPlayer };
@@ -469,7 +477,7 @@ export default function LocationList() {
                 <div className="border rounded-md p-6 text-center text-muted-foreground text-sm">
                   <GitBranch className="w-8 h-8 mx-auto mb-2 opacity-40" />
                   {!asPlayer
-                    ? 'No top-level location set. Open a location\'s Info tab and mark it as "Top Level" to start building the hierarchy.'
+                    ? 'No top-level location set. Open a location\'s Hierarchy tab and mark it as "Top Level" to start building the hierarchy.'
                     : 'No hierarchy configured yet.'}
                 </div>
               )}
@@ -488,21 +496,10 @@ export default function LocationList() {
                 {unsortedOpen && (
                   <div className="space-y-1 border rounded-md p-3 bg-card">
                     <p className="text-xs text-muted-foreground mb-3 px-2">
-                      These locations haven't been placed in the hierarchy yet. Open each one's Info tab to set a parent or mark it as Unknown.
+                      These locations haven't been placed in the hierarchy yet, each with whatever sits under it. Open one's Hierarchy tab to set a parent or mark it as Unknown — its whole branch moves with it.
                     </p>
-                    {unsortedLocs.sort((a, b) => a.name.localeCompare(b.name)).map(loc => (
-                      <div
-                        key={loc.id}
-                        className="flex items-center gap-1.5 py-1.5 px-2 rounded-md hover:bg-muted cursor-pointer"
-                        onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
-                      >
-                        <span className="w-4 shrink-0" />
-                        <span className="text-sm flex-1 min-w-0 truncate">{loc.name}</span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {loc.location_type && <Badge variant="secondary" className="text-xs">{loc.location_type}</Badge>}
-                          {!asPlayer && <SharedMarker loc={loc} />}
-                        </div>
-                      </div>
+                    {unsortedTrees.map(t => (
+                      <LocationTreeNode key={t.loc.id} node={t} depth={0} navigate={navigate} {...toggleProps} />
                     ))}
                   </div>
                 )}
@@ -526,19 +523,8 @@ export default function LocationList() {
                         Players can see these locations but don't know where they fit geographically.
                       </p>
                     )}
-                    {unknownLocs.sort((a, b) => a.name.localeCompare(b.name)).map(loc => (
-                      <div
-                        key={loc.id}
-                        className="flex items-center gap-1.5 py-1.5 px-2 rounded-md hover:bg-muted cursor-pointer"
-                        onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
-                      >
-                        <span className="w-4 shrink-0" />
-                        <span className="text-sm flex-1 min-w-0 truncate">{loc.name}</span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {loc.location_type && <Badge variant="secondary" className="text-xs">{loc.location_type}</Badge>}
-                          {!asPlayer && <SharedMarker loc={loc} />}
-                        </div>
-                      </div>
+                    {unknownTrees.map(t => (
+                      <LocationTreeNode key={t.loc.id} node={t} depth={0} navigate={navigate} {...toggleProps} />
                     ))}
                   </div>
                 )}

@@ -123,7 +123,8 @@ describe("LocationList — the top-level location's page is the start of the hie
   });
 
   it('no panel without a top-level location', async () => {
-    locationService.getLocations.mockResolvedValue([{ ...TOP_LOC, is_top_level: false }, CHILD_LOC]);
+    // what the server sends: no longer the top level and with no parent, it is placed nowhere (Unsorted)
+    locationService.getLocations.mockResolvedValue([{ ...TOP_LOC, is_top_level: false, is_unplaced: true }, CHILD_LOC]);
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderList();
     await screen.findAllByText('The Known World');
@@ -267,3 +268,123 @@ describe("LocationList — a player's hierarchy starts at the uppermost place th
   });
 });
 
+describe('LocationList — a location placed nowhere yet: Unsorted for the GM, Unknown Locations for a player (T6)', () => {
+  const VILLAGE = {
+    id: 5, campaign_id: 42, name: 'Thornfield', is_top_level: false, is_unknown: false, is_unplaced: true,
+    parent_location_id: null, pin_child_ids: [], location_type: 'Village', status: null, is_shared: null,
+  };
+  const sectionOf = (name) => screen.getByText(name).closest('div.space-y-6 > div');
+
+  it('a player sees a fresh unplaced village under Unknown Locations, not as a root of its own tree', async () => {
+    locationService.getLocations.mockResolvedValue([{ ...TOP_LOC, is_shared: null }, VILLAGE]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Thornfield')).toBeInTheDocument();
+    expect(sectionOf('Thornfield')).toHaveTextContent('Unknown Locations');
+    expect(screen.queryByText('Unsorted')).toBeNull();
+  });
+
+  it('with no top level shown, the unplaced village is still not a root (the placed town is)', async () => {
+    const TOWN = { ...CHILD_LOC, parent_location_id: null, is_shared: null }; // hidden parent: placed
+    locationService.getLocations.mockResolvedValue([TOWN, VILLAGE]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByTestId('top-level-panel')).toHaveAttribute('data-id', '2');
+    expect(sectionOf('Thornfield')).toHaveTextContent('Unknown Locations');
+  });
+
+  it('once the GM places it, it moves into the tree', async () => {
+    locationService.getLocations.mockResolvedValue([
+      { ...TOP_LOC, is_shared: null }, { ...VILLAGE, is_unplaced: false, parent_location_id: 1 },
+    ]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Thornfield')).toBeInTheDocument();
+    expect(screen.queryByText('Unknown Locations')).toBeNull();
+    expect(sectionOf('Thornfield')).toHaveTextContent('World Hierarchy');
+  });
+
+  it('the GM still sees it under Unsorted, not Unknown', async () => {
+    locationService.getLocations.mockResolvedValue([TOP_LOC, { ...VILLAGE, is_shared: true }]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Thornfield')).toBeInTheDocument();
+    expect(sectionOf('Thornfield')).toHaveTextContent('Unsorted');
+    expect(screen.queryByText('Unknown Locations')).toBeNull();
+  });
+
+  it("the GM's Player View shows it where a player would: under Unknown Locations", async () => {
+    locationService.getLocations.mockResolvedValue([TOP_LOC, { ...VILLAGE, is_shared: true }]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    await screen.findByText('Thornfield');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    await waitFor(() => expect(sectionOf('Thornfield')).toHaveTextContent('Unknown Locations'));
+    expect(screen.queryByText('Unsorted')).toBeNull();
+  });
+});
+
+describe('LocationList — an unplaced location is the root of its own small tree (QA 2026-12-15)', () => {
+  // Millhaven was put under Stormkeep, which is not placed yet: it showed nowhere, because Unsorted was a flat list.
+  const STORMKEEP = {
+    id: 20, campaign_id: 42, name: 'Stormkeep', is_top_level: false, is_unknown: false, is_unplaced: true,
+    parent_location_id: null, pin_child_ids: [], location_type: 'Fortress', status: null, is_shared: true,
+  };
+  const MILLHAVEN = { ...STORMKEEP, id: 21, name: 'Millhaven', is_unplaced: false, parent_location_id: 20, location_type: 'Town' };
+  const sectionOf = (name) => screen.getByText(name).closest('div.space-y-6 > div');
+
+  it('the GM sees Stormkeep in Unsorted with Millhaven under it, apart from the main tree', async () => {
+    locationService.getLocations.mockResolvedValue([TOP_LOC, CHILD_LOC, STORMKEEP, MILLHAVEN]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Millhaven')).toBeInTheDocument();
+    expect(sectionOf('Millhaven')).toHaveTextContent('Unsorted');
+    expect(sectionOf('Stormkeep')).toHaveTextContent('Unsorted');
+    expect(sectionOf('Neverwinter')).toHaveTextContent('World Hierarchy');
+    fireEvent.click(screen.getByText('Millhaven'));
+    expect(mockNavigate).toHaveBeenCalledWith('/campaigns/42/locations/21');
+  });
+
+  it('once Stormkeep is placed, the whole branch joins the main tree', async () => {
+    locationService.getLocations.mockResolvedValue([
+      TOP_LOC, CHILD_LOC, { ...STORMKEEP, is_unplaced: false, parent_location_id: 1 }, MILLHAVEN,
+    ]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Millhaven')).toBeInTheDocument();
+    expect(screen.queryByText('Unsorted')).toBeNull();
+    expect(sectionOf('Millhaven')).toHaveTextContent('World Hierarchy');
+  });
+
+  it('a player sees the branch under Unknown Locations', async () => {
+    locationService.getLocations.mockResolvedValue([
+      { ...TOP_LOC, is_shared: null }, { ...STORMKEEP, is_shared: null }, { ...MILLHAVEN, is_shared: null },
+    ]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Millhaven')).toBeInTheDocument();
+    expect(sectionOf('Millhaven')).toHaveTextContent('Unknown Locations');
+  });
+
+  it("an Unknown location's children show under it too", async () => {
+    locationService.getLocations.mockResolvedValue([
+      TOP_LOC, { ...STORMKEEP, is_unplaced: false, is_unknown: true }, MILLHAVEN,
+    ]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderList();
+    expect(await screen.findByText('Millhaven')).toBeInTheDocument();
+    expect(sectionOf('Millhaven')).toHaveTextContent('Unknown Locations');
+  });
+});
+
+describe("LocationList — with the world shown, a place whose parent a player can't see is its own tree", () => {
+  it('the world keeps its page and tree; the town with a hidden parent is drawn beside it, not lost', async () => {
+    const TOWN = { ...CHILD_LOC, id: 30, name: 'Jam', parent_location_id: null, is_shared: null }; // parent hidden
+    locationService.getLocations.mockResolvedValue([{ ...TOP_LOC, is_shared: null }, TOWN]);
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderList();
+    expect(await screen.findByTestId('top-level-panel')).toHaveAttribute('data-id', '1');
+    expect(screen.getByText('Jam')).toBeInTheDocument();
+    expect(screen.queryByText('Unknown Locations')).toBeNull();
+  });
+});

@@ -126,6 +126,9 @@ class LocationListItem(BaseModel):
     is_top_level: bool = False
     is_unknown: bool = False
     pin_child_ids: List[int] = []
+    # Not placed anywhere yet: no parent, not top level, not Unknown, on no map (read from the whole world, so a player
+    # learns only "placed somewhere" — never where). The GM lists it under Unsorted, a player under Unknown Locations.
+    is_unplaced: bool = False
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None  # GM only: shared with someone
     created_at: datetime
