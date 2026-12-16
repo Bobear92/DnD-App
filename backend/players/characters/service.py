@@ -234,6 +234,17 @@ def can_see_character_in_campaign(db: Session, campaign_id: int, user_id: int) -
         Character.campaign_id == campaign_id, Character.id.in_(visible)).first() is not None
 
 
+def readable_character(db: Session, character_id: int, user_id: int) -> Character | None:
+    """The character when `user_id` may read it (the same rule as GET /api/characters/{id}), else None — for callers
+    that must drop a link rather than fail (feedback/)."""
+    try:
+        character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, False)
+        _require_readable(db, character, world_id, user_id, is_gm, is_owner)
+    except HTTPException:
+        return None
+    return character
+
+
 def get_character_by_id(character_id: int, user_id: int, is_admin: bool, db: Session) -> dict:
     character, world_id, is_gm, is_owner = _resolve_character_and_access(db, character_id, user_id, is_admin)
     _require_readable(db, character, world_id, user_id, is_gm, is_owner)

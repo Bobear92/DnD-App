@@ -76,6 +76,10 @@ MAP_IMAGE = UploadKind("maps", 100, content_types=_IMAGE_TYPES,
                        type_error="Only JPEG, PNG, and WebP images are allowed")
 SESSION_IMAGE = UploadKind("sessions", 10, content_types=_IMAGE_TYPES | {"image/gif"},
                            type_error="Only JPEG, PNG, WebP, and GIF images are allowed")
+# Screenshots attached to a Feedback-button report: uploads/feedback/<report_id>/. Not under any world or campaign, so
+# they outlive those deletes with the report (gm/campaigns/teardown.py OUTLIVES_DELETES).
+FEEDBACK_IMAGE = UploadKind("feedback", 5, content_types=_IMAGE_TYPES,
+                            type_error="Only JPEG, PNG, and WebP images are allowed")
 MUSIC = UploadKind("music", 50, extensions=_MUSIC_EXTENSIONS, default_ext="",
                    type_error="Only MP3, OGG, WAV, M4A, AAC, FLAC, MP4, WebM, and MOV files are allowed")
 

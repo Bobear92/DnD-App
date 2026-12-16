@@ -9,6 +9,7 @@ from shared.file_storage import LocalStorage, get_storage
 from auth.routes import router as auth_router
 from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, session_notes_router, encounters_router, worlds_router, anchors_router
 from players.characters.routes import router as characters_router
+from feedback import router as feedback_router, admin_router as feedback_admin_router
 from players.races import router as races_router
 from players.backgrounds import router as backgrounds_router
 from players.feats import router as feats_router
@@ -70,6 +71,8 @@ for _router, _segment in WORLD_CONTENT_ROUTERS:
     app.include_router(_router, prefix=f"/api/gm/worlds/{{world_id}}/{_segment}")
 app.include_router(session_notes_router)
 app.include_router(encounters_router)
+app.include_router(feedback_router)
+app.include_router(feedback_admin_router)
 
 # Compendium routers: `?campaign_id=N` merges campaign N's homebrew into a list, so only N's members may pass it — and
 # (T7) anyone who can see one of N's characters, so a character shared across campaigns renders its sheet.

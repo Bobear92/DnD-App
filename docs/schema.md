@@ -1,4 +1,4 @@
-# Database schema (50 tables)
+# Database schema (51 tables)
 
 Moved out of CLAUDE.md on 2026-11-23. **This file is the current column listing — update it in the same change as any model/migration.** Why a column is shaped the way it is goes in [schema-notes.md](schema-notes.md).
 
@@ -36,6 +36,16 @@ content_revisions               ← every saved version of editable world conten
   deleted piece's last text stays readable by the GM), editor_user_id (FK→users SET NULL; NULL = the version from
   before history was kept, recorded on the first save), snapshot (JSONB — the whole row after the save), created_at
   INDEX(content_type, content_id). Registered in teardown.POLYMORPHIC_TABLES.
+
+feedback                        ← Feedback-button bug reports + suggestions for the admin (migration 865ce84c5a52; feedback/)
+  id, user_id (FK→users), user_name (String(200)), world_id / campaign_id / character_id (FKs SET NULL — a report
+  OUTLIVES deletes; registered in teardown.OUTLIVES_DELETES), world_name / campaign_name / character_name (String(200),
+  the names at send time, kept as text), kind ('bug' | 'suggestion'), message (Text, ≤ 5,000 — schema), context (JSONB,
+  default {} — client-captured route/ids/version/viewport, ≤ 20 KB), snapshot (JSONB, nullable — the on-screen record
+  `{type: character|npc|location|session, id, name, data}`, built on the server as the sender reads it, gm_notes /
+  personal_notes stripped), screenshots (JSONB list of upload keys, default [] — ≤ 3, uploads/feedback/<id>/, outlive
+  world/campaign deletes; migration b7e2c4f19a30), status ('new' | 'seen' | 'done', default 'new'; done = archived), admin_note (Text),
+  created_at, updated_at. String columns + pydantic Literals, no PG enums.
 
 campaigns
   id, world_id (FK→worlds, NOT NULL — no ON DELETE: a world is deletable only once it has no campaigns),

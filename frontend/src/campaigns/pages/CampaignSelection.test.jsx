@@ -323,3 +323,20 @@ describe('CampaignSelection — delete world', () => {
     await waitFor(() => expect(worldService.getWorlds).toHaveBeenCalledTimes(2));
   });
 });
+
+describe('CampaignSelection — admin inbox button (feedback T3)', () => {
+  it('shows the Admin button only to the site admin, and it opens the feedback inbox', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    useAuth.mockReturnValue({ user: { ...USER, is_admin: true }, logout: mockLogout });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /admin/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/feedback');
+  });
+
+  it('is not shown to a non-admin, even one who GMs a world', async () => {
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    renderPage();
+    await screen.findByText('Yaara');
+    expect(screen.queryByRole('button', { name: /admin/i })).toBeNull();
+  });
+});

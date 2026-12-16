@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { AuthProvider } from './auth/AuthContext';
 import { CampaignProvider } from './campaigns/CampaignContext';
 import ProtectedRoute from './shared/components/ProtectedRoute';
+import AdminRoute from './shared/components/AdminRoute';
 import FeatureRoute from './shared/components/FeatureRoute';
 import ErrorBoundary from './shared/components/ErrorBoundary';
 import Login from './auth/pages/Login';
@@ -43,6 +44,8 @@ import MainLayout from './shared/components/layout/MainLayout';
 import WorldCharacters from './characters/pages/WorldCharacters';
 import WorldCharacterSheet from './characters/pages/WorldCharacterSheet';
 import { WorldScopeProvider } from './shared/contentScope';
+import FeedbackButton from './feedback/FeedbackButton';
+import FeedbackAdminPage from './admin/FeedbackAdminPage';
 
 // A world's own pages: the same world-tool pages as inside a campaign, scoped to the world (shared/contentScope.jsx).
 const worldPage = (page) => <ProtectedRoute><WorldScopeProvider>{page}</WorldScopeProvider></ProtectedRoute>;
@@ -99,9 +102,12 @@ function App() {
             {/* T7: a player sees the world's characters across its campaigns; a sheet renders with its own campaign */}
             <Route path="/worlds/:worldId/characters" element={worldPage(<WorldCharacters />)} />
             <Route path="/worlds/:worldId/campaigns/:campaignId/characters/:characterId" element={worldPage(<WorldCharacterSheet />)} />
+            <Route path="/admin/feedback" element={<AdminRoute><FeedbackAdminPage /></AdminRoute>} />
             <Route path="/" element={<Navigate to="/campaigns" replace />} />
           </Routes>
           </ErrorBoundary>
+          {/* Mounted once for every page, outside the boundary so a crashed page can still be reported (feedback T2). */}
+          <FeedbackButton />
         </CampaignProvider>
       </AuthProvider>
     </Router>

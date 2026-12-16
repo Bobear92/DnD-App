@@ -1,0 +1,85 @@
+from datetime import datetime
+from typing import Any, Literal, Optional
+
+import json
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+MAX_MESSAGE = 5000
+MAX_CONTEXT_BYTES = 20_000  # route, ids, version, viewport, recent errors (T5) — never a payload
+MAX_SCREENSHOTS = 3
+
+FeedbackKind = Literal["bug", "suggestion"]
+FeedbackStatus = Literal["new", "seen", "done"]
+
+
+class FeedbackCreate(BaseModel):
+    """What the Feedback dialog sends. The ids are checked against the sender's access and the names resolved on the
+    server — a link the sender cannot see is dropped, never trusted."""
+    kind: FeedbackKind
+    message: str = Field(..., min_length=1, max_length=MAX_MESSAGE)
+    world_id: Optional[int] = None
+    campaign_id: Optional[int] = None
+    character_id: Optional[int] = None
+    # The record the page shows, for the server-built snapshot (only one is used: npc, location, session, character).
+    npc_id: Optional[int] = None
+    location_id: Optional[int] = None
+    session_id: Optional[int] = None
+    context: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("context")
+    @classmethod
+    def _context_is_small(cls, value: dict) -> dict:
+        if len(json.dumps(value, default=str)) > MAX_CONTEXT_BYTES:
+            raise ValueError(f"context is larger than {MAX_CONTEXT_BYTES} bytes")
+        return value
+
+
+class FeedbackUpdate(BaseModel):
+    """Admin triage: the status and a private note."""
+    status: Optional[FeedbackStatus] = None
+    admin_note: Optional[str] = Field(None, max_length=MAX_MESSAGE)
+
+
+class FeedbackSubmitted(BaseModel):
+    """The sender's receipt — never the admin's fields."""
+    id: int
+    kind: str
+    created_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FeedbackListItem(BaseModel):
+    id: int
+    user_id: int
+    user_name: str
+    world_id: Optional[int] = None
+    world_name: Optional[str] = None
+    campaign_id: Optional[int] = None
+    campaign_name: Optional[str] = None
+    character_id: Optional[int] = None
+    character_name: Optional[str] = None
+    kind: str
+    message: str
+    context: dict[str, Any] = Field(default_factory=dict)
+    screenshots: list[str] = Field(default_factory=list)
+    snapshot_summary: Optional[dict[str, Any]] = None  # {type, id, name}; the data is on GET /{id}
+    status: str
+    admin_note: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FeedbackScreenshots(BaseModel):
+    """The sender's receipt for an attached screenshot."""
+    id: int
+    screenshots: list[str]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FeedbackResponse(FeedbackListItem):
+    snapshot: Optional[dict[str, Any]] = None

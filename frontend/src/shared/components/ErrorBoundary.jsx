@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import { recordError } from '@/lib/recentErrors';
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -12,6 +13,7 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('ErrorBoundary caught:', error, info);
+    recordError(error, 'render'); // a Feedback report from the crashed page carries it
   }
 
   render() {

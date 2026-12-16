@@ -180,6 +180,14 @@ class TestOrphanGuard:
             "A foreign key with no ON DELETE would block (or orphan) a delete. Give it ondelete='CASCADE'/'SET NULL', "
             "or delete it explicitly in gm/campaigns/teardown.py and add it to STRICT_FKS.")
 
+    def test_tables_that_outlive_deletes_only_set_null(self):
+        """A table registered as outliving deletes (feedback) must never cascade away with a campaign or world."""
+        tables = {t.name: t for t in Base.metadata.sorted_tables}
+        for name in teardown.OUTLIVES_DELETES:
+            fks = [(c.name, fk.ondelete) for c in tables[name].columns for fk in c.foreign_keys
+                   if fk.column.table.name != "users"]
+            assert fks and all(ondelete == "SET NULL" for _, ondelete in fks), (name, fks)
+
     def test_strict_fks_still_exist(self):
         present = {(t.name, c.name) for t in Base.metadata.sorted_tables for c in t.columns
                    for fk in c.foreign_keys if fk.ondelete is None}
