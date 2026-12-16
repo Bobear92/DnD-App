@@ -6,6 +6,7 @@
 // /login (post-deploy ticket T6).
 
 import axios from 'axios';
+import { recordFailedRequest } from './recentErrors';
 
 /** Login, register and search never mean "your session ended": a wrong password is a 401 too. */
 const AUTH_ENDPOINTS_THAT_401 = ['/auth/login', '/auth/register'];
@@ -50,6 +51,7 @@ export function createApiClient(baseURL, { headers } = {}) {
   client.interceptors.response.use(
     (response) => response,
     (error) => {
+      recordFailedRequest(error); // for the Feedback button's "recent errors" (method, path, status — no bodies)
       if (isExpiredSessionError(error)) handleSessionExpired();
       return Promise.reject(error);
     },

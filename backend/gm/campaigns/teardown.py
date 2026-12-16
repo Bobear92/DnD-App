@@ -51,6 +51,15 @@ POLYMORPHIC_TABLES = {
     "content_revisions": "kept after the content's delete; world_id FK cascades with the world",
 }
 
+# Tables that OUTLIVE a campaign / world delete on purpose: every FK to the deleted thing is SET NULL and the names are
+# kept as text, so the row still reads correctly afterwards. (tests/test_teardown.py checks the FKs are SET NULL.)
+OUTLIVES_DELETES = {
+    "feedback": "bug reports/suggestions for the admin (feedback/): world/campaign/character links SET NULL, names kept",
+}
+# Their uploads (feedback screenshots, file_storage.FEEDBACK_IMAGE → uploads/feedback/<report id>/) are keyed by the
+# row's own id, never a world or campaign, so nothing here deletes them; the row's own Delete does
+# (feedback/service.delete_feedback). tests/test_feedback.py TestScreenshots checks both.
+
 # Upload folders, each followed by the owner's id: uploads/<kind.folder>/<parts...>/<id>/
 CHARACTER_UPLOAD_FOLDERS = ((CHARACTER_IMAGE, ()), (MUSIC, ("characters",)))
 CAMPAIGN_UPLOAD_FOLDERS = ((SESSION_IMAGE, ()), (MUSIC, ("sessions",)))

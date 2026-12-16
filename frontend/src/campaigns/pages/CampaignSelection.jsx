@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Compass, Globe, Hammer, LogOut, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Compass, Globe, Hammer, Inbox, LogOut, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -290,7 +290,12 @@ const CampaignSelection = () => {
           <h1 className="text-3xl font-bold text-foreground">Your Worlds</h1>
           <div className="flex items-center gap-3">
             <span className="text-sm text-muted-foreground">{user?.username}</span>
-            {user?.is_admin && <Badge>Game Master</Badge>}
+            {/* The site admin (is_admin — not a GM role) reaches the feedback inbox from here (feedback T3). */}
+            {user?.is_admin && (
+              <Button variant="outline" size="sm" onClick={() => navigate('/admin/feedback')}>
+                <Inbox className="mr-1 h-4 w-4" /> Admin
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={handleLogout}>
               <LogOut className="mr-1 h-4 w-4" /> Logout
             </Button>

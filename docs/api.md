@@ -27,6 +27,18 @@ closes it again. Writes are unchanged (GM only). System rows stay readable by an
 | GET | /api/auth/me | Yes |
 | GET | /api/auth/users/search?q=X | Yes — returns up to 10 `{id, username}` matching the **username only** (from 1 char; never matches or returns emails); excludes requester; used in GM invite flow |
 
+## Feedback (bug reports + suggestions → the admin)
+| Method | Endpoint | Auth Required |
+|--------|----------|---------------|
+| POST | /api/feedback | Yes (any user) — body `{kind: 'bug'\|'suggestion', message (1–5,000), world_id?, campaign_id?, character_id?, npc_id?, location_id?, session_id?, context: {}}` (context ≤ 20 KB). Each id is kept only if the SENDER can see it (character: the GET /api/characters/{id} rule; campaign: member or its world's GM; world: any role) — else dropped silently; a kept campaign sets the world, a lone character fills both. Names stored as text. Returns `{id, kind, created_at}` only. 10 per user an hour → 429 + Retry-After (`rate_limit.FEEDBACK`). **Snapshot (T5):** the ONE record the page shows (npc → location → session → character, first readable wins) is read through that module's own GET as the sender (location in the report's resolved world, session in its resolved campaign), dumped through its response schema, then `gm_notes` / `personal_notes` removed at any depth — none when the sender can't read it |
+| POST | /api/feedback/{id}/screenshots | Yes — the report's SENDER only (anyone else 404). Multipart `file`: JPEG/PNG/WebP, ≤ 5 MB (`FEEDBACK_IMAGE`), ≤ 3 per report (400 after). Stored at `uploads/feedback/{id}/`. Returns `{id, screenshots}` |
+| GET | /api/admin/feedback?status=new\|seen\|done | Admin (`require_admin`) — newest first; `done` (archived) hidden unless `?status=done`. Rows carry `screenshots` (keys) and `snapshot_summary` `{type, id, name}`, never the snapshot data |
+| GET | /api/admin/feedback/{id} | Admin — one report WITH its `snapshot` `{type, id, name, data}` |
+| PATCH | /api/admin/feedback/{id} | Admin — `{status?, admin_note?}` |
+| DELETE | /api/admin/feedback/{id} | Admin — hard delete, then its `uploads/feedback/{id}/` folder |
+
+Not to the GM on purpose: any user can be a GM. A GM who isn't admin gets 403 like a player.
+
 ## Worlds
 A world holds many campaigns and owns the shared content (NPCs, locations, calendar, timeline). **The locations, calendar
 and timeline routes are mounted under BOTH prefixes** (`main.py` `WORLD_CONTENT_ROUTERS`): `/api/gm/campaigns/{campaign_id}/…`

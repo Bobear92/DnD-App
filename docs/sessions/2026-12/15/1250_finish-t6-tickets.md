@@ -3,14 +3,14 @@ session_id: 0c84b7f6-e90d-4618-82c0-e983247e8f44
 title: Unplaced locations, topic tabs, branch trees
 date: 2026-12-15
 started: 12:50
-branch: feature/player-legends-t6
+branch: main
 area: campaign-tools
 tags: [build, qa, bugfix, campaign-tools, visibility, player-editing, worlds, guard-test, user-rule]
 issues: []
 summary: Player legends T6 (is_unplaced → Unknown Locations); Location page split into topic tabs; unplaced branches as trees
-turns: 7
+turns: 12
 stepped_in: true
-last_uuid: e77e28a1-f08c-4e45-aff5-97d4ff4b86be
+last_uuid: 3add5380-214b-40ef-aa32-6de61021e777
 ---
 
 # Unplaced locations, topic tabs, branch trees
@@ -168,3 +168,84 @@ last_uuid: e77e28a1-f08c-4e45-aff5-97d4ff4b86be
 > Everything is staged. I'll commit and merge once the backend suite reports back.
 
 **Commands run:** 9
+
+### 8. 2026-12-15 13:43
+
+**Robert:**
+> <task-notification>
+> <task-id>bz9mex0c2</task-id>
+> <tool-use-id>toolu_01VdMVsoS5hP6L2bjiE11iQD</tool-use-id>
+> <output-file>C:\Users\rober\AppData\Local\Temp\claude\045254e682df5b07\0c84b7f6-e90d-4618-82c0-e983247e8f44\tasks\bz9mex0c2.output</output-file>
+> <status>completed</status>
+> <summary>Background command "Run full backend test suite" completed (exit code 0)</summary>
+> </task-notification>
+
+**Claude:**
+> This session's work is now on `main` at **6c1b145** and pushed to GitHub, and the feature branch is deleted. It has not gone to production.
+> 
+> **Checks before committing:**
+> - **Tests:** all 4204 frontend tests and 1575 backend tests pass (one backend test skipped).
+> - **Feat-coverage check:** OK.
+> - **Production build:** succeeds.
+> - **Live server:** returns the new `is_unplaced` field. Stormkeep and Testing Location come back as unplaced; Millhaven and Jam as placed, matching your screenshot.
+> - **Frontend:** you checked the changes yourself in the app (tabs, separate trees, map naming), so I didn't run a separate scripted pass.
+> 
+> **Commits:**
+> - `6db1539`: T6 plus everything from QA (unplaced locations, separate trees, the parent-vs-Unknown fix, the Location page tabs, map naming).
+> - `6c1b145`: the session log. The logging hook added a turn after the first commit, so the log needed its own sma …
+
+**Commands run:** 2
+
+### 9. 2026-12-15 13:45
+
+**Robert:**
+> /release
+
+**Claude:**
+> I've prepared release **v0.7.0** but haven't pushed or tagged anything. I need two decisions from you first.
+> 
+> - **Range:** v0.6.0 (`2b8c5f3`) to `main` (`6c1b145`), 11 commits.
+> - **CI:** still running for `main`'s latest commit; I'm watching it and won't push until it passes.
+> - **Live frontend file before release:** `index-RfLc0RKJ.js`, so I can tell when the new version is live.
+> 
+> **Release notes**
+> - *Features*
+>   - Players can edit legend NPCs the GM lets them edit, upload their portrait, and every change keeps a history the GM can restore.
+>   - From their own character or an NPC they can edit, players can create NPCs, locations and timeline events, already linked.
+>   - NPC relationships go both ways: the other NPC's page lists them too.
+>   - A GM deletes a campaign or world by typing its name, and nothing is left behind.
+>   - Locations: places not placed yet show under Unknown Locations for …
+
+**Commands run:** 6
+
+### 10. 2026-12-15 13:48
+
+**Robert:**
+> once it passes you may push to production
+
+**Claude:**
+> Understood. I'll take that as skipping the backup, since production holds only test data, and push once CI passes. I'm waiting on the CI run now.
+
+### 11. 2026-12-15 13:57
+
+**Robert:**
+> Let me know when it goes through
+
+**Claude:**
+> Will do. I'll push v0.7.0 as soon as CI for `6c1b145` passes, check the live site, and let you know.
+
+### 12. 2026-12-15 14:01
+
+**Robert:**
+> <task-notification>
+> <task-id>bw0zmt5r1</task-id>
+> <tool-use-id>toolu_017htH5cNvqCuX36cZrwQkoC</tool-use-id>
+> <output-file>C:\Users\rober\AppData\Local\Temp\claude\045254e682df5b07\0c84b7f6-e90d-4618-82c0-e983247e8f44\tasks\bw0zmt5r1.output</output-file>
+> <status>completed</status>
+> <summary>Background command "Wait for main CI run to finish" completed (exit code 0)</summary>
+> </task-notification>
+
+**Claude:**
+> v0.7.0 has gone through: `production` and the `v0.7.0` tag on GitHub both point at `6c1b145`, but the live site isn't updated yet. Render deploys after the production CI run passes, usually about 10 minutes. I'm watching the live site and will tell you once the new version is up and the backend checks pass.
+
+**Commands run:** 3

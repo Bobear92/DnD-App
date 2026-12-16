@@ -185,6 +185,7 @@ backend/
 ├── players/           # characters, races, backgrounds, feats, classes
 ├── gm/campaigns/      # campaigns + members; campaign_tools/: npcs, locations, calendar, timeline, session_notes, encounters
 ├── gm/tools/          # loot_tables
+├── feedback/          # Feedback-button reports; admin-only triage (/api/admin/feedback)
 ├── shared/encyclopedia/  # bestiary, spells, items/{weapons, armor, adventuring_gear, potions, magic_items, food_drink}
 ├── shared/            # database.py, dependencies.py (get_current_user, require_admin, require_campaign_gm,
 │                      #   check_content_ownership), security.py, enums.py (OwnerType), exceptions.py,
@@ -242,7 +243,7 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 
 ---
 
-## Database Schema (50 Tables)
+## Database Schema (51 Tables)
 
 **The full column listing is [docs/schema.md](docs/schema.md); why each column is shaped the way it is goes in
 [docs/schema-notes.md](docs/schema-notes.md).** Read schema.md before touching a model or migration, and update it in
@@ -250,7 +251,7 @@ the same change. Tables by area: core (`users` + `password_reset_tokens`, `world
 `character_npcs`, `character_locations`); compendium (`races`, `backgrounds`, `feats`, `character_classes`, `class_features`, `spells`,
 `creatures`, the six item tables, `loot_tables`); GM tools (`npcs` + 2 relationship tables, `locations` + maps/pins/links/
 relationships/npcs, the calendar's 5 tables, `timeline_events` + 2 junctions, `session_notes` + 4 junctions, `encounters` +
-`encounter_combatants`).
+`encounter_combatants`); admin (`feedback` — outlives deletes, links SET NULL).
 
 The constraints that change how code is written:
 - **`characters.character_data` (JSONB)** holds class-specific mechanical state. **PUT MERGES top-level keys** (a missing
@@ -311,7 +312,7 @@ Base URL `http://localhost:8000` (docs at `/docs` only with `API_DOCS=true`; liv
 [docs/api.md](docs/api.md).** Read it before adding or changing a route, and update its table in the same change.
 Route prefixes: `/api/auth`, `/api/gm/worlds`, `/api/characters`, `/races` `/backgrounds` `/feats` (no `/api`), `/api/classes`,
 `/api/gm/campaigns` (campaigns, plus `/{id}/locations|calendar|timeline|sessions|encounters`), `/api/gm/campaigns/npcs`,
-`/api/gm/tools/loot-tables`, `/api/encyclopedia/{bestiary|spells|items/<category>}`.
+`/api/gm/tools/loot-tables`, `/api/encyclopedia/{bestiary|spells|items/<category>}`, `/api/feedback` + `/api/admin/feedback`.
 
 Conventions every route follows:
 - **GM-private fields are stripped for players.** `gm_notes` is always removed from character, NPC, location, timeline
