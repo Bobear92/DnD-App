@@ -22,7 +22,7 @@ vi.mock('../npcService', () => ({
     uploadImage: vi.fn(),
     deleteImage: vi.fn(),
   },
-  mapNpcImageUrl: () => null,
+  mapNpcImageUrl: (p) => (p ? `/uploads/${p}` : null),
 }));
 vi.mock('../../locations/locationService', () => ({
   default: { getLocations: vi.fn() },
@@ -525,5 +525,34 @@ describe('NPCDetail — a player deletes an NPC they made (player legends T5)', 
     renderDetail();
     await screen.findByText('A noble gnome prince.');
     expect(screen.queryByTestId('npc-delete')).toBeNull();
+  });
+});
+
+describe('NPCDetail — clicking the portrait enlarges it (Robert, 2026-12-17)', () => {
+  it('opens the portrait large, for a player too', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, image_path: 'npcs/1/1/p.png' });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-portrait'));
+    const big = await screen.findByAltText('Prince Thep portrait, enlarged');
+    expect(big).toHaveAttribute('src', '/uploads/npcs/1/1/p.png');
+  });
+
+  it("the GM's click on a portrait enlarges it rather than opening the file picker", async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, image_path: 'npcs/1/1/p.png' });
+    const pick = vi.spyOn(HTMLInputElement.prototype, 'click');
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-portrait'));
+    expect(await screen.findByAltText('Prince Thep portrait, enlarged')).toBeInTheDocument();
+    expect(pick).not.toHaveBeenCalled();
+    pick.mockRestore();
+  });
+
+  it('no portrait, nothing to enlarge', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    renderDetail();
+    fireEvent.click(await screen.findByTestId('npc-portrait'));
+    expect(screen.queryByAltText(/portrait, enlarged/)).toBeNull();
   });
 });

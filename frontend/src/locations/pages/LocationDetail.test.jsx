@@ -637,3 +637,83 @@ describe('LocationDetail — a new map is named after its location, not its file
     expect(screen.getByPlaceholderText(/City Overview/)).toHaveValue('Harbour District');
   });
 });
+
+describe('LocationDetail — map zoom goes past 100% (Robert, 2026-12-17)', () => {
+  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: true };
+
+  it('zooming in widens the map past its container and it may not shrink back', async () => {
+    locationService.getMaps.mockResolvedValue([MAP]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    fireEvent.click(screen.getByTitle('Zoom in'));
+    fireEvent.click(screen.getByTitle('Zoom in'));
+    expect(screen.getByTitle('Reset zoom')).toHaveTextContent('150%');
+    expect(canvas.style.width).toBe('150%');
+    // jsdom has no layout: the class is the guard. Without shrink-0 the flex parent squeezed
+    // every zoom above 100% back to 100% (the bug).
+    expect(canvas).toHaveClass('shrink-0');
+  });
+});
+
+describe('LocationDetail — Explore Map + drag to pan (Robert, 2026-12-17)', () => {
+  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: true };
+
+  beforeEach(() => {
+    locationService.getMaps.mockResolvedValue([MAP]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+  });
+
+  it('Explore Map hides the map list; Exit Explore and Esc bring it back', async () => {
+    renderDetail();
+    await screen.findByTestId('map-canvas');
+    const strip = screen.getByRole('button', { name: /upload map/i }).parentElement;
+    expect(strip).not.toHaveClass('hidden');
+    fireEvent.click(screen.getByRole('button', { name: /explore map/i }));
+    expect(strip).toHaveClass('hidden');
+    fireEvent.click(screen.getByRole('button', { name: /exit explore/i }));
+    expect(strip).not.toHaveClass('hidden');
+    fireEvent.click(screen.getByRole('button', { name: /explore map/i }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(strip).not.toHaveClass('hidden'));
+  });
+
+  it('the viewport shows a hand cursor, and a crosshair while placing a pin', async () => {
+    renderDetail();
+    const viewport = await screen.findByTestId('map-viewport');
+    expect(viewport).toHaveClass('cursor-grab');
+    fireEvent.click(screen.getByRole('button', { name: /add pin/i }));
+    expect(viewport).toHaveClass('cursor-crosshair');
+  });
+
+  it('a drag does not drop a pin; a plain click still does', async () => {
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    fireEvent.click(screen.getByRole('button', { name: /add pin/i }));
+
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 160, clientY: 130 });
+    fireEvent.pointerUp(window, { clientX: 160, clientY: 130 });
+    fireEvent.click(canvas, { clientX: 160, clientY: 130 });
+    expect(screen.queryByText(/^Add Pin$/, { selector: 'h2' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 100 });
+    fireEvent.click(canvas, { clientX: 100, clientY: 100 });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('a drag released off the map does not swallow the next click', async () => {
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    fireEvent.click(screen.getByRole('button', { name: /add pin/i }));
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { buttons: 1, clientX: 900, clientY: 100 });
+    fireEvent.pointerUp(window, { clientX: 900, clientY: 100 }); // no click lands on the map
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(window, { clientX: 50, clientY: 50 });
+    fireEvent.click(canvas, { clientX: 50, clientY: 50 });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+});

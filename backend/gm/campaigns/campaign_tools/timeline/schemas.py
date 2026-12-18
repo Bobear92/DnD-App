@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Literal, Optional, List
 from datetime import datetime
 
 
@@ -20,6 +20,9 @@ class EraDate(BaseModel):
 
 # ── TimelineEvent ─────────────────────────────────────────────────────────────
 
+# How an event's start date reads (models.TimelineEvent.date_qualifier).
+DateQualifier = Literal["on", "before", "after", "around"]
+
 class EventCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = None
@@ -28,6 +31,7 @@ class EventCreate(BaseModel):
     year: Optional[int] = None
     month_order: Optional[int] = Field(None, ge=1)
     day: Optional[int] = Field(None, ge=1)
+    date_qualifier: DateQualifier = "on"
     end_era_id: Optional[int] = None
     end_year: Optional[int] = None
     end_month_order: Optional[int] = Field(None, ge=1)
@@ -44,6 +48,7 @@ class EventUpdate(BaseModel):
     year: Optional[int] = None
     month_order: Optional[int] = Field(None, ge=1)
     day: Optional[int] = Field(None, ge=1)
+    date_qualifier: Optional[DateQualifier] = None
     end_era_id: Optional[int] = None
     end_year: Optional[int] = None
     end_month_order: Optional[int] = Field(None, ge=1)
@@ -61,6 +66,7 @@ class EventResponse(BaseModel):
     month_order: Optional[int] = None
     day: Optional[int] = None
     absolute_year: Optional[int] = None
+    date_qualifier: str = "on"
     end_era_id: Optional[int] = None
     end_year: Optional[int] = None
     end_month_order: Optional[int] = None
@@ -95,6 +101,7 @@ class EventListItem(BaseModel):
     month_order: Optional[int] = None
     day: Optional[int] = None
     absolute_year: Optional[int] = None
+    date_qualifier: str = "on"
     end_era_id: Optional[int] = None
     end_year: Optional[int] = None
     end_month_order: Optional[int] = None

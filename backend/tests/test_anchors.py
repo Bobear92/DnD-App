@@ -475,6 +475,15 @@ class TestEventDating:
         gm = world.links(world.h_gm, "character", char, "timeline_event").json()[0]["summary"]
         assert "12 AR" in gm and "HA" in gm  # the GM sees every era's label
 
+    def test_the_list_summary_carries_a_loose_date(self, world):
+        """'Before 12 AR' on the link card, not a false exact '12 AR' (Robert, 2026-12-17)."""
+        char = world.starting_point("character")
+        event_id = world.create(world.h1, "character", char, "timeline_event").json()["content_id"]
+        resp = world.client.put(f"/api/gm/worlds/{world.wid}/timeline/{event_id}",
+                                json={"date_qualifier": "before"}, headers=world.h_gm)
+        assert resp.status_code == 200, resp.text
+        assert world.links(world.h1, "character", char, "timeline_event").json()[0]["summary"] == "Before 12 AR"
+
     def test_the_gm_may_date_it_in_any_era_and_the_player_never_sees_that_era(self, world):
         char = world.starting_point("character", shared=False)
         body = {"title": "Omen", "era_id": world.hidden_era, "year": 3}

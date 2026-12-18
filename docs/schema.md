@@ -304,6 +304,8 @@ timeline_events                       ← one shared world timeline; every campa
   era_id (FK→calendar_eras SET NULL, nullable),
   year, month_order, day (all nullable),
   absolute_year (computed from era + year; used for ORDER BY),
+  date_qualifier (String(8), NOT NULL, server default 'on')  ← 'on'|'before'|'after'|'around' (migration e015f75b94cd):
+                                            "Before 30,000 BBF" / "c. …"; sorts before / after its year's other events
   -- End date: null = point-in-time event; set = span event (days/weeks/months/years)
   end_era_id (FK→calendar_eras SET NULL, nullable),
   end_year, end_month_order, end_day (all nullable),

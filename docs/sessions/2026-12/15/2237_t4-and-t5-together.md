@@ -3,14 +3,14 @@ session_id: af3e60c3-0fb2-4b82-ad5d-0ee71c051e03
 title: Feedback screenshots, snapshots, recent errors
 date: 2026-12-15
 started: 22:37
-branch: feature/feedback-button
+branch: feature/demo-prep
 area: backend
 tags: [build, qa, feedback, migration, security, worldbuilding-demo]
 issues: []
 summary: Feedback T4 (≤3 screenshots per report) + T5 (server-built snapshot, recent failed calls/errors); QA'd and shipped
-turns: 4
+turns: 11
 stepped_in: false
-last_uuid: 26a5e3a0-85d2-400c-ab3e-776090ad948d
+last_uuid: 6c3937c7-0df6-46ad-af43-a94021eeec0b
 ---
 
 # Feedback screenshots, snapshots, recent errors
@@ -128,3 +128,139 @@ last_uuid: 26a5e3a0-85d2-400c-ab3e-776090ad948d
 > 2. Once I've restarted i …
 
 **Commands run:** 3
+
+### 5. 2026-12-15 23:00
+
+**Robert:**
+> oh i got it. Its fine everything is working. 
+> 
+> Lets /ship-it
+
+**Claude:**
+> The whole Feedback button feature (T1–T5) is on `main` and pushed: **`3c61865`**. `feature/feedback-button` is deleted locally and on GitHub.
+> 
+> - **Tests:**
+>   - Frontend: 4,256 passed and the production build succeeds.
+>   - Backend: 1,616 passed and 1 skipped. I re-ran the teardown and feedback tests after editing a comment in `teardown.py` during the run; all 76 passed.
+>   - The feat-coverage check is OK.
+> - **Checked in the real app:** your QA covered screenshots, snapshots and recent errors.
+> - **Docs:** the API, schema, frontend map, backend-test list, backlog and ticket file are updated, and all tickets are marked QA'd. CLAUDE.md didn't need anything new this session, and the agent and command files had nothing out of date.
+> - **Session log:** written, with a new `feedback` tag added to the tag list.
+> 
+> Still to do before the January demo:
+> - **Not released.** Production doesn't have this ye …
+
+**Commands run:** 17
+
+### 6. 2026-12-15 23:15
+
+**Robert:**
+> okay if i do the release command can i turn my computer off or should i wait until tomorrow
+
+**Claude:**
+> You can turn the computer off once the release has pushed to `production`. The deploy itself runs on GitHub and Render, not on your machine. Plan on about 30 minutes for the whole thing:
+> 
+> 1. **Wait for CI on `main`** (about 10 minutes). I just pushed `3c61865`, so CI is running on it now, and `/release` waits for it to pass.
+> 2. **Your "yes"**, then I set the version and fast-forward and push `production`. This takes a minute or two.
+> 3. **Render deploys** after CI passes again on `production` (about 10 more minutes). The two new migrations run when the backend starts.
+> 4. **Check the live site.** I confirm the backend health check, the new frontend and that the database is migrated.
+> 
+> If you shut down after step 2, the deploy still finishes, but nobody checks it until tomorrow. A failed deploy normally just leaves the previous version running, so the risk is small. Your production data is t …
+
+**Commands run:** 1
+
+### 7. 2026-12-17 12:44
+
+**Robert:**
+> <task-notification>
+> <task-id>b9zio8qrh</task-id>
+> <tool-use-id>toolu_016iP5KeTMVLykDb3m7E1Jej</tool-use-id>
+> <status>stopped</status>
+> <summary>Background shell command didn't finish before the previous session ended</summary>
+> <note>No completion record was found for it in the previous session. It may have been stopped (via the UI, Monitor timeout, or agent teardown — these leave no transcript marker), or it may have been running when the previous Claude Code process exited. Check the output file for partial results before assuming it completed.</note>
+> </task-notification>
+
+**Claude:**
+> _(no text reply)_
+
+### 8. 2026-12-17 12:44
+
+**Robert:**
+> sorry i had to leave. Is it ready for release?
+
+**Claude:**
+> Yes, it's ready.
+> 
+> - **CI passed** on `3c61865`, the feedback-button commit (finished on the 15th, about 20 minutes).
+> - **`main` is in sync with GitHub**, and nothing else has landed since.
+> - **What would ship:** `production` is at `6c1b145` (player legends T6), so this release is just the Feedback button (T1–T5), plus its two migrations.
+> 
+> If you run `/release`, it will take about 20–30 minutes. I'll show the version and release notes and wait for your yes before pushing anything. After that, Render takes about 10 minutes to deploy, then I check the live site. Once the push is done you can shut down if you need to; you'd only miss the live-site check.
+> 
+> After it deploys, your production account still needs the admin flag before the inbox appears there.
+
+**Commands run:** 1
+
+### 9. 2026-12-17 12:47
+
+**Robert:**
+> /release
+
+**Claude:**
+> The release checks are done and it's ready to go. Before anything is pushed I need your yes, plus one step in the Render dashboard.
+> 
+> **Version: `v0.8.0`.** This is a new feature players will see, so the middle number goes up.
+> 
+> **Commits:** `v0.7.0..3c61865`, a single commit.
+> 
+> **Release notes**
+> - *Features*
+>   - A **Feedback** button on every page, once you're logged in. A player can send a bug report or a suggestion. It can include up to 3 screenshots, picked from files or pasted.
+>   - Each report automatically includes the page it was sent from, a copy of the character, NPC, location or session on screen (private notes removed), and any recent errors.
+>   - A new **Feedback inbox** at `/admin/feedback`, for the admin account only. It can be filtered, and each report can be marked New, Seen or Done, given a private note, or deleted.
+> - *Behind the scenes*
+>   - A report keeps the names of the w …
+
+**Commands run:** 4
+
+### 10. 2026-12-17 12:51
+
+**Robert:**
+> nothing in production is set data we need to save. Delete everything i dont care. 
+> 
+> Yes you can release/
+
+**Claude:**
+> CI on `production` takes about 20 minutes (the backend suite is long). It's running in the background; I'll pick up when it finishes and then check the live site.
+
+**Commands run:** 3
+
+### 11. 2026-12-17 13:11
+
+**Robert:**
+> <task-notification>
+> <task-id>btxay7ihc</task-id>
+> <tool-use-id>toolu_0111Raiamg4oS6M1G7d6y8pv</tool-use-id>
+> <output-file>C:\Users\rober\AppData\Local\Temp\claude\045254e682df5b07\af3e60c3-0fb2-4b82-ad5d-0ee71c051e03\tasks\btxay7ihc.output</output-file>
+> <status>completed</status>
+> <summary>Background command "Wait for production CI run" completed (exit code 0)</summary>
+> </task-notification>
+
+**Claude:**
+> **`v0.8.0` is live in production** (commit `3c61865`). Both the frontend and the backend deployed.
+> 
+> **Checked from outside:**
+> - The frontend changed to the new build (`index-RfLc0RKJ.js` became `index-C2aWD65o.js`).
+> - The backend health check returns 200.
+> - The new `/api/feedback` route answers 401 without a login, so the new backend is running. The backend only starts after `alembic upgrade head` succeeds, so both migrations ran.
+> - A login with a made-up account gets 401, so the database is reachable.
+> - API docs return 404, so they're still off.
+> - The site is still allowed to call the API (CORS).
+> - `/campaigns/1/characters` and `/admin/feedback` both load (200).
+> 
+> I skipped the backup and the rehearsal, as you said. Nothing in production was deleted.
+> 
+> **Left for you:**
+> 1. **Smoke test in the browser.** Log in, open a campaign, then open an existing character, save it, reload it and check …
+
+**Commands run:** 5

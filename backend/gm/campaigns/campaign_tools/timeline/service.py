@@ -1,3 +1,4 @@
+from sqlalchemy import case
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from typing import Dict, List, Optional
@@ -130,10 +131,16 @@ def quick_create_values(db: Session, world_id: int, values: dict, user_id: int, 
 def link_summary(db: Session, event: TimelineEvent, user_id: int, role: str) -> Optional[str]:
     """The event's date in the eras this reader may see ("12 AR · 1,412 DR"), for a starting point's list."""
     dates = EraDating(db, event.world_id, user_id, role).dates(event.absolute_year, event.month_order, event.day)
-    return " · ".join(f"{d.year:,} {d.abbreviation or d.era_name}" for d in dates) or None
+    text = " · ".join(f"{d.year:,} {d.abbreviation or d.era_name}" for d in dates)
+    return f"{_QUALIFIER_PREFIX[event.date_qualifier]}{text}" if text else None
 
 
-_START_DATE = ("era_id", "year", "month_order", "day")
+_START_DATE = ("era_id", "year", "month_order", "day", "date_qualifier")
+
+# "Before 30,000 BBF" sorts ahead of every other event in 30,000 BBF, "After" behind them; "c." with "on".
+_QUALIFIER_RANK = case((TimelineEvent.date_qualifier == "before", 0),
+                       (TimelineEvent.date_qualifier == "after", 2), else_=1)
+_QUALIFIER_PREFIX = {"on": "", "before": "Before ", "after": "After ", "around": "c. "}
 _END_DATE = ("end_era_id", "end_year", "end_month_order", "end_day")
 
 
@@ -219,6 +226,7 @@ def list_events(db: Session, world_id: int, user_id: int, location_id: Optional[
         )
     events = query.order_by(
         TimelineEvent.absolute_year.asc().nullsfirst(),
+        _QUALIFIER_RANK,
         TimelineEvent.month_order.asc().nullsfirst(),
         TimelineEvent.day.asc().nullsfirst(),
     ).all()
@@ -258,6 +266,7 @@ def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) ->
         year=data.year,
         month_order=data.month_order,
         day=data.day,
+        date_qualifier=data.date_qualifier,
         absolute_year=absolute_year,
         end_era_id=data.end_era_id,
         end_year=data.end_year,
