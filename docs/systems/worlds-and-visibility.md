@@ -10,6 +10,7 @@ group of players with its own table rules. The plan, its decisions and the remai
 |---|---|
 | locations (+ maps, pins, links, relationships, location NPCs) | members, invites |
 | NPCs (+ NPC relationships; NPC-player relationships are per world) | characters |
+| [organizations](organizations.md) | |
 | the calendar (one per world) | session notes (their NPC/location/event links point at world content) |
 | | its own current date on the world's calendar (`campaigns.current_*`) |
 | the timeline (one, shared — every campaign edits it) | encounters |
@@ -33,7 +34,7 @@ starts a new world named after it, so the old one-campaign flow still works.
 
 The GM builds a world before any campaign exists, so world content has two addresses:
 
-- **Inside a campaign** — `/api/gm/campaigns/{campaign_id}/locations|calendar|timeline`, `/api/gm/campaigns/npcs/campaign/{id}`;
+- **Inside a campaign** — `/api/gm/campaigns/{campaign_id}/organizations|locations|calendar|timeline`, `/api/gm/campaigns/npcs/campaign/{id}`;
   app routes `/campaigns/:campaignId/npcs|locations|timeline|campaign-time`.
 - **On the world** — `/api/gm/worlds/{world_id}/locations|calendar|timeline`, `/api/gm/campaigns/npcs/world/{id}`, NPC
   create with `world_id`; app routes `/worlds/:worldId/...` (reached from "Build World" on Your Worlds).
@@ -176,15 +177,18 @@ Plan and remaining tickets: [docs/tickets/player-legend-editing.md](../tickets/p
 ## Creating from a starting point
 
 Robert, 2026-12-11 (re-grilled GO): a player creates world content ONLY from a **starting point** they own — their own
-character, or an NPC they can edit (their legend). There is no world-level "New" for a player, and no service
+character, an NPC they can edit (their legend), or an organization they can edit. There is no world-level "New" for a player, and no service
 hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, routes `/api/anchors/…` (api.md).
 
 - **`ANCHORS`** has one row per starting point. Each row's `resolve` says who may manage it — the GM; a character's
-  owner (not a frozen older version, not in an ended campaign); a player with `can_edit` on the NPC. It also says whose
-  sharing is copied: a character's owner plus its grantees, or an NPC's grantees. Each row also names, per content type,
+  owner (not a frozen older version, not in an ended campaign); a player with `can_edit` on the NPC or organization. It also says whose
+  sharing is copied: a character's owner plus its grantees, or the NPC's or organization's grantees. Each row also names, per content type,
   the table that links them (`LinkSpec`): character → `character_locations` / `character_timeline_events`, NPC →
-  `location_npcs` / `timeline_event_npcs` (so a legend's places and events show on the location's / event's page too).
-  **`CREATABLE`** lists the types (`location`, `timeline_event`) with their quick-create fields and per-type hooks:
+  `location_npcs` / `timeline_event_npcs` (so a legend's places and events show on the location's / event's page too),
+  organization → `organization_locations` / `organization_timeline_events`. A type a row links by other means is declared
+  in its `linked_elsewhere` with the reason (an organization's NPCs are its members). character → `organization_members`
+  is `create_only`: the sheet makes an organization, and everything else about members is in `organizations/members.py`.
+  **`CREATABLE`** lists the types (`location`, `timeline_event`, `npc`, and `organization` from a character only) with their quick-create fields and per-type hooks:
   `prepare` (check and derive the quick-create values) and `summary` (a line under the name in the list).
 - **`create_from_anchor`** — for every row and type, the same steps:
   - records `created_by_user_id`;
@@ -232,7 +236,7 @@ hand-rolls a player create: everything goes through `gm/worlds/anchors.py`, rout
   A character move copies every link table of the `character` row (`players/characters/service.py`).
 - **Adding a type** = a `CREATABLE` row (quick fields, its `player_delete_refusal`, `delete`, and optional `prepare` /
   `summary`) + a `LinkSpec` with a
-  `creator_col` in every `ANCHORS` row + a `LINKED_TYPES` row. `tests/test_anchors.py`
+  `creator_col` in every `ANCHORS` row (or a `linked_elsewhere` reason) + a `LINKED_TYPES` row. `tests/test_anchors.py`
   runs its whole matrix over every pair. If it needs more, stop and re-grill.
 
 ## The player sees the world, not a campaign (T7)

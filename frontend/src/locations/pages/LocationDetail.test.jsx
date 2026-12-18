@@ -49,10 +49,16 @@ vi.mock('../../npcs/npcService', () => ({
   mapNpcImageUrl: () => null,
 }));
 vi.mock('../../settings/settingsService', () => ({
-  default: { getEventsForLocation: vi.fn() },
+  default: {
+    getEventsForLocation: vi.fn(), getEvents: vi.fn(), getEventLocations: vi.fn(), removeEventLocation: vi.fn(),
+  },
 }));
 vi.mock('../../sessions/sessionService', () => ({
   default: { listSessions: vi.fn() },
+}));
+vi.mock('@/organizations/organizationService', () => ({
+  default: { getLinkedOrganizations: vi.fn(), getOrganizations: vi.fn() },
+  mapEmblemUrl: (p) => p,
 }));
 // The "Shared with" picker has its own tests; here we only check which piece each one is given.
 vi.mock('@/shared/components/RevealControl', () => ({
@@ -75,6 +81,7 @@ import { useCampaign } from '../../campaigns/CampaignContext';
 import locationService from '../locationService';
 import settingsService from '../../settings/settingsService';
 import sessionService from '../../sessions/sessionService';
+import organizationService from '@/organizations/organizationService';
 import LocationDetail, { LocationPanel } from './LocationDetail';
 
 const GM_CAMPAIGN = { id: 42, name: 'Test Campaign', userRole: 'gm', created_by: 1 };
@@ -127,6 +134,39 @@ beforeEach(() => {
   locationService.getLocationNpcs.mockResolvedValue([]);
   settingsService.getEventsForLocation.mockResolvedValue([]);
   sessionService.listSessions.mockResolvedValue([]);
+  organizationService.getLinkedOrganizations.mockResolvedValue([]);
+  organizationService.getOrganizations.mockResolvedValue([]);
+  settingsService.getEvents.mockResolvedValue([]);
+});
+
+describe('LocationDetail — Organizations', () => {
+  const ORGS = [
+    { id: 1, description: 'Headquarters', is_shared: true, organization: { id: 5, name: 'The Ashen Hand' } },
+    { id: 2, description: null, is_shared: false, organization: { id: 6, name: 'The Quiet Ones' } },
+  ];
+
+  it('lists the linked ones for the GM; Player View leaves out those shared with no one', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    organizationService.getLinkedOrganizations.mockResolvedValue(ORGS);
+    renderDetail();
+    expect(await screen.findByRole('link', { name: 'The Ashen Hand' })).toHaveAttribute('href', '/campaigns/42/organizations/5');
+    expect(organizationService.getLinkedOrganizations).toHaveBeenCalledWith('42', 'location', '7');
+    expect(screen.getByText('Headquarters')).toBeInTheDocument();
+    expect(screen.getByText('The Quiet Ones')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unlink The Ashen Hand' })).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    expect(screen.getByText('The Ashen Hand')).toBeInTheDocument();
+    expect(screen.queryByText('The Quiet Ones')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Unlink The Ashen Hand' })).toBeNull();
+  });
+
+  it('with none there is no tab, and a failed load does not break the page', async () => {
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    organizationService.getLinkedOrganizations.mockRejectedValue(new Error('x'));
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Olissipo' });
+    expect(screen.queryByTestId('tab-organizations')).toBeNull();
+  });
 });
 
 describe('LocationDetail — Timeline Events (GM view)', () => {
@@ -162,6 +202,15 @@ describe('LocationDetail — Timeline Events (GM view)', () => {
     renderDetail();
     await waitFor(() => expect(screen.getByText('Secret Council')).toBeTruthy());
     expect(screen.getByText('Not shared')).toBeTruthy();
+  });
+
+  it('unlinks an event through its own location link', async () => {
+    settingsService.getEventsForLocation.mockResolvedValueOnce([SAMPLE_EVENT]).mockResolvedValue([]);
+    settingsService.getEventLocations.mockResolvedValue([{ id: 8, location_id: 99 }, { id: 9, location_id: 7 }]);
+    renderDetail();
+    fireEvent.click(await screen.findByRole('button', { name: 'Unlink Battle of Olissipo' }));
+    await waitFor(() => expect(screen.queryByText('Battle of Olissipo')).toBeNull());
+    expect(settingsService.removeEventLocation).toHaveBeenCalledWith('42', 1, 9);
   });
 
   it('fetches events using the correct campaignId and locationId', async () => {
@@ -568,7 +617,7 @@ describe('LocationDetail — one short tab per topic, not one long Info page (Ro
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     const { container } = renderDetail();
     await screen.findByText('Olissipo');
-    expect(triggers(container)).toEqual(['maps', 'details', 'lore', 'environment', 'adventure', 'hierarchy', 'npcs',
+    expect(triggers(container)).toEqual(['maps', 'details', 'lore', 'environment', 'adventure', 'hierarchy', 'npcs', 'organizations',
       'timeline', 'sessions', 'sharing', 'history']);
     expect(screen.getByTestId('tabs')).toHaveAttribute('data-active', 'maps');
     expect(screen.queryByText('Info')).toBeNull();

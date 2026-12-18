@@ -23,7 +23,7 @@ Moved out of CLAUDE.md on 2026-11-23: what is genuinely missing or deferred. Des
 
 
 ### Elsewhere in the app
-- **Organizations** (Robert, 2026-12-18) — a page for councils, resistance groups, guilds: proposed as a new world content type (grants, history, members with roles, locations, events) with a "secret" switch hiding one member's link from players. Scope not confirmed; `/grill` + `/to-tickets` first.
+- **Organizations** (Robert, 2026-12-18) — a page for councils, resistance groups, guilds, with members, places and events. The page, sharing, history (T1) and members (T2), places and events (T3) are shipped to `main`; what Robert finds in his demo is next (T4) → `docs/tickets/organizations.md`.
 - **Link an event from a location's Timeline tab** (Robert, 2026-12-17) — the tab only lists events; the link is made from the event on the Timeline page. Offered, not decided.
 - Multiclassing support (deferred — will be its own feature after both editions complete)
 - **Character personality (traits / ideals / bonds / flaws) — NOT BUILT.** NPCs have these columns; characters don't, though backgrounds carry unused `characteristics`. Proven shape: a sibling JSONB column + a catalog beside `appearance/appearanceData.js`, a second Narrative-tab card, background traits as datalist suggestions.

@@ -1,4 +1,4 @@
-"""Creating and linking world content from a starting point (a character, an NPC) — gm/worlds/anchors.py."""
+"""Creating and linking world content from a starting point (a character, an NPC, an organization) — gm/worlds/anchors.py."""
 from typing import List
 
 from fastapi import APIRouter, Depends, status
@@ -24,7 +24,7 @@ def list_links(anchor_type: str, anchor_id: int, content_type: str,
              status_code=status.HTTP_201_CREATED)
 def create_from_anchor(anchor_type: str, anchor_id: int, content_type: str, data: AnchoredCreate,
                        current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Create a piece from the starting point and link it (its owner / an editor of the NPC / the GM)."""
+    """Create a piece from the starting point and link it (its owner / an editor of the NPC or organization / the GM)."""
     fields = data.model_dump(exclude_unset=True, exclude={"link_description"})
     return anchors.create_from_anchor(db, anchor_type, anchor_id, content_type, fields, data.link_description,
                                       current_user.id)

@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from shared.enums import OwnerType
 from tests.conftest import (
     _SessionLocal, make_user, make_campaign, make_campaign_in_world, make_world, invite_player, share,
-    share_npc_with_campaign, share_with_campaign,
+    share_npc_with_campaign, share_with_campaign, world_of,
 )
 
 from players.races.models import Race
@@ -624,6 +624,174 @@ class TestLeakLocation:
             assert body.get("rumors") is None and body.get("gm_notes") is None
 
 
+class TestLeakOrganization:
+    """A hidden organization is never named and a hidden section never shown: list, page, history, both addresses."""
+    SECRET = {"org_type": "Cult", "status": "secret", "summary": "S-summary", "description": "S-description",
+              "goals": "S-goals", "beliefs": "S-beliefs", "methods": "S-methods", "gm_notes": "S-notes"}
+
+    def _setup(self, client):
+        h_gm, h_p, uid_p, cid = _player_setup(client)
+        wid = world_of(client, h_gm, cid)
+        mk = lambda name: client.post(f"/api/gm/campaigns/{cid}/organizations", json={"name": name, **self.SECRET},
+                                      headers=h_gm).json()["id"]
+        shown, hidden = mk("Shown"), mk("Hidden One")
+        share(client, h_gm, wid, "organization", shown, campaign_id=cid, sections=[])
+        bases = [f"/api/gm/campaigns/{cid}/organizations", f"/api/gm/worlds/{wid}/organizations"]
+        return h_gm, h_p, uid_p, cid, wid, shown, hidden, bases
+
+    def _assert_blank(self, body):
+        assert body["name"] == "Shown"
+        assert all(body.get(k) is None for k in (*self.SECRET, "image_path")), body
+
+    def test_list_and_page(self, client):
+        h_gm, h_p, _, _, _, shown, hidden, bases = self._setup(client)
+        client.post(f"{bases[0]}/{shown}/image", files={"file": ("e.png", b"\x89PNG", "image/png")}, headers=h_gm)
+        for base in bases:
+            [row] = client.get(base, headers=h_p).json()
+            self._assert_blank(row)
+            self._assert_blank(client.get(f"{base}/{shown}", headers=h_p).json())
+            refused = client.get(f"{base}/{hidden}", headers=h_p)
+            assert refused.status_code == 403 and "Hidden One" not in refused.text
+
+    def test_history(self, client):
+        h_gm, h_p, _, _, wid, shown, hidden, _ = self._setup(client)
+        url = f"/api/gm/worlds/{wid}/revisions/organization"
+        for version in client.get(f"{url}/{shown}", headers=h_p).json():
+            self._assert_blank(version["snapshot"])
+        assert client.get(f"{url}/{hidden}", headers=h_p).status_code == 403
+
+    def test_a_section_without_the_piece_shows_nothing(self, client):
+        h_gm, h_p, uid_p, _, wid, _, hidden, bases = self._setup(client)
+        share(client, h_gm, wid, "organization", hidden, user_id=uid_p, piece=False, sections=["details"])
+        assert client.get(f"{bases[0]}/{hidden}", headers=h_p).status_code == 403
+
+    def test_sharing_with_one_campaign_does_not_reach_another(self, client):
+        h_gm, _, _, _, wid, shown, _, bases = self._setup(client)
+        h_b, uid_b = make_user(client, 5)
+        other = make_campaign_in_world(client, h_gm, wid, name="Other")
+        invite_player(client, h_gm, other, uid_b)
+        assert client.get(bases[1], headers=h_b).json() == []
+        assert client.get(f"{bases[1]}/{shown}", headers=h_b).status_code == 403
+
+
+class TestLeakOrganizationMember:
+    """A membership is readable from three places: the organization's members, an NPC's organizations and a character's.
+    A player gets it from none of them unless the members section is shared, they can see the person, and it is not
+    secret (or it is their own character). What is left out leaves no trace."""
+
+    def _setup(self, client):
+        """An organization shared in full with the campaign of players P and Q; members: an innkeeper (NPC) and P's and
+        Q's characters, all shared with the campaign, each with a GM note."""
+        h_gm, _ = make_user(client, 1)
+        h_p, uid_p = make_user(client, 2)
+        h_q, uid_q = make_user(client, 3)
+        cid = make_campaign(client, h_gm)
+        wid = world_of(client, h_gm, cid)
+        invite_player(client, h_gm, cid, uid_p)
+        invite_player(client, h_gm, cid, uid_q)
+        mk = lambda url, h, **body: client.post(url, json=body, headers=h).json()["id"]
+        base = f"/api/gm/worlds/{wid}/organizations"
+        org = mk(base, h_gm, name="Resistance", org_type="S-type")
+        npc = mk("/api/gm/campaigns/npcs", h_gm, name="Innkeeper", race="Human", world_id=wid)
+        char = lambda h, name: mk("/api/characters", h, name=name, race="Human", char_class="Fighter", campaign_id=cid)
+        s = {"h_gm": h_gm, "h_p": h_p, "h_q": h_q, "uid_p": uid_p, "cid": cid, "wid": wid, "base": base, "org": org,
+             "npc": npc, "p_char": char(h_p, "Pip"), "q_char": char(h_q, "Quill"), "client": client, "m": {}}
+        share(client, h_gm, wid, "organization", org, campaign_id=cid)
+        for kind, key in (("npc", "npc"), ("character", "p_char"), ("character", "q_char")):
+            share(client, h_gm, wid, kind, s[key], campaign_id=cid)
+            s["m"][key] = mk(f"{base}/{org}/members", h_gm, person_type=kind, person_id=s[key], role=f"Role-{key}",
+                             gm_note="S-note")
+        return s
+
+    def _set_secret(self, s, *keys, secret=True):
+        for key in keys:
+            r = s["client"].put(f"{s['base']}/{s['org']}/members/{s['m'][key]}", json={"is_secret": secret},
+                                headers=s["h_gm"])
+            assert r.status_code == 200, r.text
+
+    def _seen(self, s, h):
+        """What this player gets, per place: the people listed on the organization, and on whose page it is listed —
+        through both addresses, which must agree."""
+        answers = []
+        for base in (s["base"], f"/api/gm/campaigns/{s['cid']}/organizations"):
+            page = s["client"].get(f"{base}/{s['org']}/members", headers=h)
+            rows = page.json() if page.status_code == 200 else []
+            text = page.text
+            sides = set()
+            for kind, key in (("npc", "npc"), ("character", "p_char"), ("character", "q_char")):
+                r = s["client"].get(f"{base}/memberships/{kind}/{s[key]}", headers=h)
+                text += r.text
+                if r.status_code == 200 and r.json():
+                    sides.add(key)
+            assert "S-note" not in text and "position" not in text
+            keys = {("npc", s["npc"]): "npc", ("character", s["p_char"]): "p_char", ("character", s["q_char"]): "q_char"}
+            answers.append(({keys[(m["person"]["type"], m["person"]["id"])] for m in rows}, sides))
+        assert answers[0] == answers[1]
+        return answers[0]
+
+    ALL = {"npc", "p_char", "q_char"}
+
+    def test_visible_members_show_on_both_sides_without_the_gm_note(self, client):
+        s = self._setup(client)
+        assert self._seen(s, s["h_p"]) == (self.ALL, self.ALL)
+
+    def test_secret_members_show_to_their_owner_only(self, client):
+        s = self._setup(client)
+        self._set_secret(s, *self.ALL)
+        assert self._seen(s, s["h_p"]) == ({"p_char"}, {"p_char"})
+        assert self._seen(s, s["h_q"]) == ({"q_char"}, {"q_char"})
+        [own] = client.get(f"{s['base']}/{s['org']}/members", headers=s["h_p"]).json()
+        assert own["is_secret"] is True and own["gm_note"] is None
+        self._set_secret(s, "npc", secret=False)  # revealed: both pages show it
+        assert self._seen(s, s["h_p"]) == ({"npc", "p_char"}, {"npc", "p_char"})
+
+    def test_the_members_section_gates_both_sides_even_for_the_owner(self, client):
+        s = self._setup(client)
+        share(client, s["h_gm"], s["wid"], "organization", s["org"], campaign_id=s["cid"], sections=["details", "beliefs"])
+        assert self._seen(s, s["h_p"]) == (set(), set())
+
+    def test_a_hidden_organization_is_not_named_on_a_persons_page(self, client):
+        s = self._setup(client)
+        share(client, s["h_gm"], s["wid"], "organization", s["org"], campaign_id=s["cid"], piece=False, sections=["members"])
+        assert client.get(f"{s['base']}/{s['org']}/members", headers=s["h_p"]).status_code == 403
+        assert self._seen(s, s["h_p"]) == (set(), set())
+
+    def test_a_person_the_player_cannot_see_is_left_out_without_a_trace(self, client):
+        s = self._setup(client)
+        for kind, key in (("npc", "npc"), ("character", "q_char"), ("character", "p_char")):
+            share(client, s["h_gm"], s["wid"], kind, s[key], campaign_id=s["cid"], piece=False, sections=[])
+        assert self._seen(s, s["h_p"]) == ({"p_char"}, {"p_char"})  # their own needs no share
+        text = client.get(f"{s['base']}/{s['org']}/members", headers=s["h_p"]).text
+        assert "Innkeeper" not in text and "Quill" not in text
+        for kind, key in (("npc", "npc"), ("character", "q_char")):
+            refused = client.get(f"{s['base']}/memberships/{kind}/{s[key]}", headers=s["h_p"])
+            assert refused.status_code == 403 and "Resistance" not in refused.text
+
+    def test_unshared_sections_stay_blank_in_a_membership(self, client):
+        """The emblem and type are the organization's Details; a portrait is the NPC's Appearance."""
+        s = self._setup(client)
+        png = {"file": ("e.png", b"\x89PNG", "image/png")}
+        assert client.post(f"{s['base']}/{s['org']}/image", files=png, headers=s["h_gm"]).status_code == 200
+        assert client.post(f"/api/gm/campaigns/npcs/{s['npc']}/image", files=png, headers=s["h_gm"]).status_code == 200
+        share(client, s["h_gm"], s["wid"], "organization", s["org"], campaign_id=s["cid"], sections=["members"])
+        share(client, s["h_gm"], s["wid"], "npc", s["npc"], campaign_id=s["cid"], sections=["identity"])
+        for url in (f"{s['org']}/members", f"memberships/npc/{s['npc']}"):
+            row = client.get(f"{s['base']}/{url}", headers=s["h_p"]).json()[0]
+            assert row["person"]["name"] == "Innkeeper" and row["person"]["image_path"] is None
+            assert row["organization"]["org_type"] is None and row["organization"]["image_path"] is None
+
+    def test_nothing_else_mentions_the_members(self, client):
+        """The organization's list, page and history never carry or count them."""
+        s = self._setup(client)
+        self._set_secret(s, *self.ALL)
+        for url in (s["base"], f"{s['base']}/{s['org']}",
+                    f"/api/gm/worlds/{s['wid']}/revisions/organization/{s['org']}",
+                    f"/api/gm/campaigns/npcs/{s['npc']}", f"/api/characters/{s['q_char']}"):
+            body = client.get(url, headers=s["h_p"])
+            assert body.status_code == 200
+            assert "Role-" not in body.text and "S-note" not in body.text and "is_secret" not in body.text
+
+
 class TestLeakMap:
     """A hidden map is never returned, and nothing on it is reachable (T3)."""
 
@@ -1036,7 +1204,9 @@ class TestLeakCharacter:
         assert "Shadow Vex" not in client.get(f"/api/characters/campaign/{cid}", headers=h_p).text
         assert client.get(f"/api/characters/{secret}", headers=h_p).status_code == 403
         from gm.worlds.anchors import ANCHORS
-        for content_type in ANCHORS["character"].links:  # every list hung off the sheet (npcs, locations, events)
+        for content_type, link in ANCHORS["character"].links.items():  # every list hung off the sheet
+            if link.create_only:  # never listed there (its memberships: TestLeakOrganizationMember)
+                continue
             assert client.get(f"/api/anchors/character/{secret}/{content_type}", headers=h_p).status_code == 403
         # The owner and the GM always see it
         assert client.get(f"/api/characters/{secret}", headers=h_o).status_code == 200

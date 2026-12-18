@@ -1,7 +1,7 @@
 """The ONE create path from a starting point — gm/worlds/anchors.py (docs/tickets/player-legend-editing.md T3).
 
-A player creates world content only from a starting point they own: their own character or an NPC they can edit. The
-matrix (`PAIRS`) runs every case over every starting point × every content type in `ANCHORS`, so a type onboarded in a
+A player creates world content only from a starting point they own: their own character, or an NPC or organization
+they can edit. The matrix (`PAIRS`) runs every case over every starting point × every content type in `ANCHORS`, so a type onboarded in a
 later ticket (T4 events, T5 NPCs) is covered by adding its rows — never by a copy of these tests.
 
 The world: the GM; p1 (the starting point's owner / editor) and p2 in campaign C1; p3 only in campaign C2. The
@@ -15,15 +15,17 @@ from gm.worlds.visibility import REVEALABLE_TYPES
 from tests.conftest import make_campaign, make_campaign_in_world, make_user, invite_player, share, world_of
 from tests.test_characters import make_character
 
-PAIRS = [(a, t) for a, spec in anchors.ANCHORS.items() for t in spec.links]
+PAIRS = [(a, t) for a, spec in anchors.ANCHORS.items() for t, link in spec.links.items() if not link.create_only]
+# (a character's organizations are create-only: TestOrganizationFromTheSheet)
 # Each content type's quick-create body (in this world) and how to read the piece back.
 QUICK = {
     "location": lambda w: {"name": "Millhaven"},
     "timeline_event": lambda w: {"title": "Born", "era_id": w.era, "year": 12},
     "npc": lambda w: {"name": "Old Mentor"},
+    "organization": lambda w: {"name": "The Lantern Crew"},
 }
 # Where each type lives: its world-scoped segment, or (NPCs) its own routes.
-_SEGMENT = {"location": "locations", "timeline_event": "timeline", "npc": None}
+_SEGMENT = {"location": "locations", "timeline_event": "timeline", "npc": None, "organization": "organizations"}
 # What the GM's own create route needs beyond the quick fields.
 _GM_EXTRA = {"npc": lambda w: {"world_id": w.wid, "race": "Human"}}
 
@@ -86,9 +88,12 @@ class _World:
         if anchor_type == "character":
             anchor_id = make_character(self.client, self.h1, self.c1)
         else:
-            anchor_id = self.client.post("/api/gm/campaigns/npcs", json={
-                "world_id": self.wid, "name": "Legend", "race": "Elf"}, headers=self.h_gm).json()["id"]
-            share(self.client, self.h_gm, self.wid, "npc", anchor_id, user_id=self.u1, can_edit=True)
+            url, body = {
+                "npc": ("/api/gm/campaigns/npcs", {"world_id": self.wid, "name": "Legend", "race": "Elf"}),
+                "organization": (f"/api/gm/worlds/{self.wid}/organizations", {"name": "The Ashen Hand"}),
+            }[anchor_type]
+            anchor_id = self.client.post(url, json=body, headers=self.h_gm).json()["id"]
+            share(self.client, self.h_gm, self.wid, anchor_type, anchor_id, user_id=self.u1, can_edit=True)
         if shared:
             self.share_anchor(anchor_type, anchor_id)
         return anchor_id
@@ -112,12 +117,19 @@ def world(client):
 
 class TestRegistry:
     def test_every_anchor_links_every_creatable_type(self):
-        """A content type is onboarded for every starting point at once — never for one of them."""
+        """A content type is onboarded for every starting point at once — never for one of them. The only way out is
+        `linked_elsewhere`, which names where the link lives; a new entry there is a decision, so it is listed here."""
         for anchor_type, spec in anchors.ANCHORS.items():
-            assert set(spec.links) == set(anchors.CREATABLE), anchor_type
+            assert set(spec.links) | set(spec.linked_elsewhere) == set(anchors.CREATABLE), anchor_type
+            assert not set(spec.links) & set(spec.linked_elsewhere), anchor_type
+            assert all(len(reason) > 20 for reason in spec.linked_elsewhere.values()), anchor_type
             for content_type, link in spec.links.items():
                 # A player removes only their own links, so every link table must record who made it.
                 assert link.creator_col and hasattr(link.model, link.creator_col), (anchor_type, content_type)
+        assert {a: set(s.linked_elsewhere) for a, s in anchors.ANCHORS.items() if s.linked_elsewhere} == {
+            "npc": {"organization"}, "organization": {"npc", "organization"}}
+        assert [(a, t) for a, s in anchors.ANCHORS.items() for t, link in s.links.items() if link.create_only] == [
+            ("character", "organization")]
         for content_type, creatable in anchors.CREATABLE.items():
             assert creatable.delete is not None, content_type
 
@@ -322,6 +334,13 @@ class TestStartingPointRules:
         cid = world.create(world.h1, "npc", npc, "location").json()["content_id"]
         npcs = world.client.get(f"/api/gm/worlds/{world.wid}/locations/{cid}/npcs", headers=world.h1).json()
         assert [(n["npc_id"], n["description"]) for n in npcs] == [(npc, "Born here")]
+
+    def test_an_organization_never_takes_an_npc_here(self, world):
+        """Its NPCs are members (secret switch, GM only): the starting-point routes must not be a way round that."""
+        org = world.starting_point("organization")
+        for h in (world.h1, world.h_gm):
+            assert world.create(h, "organization", org, "npc").status_code == 404
+            assert world.links(h, "organization", org, "npc").status_code == 404
 
     def test_unknown_starting_point_or_type_is_404(self, world):
         char = world.starting_point("character")
@@ -620,3 +639,107 @@ class TestNpcs:
         char = world.starting_point("character")
         assert world.client.post(f"/api/characters/{char}/npcs", json={"name": "X"},
                                  headers=world.h1).status_code in (404, 405)
+
+
+class TestOrganizationFromTheSheet:
+    """Robert, 2026-12-18: a player makes an organization from their character sheet. The character becomes a member;
+    reading and managing members stay with organizations/members.py."""
+
+    def _made(self, world):
+        char = world.starting_point("character")
+        r = world.create(world.h1, "character", char, "organization", link_description="Founder")
+        assert r.status_code == 201, r.text
+        org = r.json()["content_id"]
+        return char, org, _piece_url(world.wid, "organization", org), r.json()
+
+    def _members(self, world, url, h):
+        return [(m["person"]["id"], m["role"], m["is_secret"])
+                for m in world.client.get(f"{url}/members", headers=h).json()]
+
+    def test_the_character_is_its_first_member_and_the_maker_edits_it(self, world):
+        char, org, url, made = self._made(world)
+        assert made["can_unlink"] is False and made["can_edit"] is True
+        for h in (world.h1, world.h2, world.h_gm):
+            assert self._members(world, url, h) == [(char, "Founder", False)]
+        on_sheet = world.client.get(f"/api/gm/worlds/{world.wid}/organizations/memberships/character/{char}",
+                                    headers=world.h1).json()
+        assert [m["organization"]["id"] for m in on_sheet] == [org]
+        assert world.client.put(url, json={"goals": "Light the docks"}, headers=world.h1).status_code == 200
+        assert world.client.put(url, json={"gm_notes": "x"}, headers=world.h1).status_code == 403
+        # and, like anyone with edit rights, adds its places and events
+        assert world.create(world.h1, "organization", org, "location").status_code == 201
+
+    def test_shared_like_the_character_and_with_a_first_revision(self, world):
+        _, org, url, _ = self._made(world)
+        assert world.client.get(url, headers=world.h2).json()["can_edit"] is False
+        assert world.client.get(url, headers=world.h3).status_code == 403
+        history = world.client.get(f"/api/gm/worlds/{world.wid}/revisions/organization/{org}", headers=world.h_gm).json()
+        assert [r["editor_user_id"] for r in history] == [world.u1]
+
+    def test_only_the_owner_or_the_gm_from_an_active_character(self, world):
+        char = world.starting_point("character")
+        for h in (world.h2, world.h3):
+            assert world.create(h, "character", char, "organization").status_code == 403
+        assert world.create(world.h_gm, "character", char, "organization").status_code == 201
+        world.client.put(f"/api/characters/{char}", json={"is_frozen": True}, headers=world.h_gm)
+        assert world.create(world.h1, "character", char, "organization").status_code == 403
+
+    def test_never_from_the_organizations_page_an_npc_or_another_organization(self, world):
+        assert world.client.post(_create_url(world.wid, "organization"), json={"name": "Mine"},
+                                 headers=world.h1).status_code == 403
+        for anchor_type in ("npc", "organization"):
+            anchor_id = world.starting_point(anchor_type)
+            assert world.create(world.h1, anchor_type, anchor_id, "organization").status_code == 404
+
+    def test_this_path_never_lists_joins_or_leaves(self, world):
+        """Listing here would show secret memberships; linking would let a player join; unlinking, leave."""
+        char, org, url, made = self._made(world)
+        base = f"/api/anchors/character/{char}/organization"
+        for h in (world.h1, world.h2, world.h_gm):
+            assert world.client.get(base, headers=h).status_code == 404
+            assert world.client.post(f"{base}/existing", json={"content_id": org}, headers=h).status_code == 404
+            assert world.client.delete(f"{base}/{made['id']}", headers=h).status_code == 404
+        # The maker manages no members either.
+        npc = world.starting_point("npc")
+        assert world.client.post(f"{url}/members", json={"person_type": "npc", "person_id": npc},
+                                 headers=world.h1).status_code == 403
+        assert world.client.delete(f"{url}/members/{made['id']}", headers=world.h1).status_code == 403
+
+    def test_needs_a_name_and_a_role_that_fits(self, world):
+        char = world.starting_point("character")
+        assert world.create(world.h1, "character", char, "organization", body={"name": "  "}).status_code == 400
+        assert world.create(world.h1, "character", char, "organization", link_description="x" * 201).status_code == 400
+
+    def test_its_maker_deletes_it_also_with_their_own_places(self, world):
+        _, org, url, _ = self._made(world)
+        world.client.put(url, json={"goals": "Mine"}, headers=world.h1)
+        world.create(world.h1, "organization", org, "location")
+        assert world.client.get(url, headers=world.h1).json()["can_delete"] is True
+        assert world.client.get(url, headers=world.h2).json()["can_delete"] is False
+        assert world.client.delete(url, headers=world.h2).status_code == 403
+        assert world.client.delete(url, headers=world.h1).status_code == 200
+        assert world.client.get(url, headers=world.h_gm).status_code == 404
+
+    @pytest.mark.parametrize("change", ["save", "member", "location"])
+    def test_not_once_someone_else_has_changed_it(self, world, change):
+        _, org, url, _ = self._made(world)
+        if change == "save":
+            world.client.put(url, json={"gm_notes": "Watch them"}, headers=world.h_gm)
+        elif change == "member":
+            world.client.post(f"{url}/members", json={"person_type": "npc", "person_id": world.starting_point("npc"),
+                                                      "is_secret": True}, headers=world.h_gm)
+        else:
+            world.create(world.h_gm, "organization", org, "location")
+        listed = {o["id"]: o for o in world.client.get(_create_url(world.wid, "organization"), headers=world.h1).json()}
+        assert listed[org]["can_delete"] is False
+        refused = world.client.delete(url, headers=world.h1)
+        assert refused.status_code == 403 and "ask the GM" in refused.json()["detail"]
+        assert "member" not in refused.text  # a secret member is not given away
+        assert world.client.delete(url, headers=world.h_gm).status_code == 200
+
+    def test_a_moved_character_keeps_its_membership_once(self, world):
+        char, _, url, _ = self._made(world)
+        invite_player(world.client, world.h_gm, world.c2, world.u1)
+        moved = world.client.post(f"/api/characters/{char}/move", json={"campaign_id": world.c2}, headers=world.h_gm)
+        assert moved.status_code == 200, moved.text
+        assert self._members(world, url, world.h_gm) == [(moved.json()["new_character_id"], "Founder", False)]

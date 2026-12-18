@@ -59,6 +59,12 @@ vi.mock('@/shared/components/LinkedContentBlock', () => ({
     <div data-testid={`linked-block-${anchorType}-${contentType}`} data-anchor={anchorId} data-manage={String(canManage)} />
   ),
 }));
+// The organizations block has its own tests; here we only check where it sits and who may manage it.
+vi.mock('@/organizations/MembershipBlock', () => ({
+  PersonOrganizations: ({ personType, personId, canManage, canCreate, preview }) => (
+    <div data-testid="person-organizations">{`${personType}/${personId}/${canManage}/${preview}/create:${canCreate}`}</div>
+  ),
+}));
 vi.mock('@/characters/components/MoveCharacterDialog', () => ({
   default: ({ character, onMoved }) => (
     <div data-testid="move-dialog" data-id={character.id}>
@@ -3611,6 +3617,20 @@ describe('CharacterDetail — Narrative sub-tabs', () => {
     expect(await screen.findByTestId('linked-block-character-location')).toHaveAttribute('data-manage', 'false');
     expect(screen.getByTestId('linked-block-character-timeline_event')).toHaveAttribute('data-manage', 'false');
     expect(screen.getByTestId('linked-block-character-npc')).toHaveAttribute('data-manage', 'false');
+  });
+
+  it.each([
+    ['the GM manages its organizations', 'gm', {}, 'character/1/true/false/create:true'],
+    ['its owner reads them, and may make a new one', 'player', { user_id: 1 }, 'character/1/false/false/create:true'],
+    ['another player only reads them', 'player', { user_id: 2 }, 'character/1/false/false/create:false'],
+    ['nobody manages them on a frozen sheet', 'gm', { is_frozen: true }, 'character/1/false/false/create:false'],
+  ])('%s', async (_, userRole, fields, expected) => {
+    useCampaign.mockReturnValue({ campaign: { id: 1, name: 'Test', userRole } });
+    useAuth.mockReturnValue({ user: { id: 1, username: 'reader' } });
+    characterService.getCharacterById.mockResolvedValue({ success: true, data: { ...BASE_CHARACTER, ...fields } });
+    renderDetail();
+    await openNarrativeSubTab('backstory');
+    expect(await screen.findByTestId('person-organizations')).toHaveTextContent(expected);
   });
 
   it('Notes holds the public, personal and GM notes only', async () => {

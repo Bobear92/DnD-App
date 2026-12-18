@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 from gm.campaigns.campaign_tools.calendar.models import CalendarEra, CampaignCalendar
 from gm.campaigns.campaign_tools.locations.models import Location, LocationMap, MapPin
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.campaign_tools.organizations.models import Organization
 from gm.campaigns.campaign_tools.session_notes.models import SessionNote
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.models import Campaign, CampaignMember
@@ -121,6 +122,19 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
         # Its place in the tree (parent, top level, unknown) is the GM's: piece fields other than the name.
         player_piece_fields=("name",),
         references={"parent_location_id": "location"},
+    ),
+    # A council, resistance, guild, cult (docs/systems/organizations.md). The emblem is part of Details.
+    "organization": RevealableType(
+        model=Organization,
+        label="organization",
+        sections={
+            "details": ("Details", ("org_type", "status", "image_path", "summary", "description")),
+            "beliefs": ("Goals & Beliefs", ("goals", "beliefs", "methods")),
+            # No columns of its own: the rows of organization_members, read only through organizations/members.py.
+            "members": ("Members", ()),
+        },
+        player_piece_fields=("name",),
+        file_fields=("image_path",),
     ),
     # A map is all-or-nothing (its name and image), and shows only while its location is visible.
     "map": RevealableType(

@@ -45,6 +45,11 @@ vi.mock('@/shared/revealService', () => ({
   default: { getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn() },
 }));
 
+vi.mock('@/organizations/organizationService', () => ({
+  default: { getLinkedOrganizations: vi.fn(), getOrganizations: vi.fn() },
+  mapEmblemUrl: (p) => p,
+}));
+
 // The history list has its own tests; here we only check who opens it and for which event.
 vi.mock('@/shared/components/RevisionHistory', () => ({
   default: ({ worldId, contentType, contentId, isGm }) => (
@@ -58,6 +63,7 @@ import npcService from '../../npcs/npcService';
 import locationService from '../../locations/locationService';
 import sessionService from '../../sessions/sessionService';
 import { useCampaign } from '../../campaigns/CampaignContext';
+import organizationService from '@/organizations/organizationService';
 import revealService from '@/shared/revealService';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -114,6 +120,8 @@ beforeEach(() => {
   sessionService.listSessions.mockResolvedValue([]);
   settingsService.getEventNpcs.mockResolvedValue([]);
   settingsService.getEventLocations.mockResolvedValue([]);
+  organizationService.getLinkedOrganizations.mockResolvedValue([]);
+  organizationService.getOrganizations.mockResolvedValue([]);
 });
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -657,6 +665,20 @@ describe('TimelinePage — a player\'s own events', () => {
     await screen.findByText('The Founding');
     await waitFor(() => expect(settingsService.getEventNpcs).toHaveBeenCalledWith('1', 10));
     expect(settingsService.getEventNpcs).not.toHaveBeenCalledWith('1', 11);
+  });
+});
+
+describe('TimelinePage — organizations of an event', () => {
+  it.each(['gm', 'player'])('an opened event lists them (%s)', async (userRole) => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
+    organizationService.getLinkedOrganizations.mockResolvedValue([{
+      id: 1, description: 'Founded here', is_shared: userRole === 'gm' ? true : null,
+      organization: { id: 5, name: 'The Ashen Hand' },
+    }]);
+    renderPage({ id: 1, name: 'Test', userRole }, '/campaigns/1/timeline?event=10');
+    expect(await screen.findByRole('link', { name: 'The Ashen Hand' })).toHaveAttribute('href', '/campaigns/1/organizations/5');
+    expect(organizationService.getLinkedOrganizations).toHaveBeenCalledWith('1', 'timeline_event', 10);
   });
 });
 

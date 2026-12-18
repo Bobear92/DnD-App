@@ -17,6 +17,8 @@ import LocationList from './locations/pages/LocationList';
 import LocationDetail from './locations/pages/LocationDetail';
 import NPCList from './npcs/pages/NPCList';
 import NPCDetail from './npcs/pages/NPCDetail';
+import OrganizationList from './organizations/pages/OrganizationList';
+import OrganizationDetail from './organizations/pages/OrganizationDetail';
 import CampaignSettings from './settings/pages/CampaignSettings';
 import TimelinePage from './timeline/pages/TimelinePage';
 import SessionList from './sessions/pages/SessionList';
@@ -69,6 +71,8 @@ function App() {
             <Route path="/campaigns/:campaignId/locations/:locationId" element={<ProtectedRoute><LocationDetail /></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/npcs" element={<ProtectedRoute><NPCList /></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/npcs/:npcId" element={<ProtectedRoute><NPCDetail /></ProtectedRoute>} />
+            <Route path="/campaigns/:campaignId/organizations" element={<ProtectedRoute><OrganizationList /></ProtectedRoute>} />
+            <Route path="/campaigns/:campaignId/organizations/:organizationId" element={<ProtectedRoute><OrganizationDetail /></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/campaign-time" element={<ProtectedRoute><MainLayout><CampaignSettings /></MainLayout></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/timeline" element={<ProtectedRoute><MainLayout><TimelinePage /></MainLayout></ProtectedRoute>} />
             <Route path="/campaigns/:campaignId/sessions" element={<ProtectedRoute><SessionList /></ProtectedRoute>} />
@@ -95,6 +99,8 @@ function App() {
             <Route path="/campaigns/:campaignId/encyclopedia/items/:category/:itemId" element={<ProtectedRoute><FeatureRoute feature="encyclopedia"><MainLayout><ItemEditPage /></MainLayout></FeatureRoute></ProtectedRoute>} />
             <Route path="/worlds/:worldId/npcs" element={worldPage(<NPCList />)} />
             <Route path="/worlds/:worldId/npcs/:npcId" element={worldPage(<NPCDetail />)} />
+            <Route path="/worlds/:worldId/organizations" element={worldPage(<OrganizationList />)} />
+            <Route path="/worlds/:worldId/organizations/:organizationId" element={worldPage(<OrganizationDetail />)} />
             <Route path="/worlds/:worldId/locations" element={worldPage(<LocationList />)} />
             <Route path="/worlds/:worldId/locations/:locationId" element={worldPage(<LocationDetail />)} />
             <Route path="/worlds/:worldId/timeline" element={worldPage(<MainLayout><TimelinePage /></MainLayout>)} />

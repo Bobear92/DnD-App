@@ -15,6 +15,7 @@ from shared.file_storage import save_upload, delete_upload, delete_owned_upload,
 from gm.campaigns.models import Campaign, CampaignMember
 from gm.campaigns.schemas import CampaignListItem
 from gm.worlds.access import world_of_campaign, world_role
+from gm.campaigns.campaign_tools.organizations.members import copy_memberships
 from gm.campaigns.service import require_campaign_active
 from gm.worlds.anchors import ANCHORS
 from gm.worlds.visibility import content_view, delete_grants, shared_ids
@@ -449,9 +450,12 @@ def move_character(db: Session, character_id: int, data: CharacterMoveRequest, u
     db.flush()
     # Everything linked to the sheet comes along — every link table of gm/worlds/anchors.py's character row.
     for spec in ANCHORS["character"].links.values():
+        if spec.create_only:  # its memberships: copy_memberships, below
+            continue
         copied = [c.name for c in spec.model.__table__.columns if c.name not in ("id", spec.anchor_col, "created_at")]
         for link in db.query(spec.model).filter(getattr(spec.model, spec.anchor_col) == character.id).all():
             db.add(spec.model(**{spec.anchor_col: copy.id}, **{c: getattr(link, c) for c in copied}))
+    copy_memberships(db, character.id, copy.id)
     character.is_frozen = True
     character.superseded_by_id = copy.id
     character.superseded_at = func.now()

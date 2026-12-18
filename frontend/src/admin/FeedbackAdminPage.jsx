@@ -49,7 +49,7 @@ function Where({ label, name, id }) {
   );
 }
 
-const SNAPSHOT_LABELS = { character: 'Character', npc: 'NPC', location: 'Location', session: 'Session' };
+const SNAPSHOT_LABELS = { character: 'Character', npc: 'NPC', location: 'Location', organization: 'Organization', session: 'Session' };
 
 /** The screenshots the sender attached: thumbnails, each opening the full image in a new tab. */
 function Screenshots({ keys }) {

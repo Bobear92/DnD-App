@@ -93,6 +93,7 @@ describe('Sidebar on a world', () => {
     expect(screen.getByText('Game Master')).toBeTruthy();
     for (const [label, path] of [
       ['Characters', '/worlds/5/characters'], ['NPCs', '/worlds/5/npcs'], ['Locations', '/worlds/5/locations'],
+      ['Organizations', '/worlds/5/organizations'],
       ['Timeline', '/worlds/5/timeline'], ['Calendar', '/worlds/5/campaign-time'],
     ]) {
       expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe(path);

@@ -160,6 +160,7 @@ function DeleteWorldDialog({ world, onClose, onDeleted }) {
       consequences={preview ? [
         ...describeCounts([
           [preview.npcs, 'NPC', 'NPCs'],
+          [preview.organizations, 'organization', 'organizations'],
           [preview.locations, 'location', 'locations'],
           [preview.maps, 'map', 'maps'],
           [preview.timeline_events, 'timeline event', 'timeline events'],

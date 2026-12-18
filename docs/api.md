@@ -30,7 +30,7 @@ closes it again. Writes are unchanged (GM only). System rows stay readable by an
 ## Feedback (bug reports + suggestions → the admin)
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
-| POST | /api/feedback | Yes (any user) — body `{kind: 'bug'\|'suggestion', message (1–5,000), world_id?, campaign_id?, character_id?, npc_id?, location_id?, session_id?, context: {}}` (context ≤ 20 KB). Each id is kept only if the SENDER can see it (character: the GET /api/characters/{id} rule; campaign: member or its world's GM; world: any role) — else dropped silently; a kept campaign sets the world, a lone character fills both. Names stored as text. Returns `{id, kind, created_at}` only. 10 per user an hour → 429 + Retry-After (`rate_limit.FEEDBACK`). **Snapshot (T5):** the ONE record the page shows (npc → location → session → character, first readable wins) is read through that module's own GET as the sender (location in the report's resolved world, session in its resolved campaign), dumped through its response schema, then `gm_notes` / `personal_notes` removed at any depth — none when the sender can't read it |
+| POST | /api/feedback | Yes (any user) — body `{kind: 'bug'\|'suggestion', message (1–5,000), world_id?, campaign_id?, character_id?, npc_id?, location_id?, organization_id?, session_id?, context: {}}` (context ≤ 20 KB). Each id is kept only if the SENDER can see it (character: the GET /api/characters/{id} rule; campaign: member or its world's GM; world: any role) — else dropped silently; a kept campaign sets the world, a lone character fills both. Names stored as text. Returns `{id, kind, created_at}` only. 10 per user an hour → 429 + Retry-After (`rate_limit.FEEDBACK`). **Snapshot (T5):** the ONE record the page shows (npc → location → organization → session → character, first readable wins) is read through that module's own GET as the sender (location and organization in the report's resolved world, session in its resolved campaign), dumped through its response schema, then `gm_notes` / `personal_notes` removed at any depth — none when the sender can't read it |
 | POST | /api/feedback/{id}/screenshots | Yes — the report's SENDER only (anyone else 404). Multipart `file`: JPEG/PNG/WebP, ≤ 5 MB (`FEEDBACK_IMAGE`), ≤ 3 per report (400 after). Stored at `uploads/feedback/{id}/`. Returns `{id, screenshots}` |
 | GET | /api/admin/feedback?status=new\|seen\|done | Admin (`require_admin`) — newest first; `done` (archived) hidden unless `?status=done`. Rows carry `screenshots` (keys) and `snapshot_summary` `{type, id, name}`, never the snapshot data |
 | GET | /api/admin/feedback/{id} | Admin — one report WITH its `snapshot` `{type, id, name, data}` |
@@ -40,16 +40,16 @@ closes it again. Writes are unchanged (GM only). System rows stay readable by an
 Not to the GM on purpose: any user can be a GM. A GM who isn't admin gets 403 like a player.
 
 ## Worlds
-A world holds many campaigns and owns the shared content (NPCs, locations, calendar, timeline). **The locations, calendar
-and timeline routes are mounted under BOTH prefixes** (`main.py` `WORLD_CONTENT_ROUTERS`): `/api/gm/campaigns/{campaign_id}/…`
+A world holds many campaigns and owns the shared content (NPCs, organizations, locations, calendar, timeline). **The organizations,
+locations, calendar and timeline routes are mounted under BOTH prefixes** (`main.py` `WORLD_CONTENT_ROUTERS`): `/api/gm/campaigns/{campaign_id}/…`
 (inside a campaign) and `/api/gm/worlds/{world_id}/…` (the GM building a world before any campaign exists). Every path
-listed below under `/api/gm/campaigns/{id}/locations|calendar|timeline` also exists as `/api/gm/worlds/{world_id}/…` with
+listed below under `/api/gm/campaigns/{id}/organizations|locations|calendar|timeline` also exists as `/api/gm/worlds/{world_id}/…` with
 the same auth. `scope_world_id` (`gm/worlds/access.py`) resolves either to the world; the service then checks the caller's
 role in it, so every campaign in a world sees the same content.
 
 **Grants** (what players see of world content; `gm/worlds/visibility.py`, [worlds-and-visibility](systems/worlds-and-visibility.md)).
 They live on the world whichever address the content was opened from: the frontend passes the row's own `world_id`.
-`{content_type}` is a `REVEALABLE_TYPES` key (`npc` | `location` | `map` | `pin` | `era` | `timeline_event`); unknown → 404; content not in that world → 404 (a map or pin is placed in its world through its location, an era through its calendar).
+`{content_type}` is a `REVEALABLE_TYPES` key (`npc` | `organization` | `location` | `map` | `pin` | `era` | `timeline_event`); unknown → 404; content not in that world → 404 (a map or pin is placed in its world through its location, an era through its calendar).
 
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
@@ -57,7 +57,7 @@ They live on the world whichever address the content was opened from: the fronte
 | GET | /api/gm/worlds | Yes — worlds the caller runs or plays in, each with `campaigns` (GM: all; player: only their own) |
 | GET | /api/gm/worlds/{id} | Yes (GM, or member of any campaign in the world) |
 | PUT | /api/gm/worlds/{id} | Yes (GM of world) — `{name?, description?}` |
-| GET | /api/gm/worlds/{id}/delete-preview | Yes (GM of world) — `{name, campaigns, npcs, locations, maps, timeline_events}` for the confirm dialog; `campaigns` > 0 means the delete is blocked |
+| GET | /api/gm/worlds/{id}/delete-preview | Yes (GM of world) — `{name, campaigns, npcs, locations, maps, organizations, timeline_events}` for the confirm dialog; `campaigns` > 0 means the delete is blocked |
 | DELETE | /api/gm/worlds/{id}?confirm_name= | Yes (GM of world) — `confirm_name` (required, 422 without) must be the world's exact name (trimmed, else 400); 400 while it still has campaigns. Deletes all its content and uploaded files (`gm/campaigns/teardown.py`) |
 | GET | /api/gm/worlds/{id}/grantees | Yes (GM of world) — `{campaigns: [{id, name, status}], players: [{id, username}]}` (players of any campaign in the world, ended included; never an email). `?content_type=&content_id=` names the piece: for campaign-scoped content (`session`) only its campaign and that campaign's players (a `character` is NOT campaign-scoped: its grants travel with it) |
 | GET | /api/gm/worlds/{id}/grants/{content_type}/{content_id} | Yes (GM of world) — `{content_type, content_id, sections: [{key, label}], editable, grants: [{grantee_type, grantee_id, name, campaign_status, piece, sections, can_edit}]}` (`editable`: players can be given edit rights on this type) |
@@ -191,9 +191,37 @@ world: the new location is shared, all of it, with it — the session link card'
 `gm_notes` is always stripped from location responses for players. The detail and update responses carry `can_edit`,
 `editable_fields` (players only; the GM gets null) and `can_delete`.
 
-## Starting points — create and link from a character or an NPC
+## Organizations
+World content ([organizations](systems/organizations.md)); each path also exists under `/api/gm/worlds/{world_id}/organizations`.
+The list and the page return the same fields, with `revealed_sections`, `is_shared` (GM only), `can_edit` and
+`editable_fields` (players only). For a player, every unshared section's fields are null and so is `gm_notes`.
+
+| Method | Endpoint | Auth Required |
+|--------|----------|---------------|
+| GET | /api/gm/campaigns/{id}/organizations | Yes (member; a player gets only those shared with them) |
+| POST | /api/gm/campaigns/{id}/organizations | Yes (GM) — `name` required; `status` is `active`, `disbanded`, `secret`, `unknown` or null (else 422); starts shared with no one |
+| GET | /api/gm/campaigns/{id}/organizations/{organization_id} | Yes (member; not shared with the player → 403, not in this world → 404) |
+| PUT | /api/gm/campaigns/{id}/organizations/{organization_id} | Yes (GM, or a player with `can_edit`: the name + the fields of their shared sections) — a revision |
+| DELETE | /api/gm/campaigns/{id}/organizations/{organization_id} | Yes (GM, or the player who made it until someone else has changed it, else 403; `can_delete` on the responses says so) |
+| POST/DELETE | /api/gm/campaigns/{id}/organizations/{organization_id}/image | Yes (GM, or a player with `can_edit` who sees its Details; multipart) — the emblem; a revision |
+| GET | /api/gm/campaigns/{id}/organizations/{organization_id}/members | Yes (member who sees the organization, else 403) — in the GM's order; a player gets only the memberships they may see |
+| GET | /api/gm/campaigns/{id}/organizations/memberships/{npc\|character}/{person_id} | Yes (member who sees that person, else 403; not in this world → 404) — the person's organizations, by name |
+| POST | /api/gm/campaigns/{id}/organizations/{organization_id}/members | Yes (GM) — `{person_type, person_id, role?, is_secret?, gm_note?}`; already a member → 409, an older version of a moved character → 400 |
+| PUT | /api/gm/campaigns/{id}/organizations/{organization_id}/members/{member_id} | Yes (GM) — any of `role`, `is_secret`, `gm_note` |
+| PUT | /api/gm/campaigns/{id}/organizations/{organization_id}/members/order | Yes (GM) — `{member_ids}`, every listed member in the new order; out of date → 409 |
+| DELETE | /api/gm/campaigns/{id}/organizations/{organization_id}/members/{member_id} | Yes (GM) |
+
+`GET /api/gm/campaigns/{id}/organizations/linked/{location|timeline_event}/{content_id}` — Yes (member who sees that piece, else
+403; not in this world → 404; another type → 422): the organizations linked to it, by name, only those the caller can see:
+`{id (the link), description, is_shared (GM only), organization: {id, name, org_type, image_path}}`. Links are made and
+removed through `/api/anchors/organization/{id}/…`.
+
+A membership is the same row from both ends: `{id, role, is_secret, gm_note (GM only), organization: {id, name, org_type,
+image_path}, person: {type, id, name, image_path, campaign_id}}`.
+
+## Starting points — create and link from a character, an NPC or an organization
 `gm/worlds/anchors.py`, [worlds-and-visibility](systems/worlds-and-visibility.md#creating-from-a-starting-point). `{anchor_type}`
-is `character` | `npc`; `{content_type}` a type in `anchors.CREATABLE` (`location`, `timeline_event`; NPCs T5). Unknown
+is `character` | `npc` | `organization`; `{content_type}` a type in `anchors.CREATABLE` (`location`, `timeline_event`, `npc`, `organization`). An organization takes no `npc` (those are its members), and `organization` is only for `POST /api/anchors/character/{id}/organization` `{name, link_description? (the role, at most 200)}`: the character becomes a member; every other verb or starting point → 404. Unknown
 → 404. Managing a starting point = the GM, a character's owner (not frozen, campaign not ended), or a player with
 `can_edit` on the NPC; anyone else → 403. Items: `{id (the link), content_type, content_id, name, summary, description,
 can_edit, can_unlink, unlink_deletes, created_at}` — `summary` is a line under the name as the reader may see it (an

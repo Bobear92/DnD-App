@@ -18,7 +18,7 @@ function renderSidebar() {
 }
 
 const RULES_LINKS = ['Characters', 'Encounters', 'Encyclopedia'];
-const LORE_LINKS = ['NPCs', 'Locations', 'Timeline', 'Calendar', 'Session Notes', 'Campaign Settings'];
+const LORE_LINKS = ['NPCs', 'Organizations', 'Locations', 'Timeline', 'Calendar', 'Session Notes', 'Campaign Settings'];
 
 describe('Sidebar — campaign mode', () => {
   it('shows the rules features to the GM of a full campaign', () => {
@@ -40,6 +40,7 @@ describe('Sidebar — campaign mode', () => {
     expect(screen.queryByText('My Characters')).not.toBeInTheDocument();
     expect(screen.queryByText('Encyclopedia')).not.toBeInTheDocument();
     expect(screen.getByText('NPCs')).toBeInTheDocument();
+    expect(screen.getByText('Organizations')).toBeInTheDocument();
   });
 
   it('treats a stored campaign without the setting as full', () => {

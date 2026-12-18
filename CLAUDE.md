@@ -30,6 +30,7 @@ load when needed rather than every turn. **They are not optional reading: open t
 | Rests, the rest dialog, initiative recharges, Encounters | [docs/systems/rest-and-initiative.md](docs/systems/rest-and-initiative.md) |
 | Encyclopedia mechanics reference pages | [docs/systems/mechanics-pages.md](docs/systems/mechanics-pages.md) |
 | Worlds vs campaigns: who owns what, world roles, the campaign + world addresses (`useContentScope`), grants / what players see (`visibility.py`, `<RevealControl>`) | [docs/systems/worlds-and-visibility.md](docs/systems/worlds-and-visibility.md) |
+| Organizations (councils, guilds, cults): sections, members, links | [docs/systems/organizations.md](docs/systems/organizations.md) |
 | The campaign calendar: eras, absolute years, each campaign's current date | [docs/systems/calendar.md](docs/systems/calendar.md) |
 | Writing any test: fixtures, required coverage per module type, round-trip classes, mocking patterns | [docs/testing.md](docs/testing.md) |
 | Coverage reports and ratchet baselines | [docs/systems/coverage-worklists.md](docs/systems/coverage-worklists.md) |
@@ -237,19 +238,19 @@ Tables using this model: `races`, `backgrounds`, `feats`, `loot_tables`, `spells
 ### Content
 - **Only admin can create/edit/delete system (`owner_type='system'`) content**
 - **Only the campaign's GM can create/edit/delete campaign (`owner_type='campaign'`) content**
-- **Players consume content but cannot create or modify it** — except world content the GM grants them `can_edit` on, and what they create from their own character or an NPC they can edit (ONLY through `gm/worlds/anchors.py`); edits enforced ONLY by `visibility.require_editable` → [worlds-and-visibility](docs/systems/worlds-and-visibility.md#players-editing-world-content--their-legends)
+- **Players consume content but cannot create or modify it** — except world content the GM grants them `can_edit` on, and what they create from their own character, or an NPC or organization they can edit (ONLY through `gm/worlds/anchors.py`); edits enforced ONLY by `visibility.require_editable` → [worlds-and-visibility](docs/systems/worlds-and-visibility.md#players-editing-world-content--their-legends)
 - **Campaign queries return overrides first, then fall back to system entries**
 - **Content can be copied between a GM's own campaigns** — always as independent copies
 
 ---
 
-## Database Schema (51 Tables)
+## Database Schema (55 Tables)
 
 **The full column listing is [docs/schema.md](docs/schema.md); why each column is shaped the way it is goes in
 [docs/schema-notes.md](docs/schema-notes.md).** Read schema.md before touching a model or migration, and update it in
 the same change. Tables by area: core (`users` + `password_reset_tokens`, `worlds` + `content_grants` + `content_revisions`, `campaigns`, `campaign_members`, `campaign_invites`, `characters` + `character_timeline_events`,
 `character_npcs`, `character_locations`); compendium (`races`, `backgrounds`, `feats`, `character_classes`, `class_features`, `spells`,
-`creatures`, the six item tables, `loot_tables`); GM tools (`npcs` + 2 relationship tables, `locations` + maps/pins/links/
+`creatures`, the six item tables, `loot_tables`); GM tools (`npcs` + 2 relationship tables, `organizations` + members + 2 link tables, `locations` + maps/pins/links/
 relationships/npcs, the calendar's 5 tables, `timeline_events` + 2 junctions, `session_notes` + 4 junctions, `encounters` +
 `encounter_combatants`); admin (`feedback` — outlives deletes, links SET NULL).
 

@@ -21,6 +21,7 @@ from gm.campaigns.campaign_tools.encounters.models import Encounter
 from gm.campaigns.campaign_tools.locations.links import LINKABLE_TYPES, delete_links_to
 from gm.campaigns.campaign_tools.locations.models import Location, LocationMap
 from gm.campaigns.campaign_tools.npcs.models import NPC
+from gm.campaigns.campaign_tools.organizations.models import Organization
 from gm.campaigns.campaign_tools.session_notes.models import SessionNote
 from gm.campaigns.campaign_tools.timeline.models import TimelineEvent
 from gm.campaigns.models import Campaign, CampaignMember
@@ -29,7 +30,8 @@ from gm.worlds.models import ContentGrant, World
 from gm.worlds.visibility import REVEALABLE_TYPES, delete_grants, drop_grants_of_departed_players
 from players.characters.models import Character
 from shared.file_storage import (
-    CHARACTER_IMAGE, MAP_IMAGE, MUSIC, NPC_IMAGE, SESSION_IMAGE, copy_upload, delete_upload_folder, upload_folder,
+    CHARACTER_IMAGE, MAP_IMAGE, MUSIC, NPC_IMAGE, ORGANIZATION_IMAGE, SESSION_IMAGE, copy_upload, delete_upload_folder,
+    upload_folder,
 )
 from shared.ownership import CampaignOwned, campaign_owned_models
 
@@ -63,7 +65,7 @@ OUTLIVES_DELETES = {
 # Upload folders, each followed by the owner's id: uploads/<kind.folder>/<parts...>/<id>/
 CHARACTER_UPLOAD_FOLDERS = ((CHARACTER_IMAGE, ()), (MUSIC, ("characters",)))
 CAMPAIGN_UPLOAD_FOLDERS = ((SESSION_IMAGE, ()), (MUSIC, ("sessions",)))
-WORLD_UPLOAD_FOLDERS = ((NPC_IMAGE, ()), (MAP_IMAGE, ()), (MUSIC, ("npcs",)))
+WORLD_UPLOAD_FOLDERS = ((NPC_IMAGE, ()), (ORGANIZATION_IMAGE, ()), (MAP_IMAGE, ()), (MUSIC, ("npcs",)))
 
 # Character columns that hold an upload key, with the folder that character's own uploads live in.
 CHARACTER_UPLOAD_FIELDS = (("image_path", CHARACTER_IMAGE, ()), ("theme_music_url", MUSIC, ("characters",)))
@@ -203,6 +205,7 @@ def world_delete_preview(db: Session, world_id: int, user_id: int) -> dict:
         "locations": db.query(Location).filter(Location.world_id == world_id).count(),
         "maps": db.query(LocationMap).join(Location, Location.id == LocationMap.location_id)
         .filter(Location.world_id == world_id).count(),
+        "organizations": db.query(Organization).filter(Organization.world_id == world_id).count(),
         "timeline_events": db.query(TimelineEvent).filter(TimelineEvent.world_id == world_id).count(),
     }
 

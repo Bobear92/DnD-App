@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
 import { useCampaign } from '../../campaigns/CampaignContext';
@@ -23,9 +23,11 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
+import EditableImage from '@/shared/components/EditableImage';
 import RevealControl from '@/shared/components/RevealControl';
 import RevisionHistory from '@/shared/components/RevisionHistory';
 import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
+import { PersonOrganizations } from '@/organizations/MembershipBlock';
 import RichTextEditor from '@/shared/components/RichTextEditor';
 import { normalizeRichHtml, toRichHtml } from '@/lib/richText';
 import { sanitizeHtml } from '@/lib/sanitizeHtml';
@@ -125,8 +127,6 @@ export default function NPCDetail() {
   const showCombatStats = campaignFeatures(isWorld ? null : campaign).npcCombatStats;
 
   const [npc, setNpc] = useState(null);
-  // Portrait lightbox: clicking the portrait shows it large
-  const [portraitOpen, setPortraitOpen] = useState(false);
   const [allLocations, setAllLocations] = useState([]);
   const [campaignMembers, setCampaignMembers] = useState([]);
   const [playerRelationships, setPlayerRelationships] = useState([]);
@@ -142,11 +142,6 @@ export default function NPCDetail() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  // Portrait
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef(null);
   const [musicUploading, setMusicUploading] = useState(false);
   const musicInputRef = useRef(null);
 
@@ -224,54 +219,25 @@ export default function NPCDetail() {
 
   const handleReset = () => setEditForm(toEditForm(npc));
 
-  // Portrait handlers
-  const handlePortraitFile = async (file) => {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('Image must be under 10 MB.');
-      return;
-    }
-    setUploading(true);
-    setUploadError('');
-    try {
-      const updated = await npcService.uploadImage(npcId, file);
-      setNpc(updated);
-      setEditForm(f => ({ ...f }));
-    } catch (err) {
-      setUploadError(err.response?.data?.detail || 'Upload failed.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleRemovePortrait = async () => {
-    setUploading(true);
-    setUploadError('');
-    try {
-      const updated = await npcService.deleteImage(npcId);
-      setNpc(updated);
-    } catch (err) {
-      setUploadError(err.response?.data?.detail || 'Failed to remove image.');
-    } finally {
-      setUploading(false);
-    }
-  };
+  // Portrait handlers (<EditableImage> shows progress and errors)
+  const handlePortraitFile = async (file) => setNpc(await npcService.uploadImage(npcId, file));
+  const handleRemovePortrait = async () => setNpc(await npcService.deleteImage(npcId));
 
   // Theme music handlers
   const handleMusicFile = async (file) => {
     if (!file) return;
     if (file.size > 50 * 1024 * 1024) {
-      setUploadError('Audio must be under 50 MB.');
+      setSaveError('Audio must be under 50 MB.');
       return;
     }
     setMusicUploading(true);
-    setUploadError('');
+    setSaveError('');
     try {
       const updated = await npcService.uploadMusic(npcId, file);
       setNpc(updated);
       setEditForm(toEditForm(updated));
     } catch (err) {
-      setUploadError(err.response?.data?.detail || 'Music upload failed.');
+      setSaveError(err.response?.data?.detail || 'Music upload failed.');
     } finally {
       setMusicUploading(false);
     }
@@ -279,24 +245,17 @@ export default function NPCDetail() {
 
   const handleRemoveMusic = async () => {
     setMusicUploading(true);
-    setUploadError('');
+    setSaveError('');
     try {
       const updated = await npcService.deleteMusic(npcId);
       setNpc(updated);
       setEditForm(toEditForm(updated));
     } catch (err) {
-      setUploadError(err.response?.data?.detail || 'Failed to remove music.');
+      setSaveError(err.response?.data?.detail || 'Failed to remove music.');
     } finally {
       setMusicUploading(false);
     }
   };
-
-  const onDrop = useCallback((e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) handlePortraitFile(file);
-  }, [npcId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Language tags
   const addLanguage = () => {
@@ -461,80 +420,10 @@ export default function NPCDetail() {
           <div className="mb-4 p-3 bg-destructive/10 text-destructive rounded-md text-sm">{saveError}</div>
         )}
 
-        {/* Portrait lightbox */}
-        <Dialog open={portraitOpen && !!imgUrl} onOpenChange={setPortraitOpen}>
-          <DialogContent className="max-w-[min(92vw,1100px)] w-auto p-3 bg-zinc-950">
-            <DialogTitle className="sr-only">{npc.name} portrait</DialogTitle>
-            <img
-              src={imgUrl}
-              alt={`${npc.name} portrait, enlarged`}
-              className="max-h-[85vh] max-w-full w-auto h-auto object-contain mx-auto rounded"
-            />
-          </DialogContent>
-        </Dialog>
-
         {/* Portrait row */}
         <div className="flex gap-6 mb-6">
-          {/* Portrait */}
-          <div className="shrink-0">
-            <div
-              className={cn(
-                'w-36 h-44 rounded-lg border-2 border-dashed overflow-hidden flex items-center justify-center bg-muted relative transition-colors',
-                (imgUrl || canChangePortrait) && 'cursor-pointer hover:border-primary',
-                isDragging && 'border-primary bg-primary/5',
-              )}
-              // With a portrait, a click enlarges it (upload stays on "Change portrait" and drag-drop);
-              // an empty box still opens the file picker for whoever may upload.
-              onClick={() => (imgUrl ? setPortraitOpen(true) : canChangePortrait && fileInputRef.current?.click())}
-              title={imgUrl ? 'Click to enlarge' : undefined}
-              data-testid="npc-portrait"
-              onDragOver={(e) => { e.preventDefault(); if (canChangePortrait) setIsDragging(true); }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={canChangePortrait ? onDrop : undefined}
-            >
-              {imgUrl ? (
-                <img src={imgUrl} alt={npc.name} className="w-full h-full object-cover" />
-              ) : (
-                <div className="flex flex-col items-center gap-1 text-muted-foreground p-2 text-center">
-                  <UserCircle className="w-10 h-10 opacity-40" />
-                  {canChangePortrait && <span className="text-xs">Click or drop</span>}
-                </div>
-              )}
-              {uploading && (
-                <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                  <Loader2 className="w-6 h-6 animate-spin text-white" />
-                </div>
-              )}
-            </div>
-            {canChangePortrait && (
-              <div className="mt-2 flex flex-col gap-1">
-                <button
-                  className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload className="w-3 h-3" />
-                  {imgUrl ? 'Change portrait' : 'Upload portrait'}
-                </button>
-                {imgUrl && (
-                  <button
-                    className="text-xs text-destructive hover:text-destructive/80 flex items-center gap-1"
-                    onClick={handleRemovePortrait}
-                    disabled={uploading}
-                  >
-                    <X className="w-3 h-3" /> Remove
-                  </button>
-                )}
-                {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
-              </div>
-            )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => handlePortraitFile(e.target.files?.[0])}
-            />
-          </div>
+          <EditableImage src={imgUrl} name={npc.name} noun="portrait" icon={UserCircle} canChange={canChangePortrait}
+            onUpload={handlePortraitFile} onRemove={handleRemovePortrait} testId="npc-portrait" />
 
           {/* Quick core info (read-only in player view) */}
           <div className="flex-1 min-w-0">
@@ -996,6 +885,12 @@ export default function NPCDetail() {
               <div className="pt-3">
                 <LinkedContentBlock key={`npc-${npc.id}-location`} anchorType="npc" anchorId={npc.id}
                   contentType="location" canManage={isGm ? !playerView : !!npc.can_edit} />
+              </div>
+
+              {/* The organizations it belongs to. Only the GM manages them, also when a player can edit the NPC. */}
+              <div className="pt-3">
+                <PersonOrganizations key={`npc-${npc.id}-organizations`} personType="npc" personId={npc.id}
+                  canManage={isGm && !playerView} preview={playerView} />
               </div>
             </div>
           </TabsContent>

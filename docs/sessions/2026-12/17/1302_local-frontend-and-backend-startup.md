@@ -3,14 +3,14 @@ session_id: 21effaec-bbeb-4305-9237-a88fb49fa298
 title: Demo prep — maps, portraits, loose event dates
 date: 2026-12-17
 started: 13:02
-branch: feature/demo-prep
+branch: feature/organizations
 area: campaign-tools
 tags: [build, qa, bugfix, campaign-tools, migration, player-editing, worldbuilding-demo]
 issues: [rework]
 summary: Map zoom past 100%, drag-to-pan, Explore Map; NPC portrait lightbox; Before/After/c. event dates
-turns: 11
+turns: 13
 stepped_in: true
-last_uuid: 9a80786b-c8e1-4551-83c5-94b94fdbf243
+last_uuid: e5ed7cb6-8593-48da-970d-6db4aaab7165
 ---
 
 # Demo prep — maps, portraits, loose event dates
@@ -246,3 +246,50 @@ last_uuid: 9a80786b-c8e1-4551-83c5-94b94fdbf243
 >   - **Timeline:** events they we …
 
 **Commands run:** 2
+
+### 12. 2026-12-18 13:43
+
+**Robert:**
+> sure lets run /ship-it on current stuff not pushed
+
+**Claude:**
+> Everything is shipped: `main` is now at **`2a01372`** and pushed to GitHub, and `feature/demo-prep` is deleted. It isn't in production yet; that takes a `/release`.
+> 
+> **What went in**
+> - **Maps:** zoom past 100%, drag to move around, and Explore Map.
+> - **NPC portraits:** click to see them large.
+> - **Timeline events:** Timing can be On, Before, After or Around.
+> 
+> **Two bugs fixed while shipping:** I found these when I reread the map drag code.
+> - If you let go of a drag outside the map, your next click was ignored.
+> - Dragging the map's scrollbar could also start moving the map.
+> 
+> **Checks**
+> - **Frontend:** all 4,270 tests pass and the production build works.
+> - **Backend:** the full run passed yesterday (1,621 passed, 1 skipped), and that code hasn't changed since.
+> - **Real browser:** I tried every new feature in a temporary world, which I then deleted. Your demo data wasn't touched.
+> - **GitHub …
+
+**Commands run:** 9
+
+### 13. 2026-12-18 13:57
+
+**Robert:**
+> sure lets do it in another session. Make sure you have everything you need for there.
+
+**Claude:**
+> Everything is ready for the next session. The plan is in [docs/tickets/organizations.md](docs/tickets/organizations.md), and I've suggested a new session called **"Organizations: grill, then T1"** that you can start with its button. If you open one yourself, just say "start on docs/tickets/organizations.md".
+> 
+> **What's in the file**
+> - **The plan you agreed to:** the tabs, links that show from both sides, the Secret switch, and what's saved for later.
+> - **Four steps, with you testing after each one:**
+>   1. The page itself, with sharing and history
+>   2. Members and the Secret switch
+>   3. Locations and events
+>   4. A final pass for the demo
+> - **What I learned from the code:** what can be reused, plus one problem to settle before building: the app's current linking system has no way to keep a link secret.
+> 
+> **Two questions you'll be asked**
+> - Should a new member start out secret or visible to p …
+
+**Commands run:** 5

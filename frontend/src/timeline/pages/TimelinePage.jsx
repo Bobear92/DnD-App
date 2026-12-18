@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import settingsService from '../../settings/settingsService';
 import npcService from '../../npcs/npcService';
+import LinkedOrganizations from '@/organizations/LinkedOrganizations';
 import locationService from '../../locations/locationService';
 import sessionService from '../../sessions/sessionService';
 import { Button } from '@/components/ui/button';
@@ -468,6 +469,8 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
           )}
         </div>
       )}
+
+      <LinkedOrganizations contentType="timeline_event" contentId={event.id} canManage={isGm} />
 
       {/* Sessions */}
       {!isWorldScope(scope) && (isGm || linkedSessions.length > 0) && (

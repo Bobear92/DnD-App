@@ -125,7 +125,13 @@ def _world_content(client, h, wid) -> dict:
                           headers=h))["id"]
     event = _ok(client.post(f"{base}/timeline", json={"title": "The Fall", "era_id": era, "year": 1}, headers=h))["id"]
     _ok(client.post(f"{base}/locations/{loc}/links", json={"content_type": "npc", "content_id": npc}, headers=h))
-    return {"npc": npc, "location": loc, "map": map_id, "era": era, "event": event}
+    org = _ok(client.post(f"{base}/organizations", json={"name": "Council"}, headers=h))["id"]
+    _png(client, f"{base}/organizations/{org}/image", h)
+    _ok(client.post(f"{base}/organizations/{org}/members", json={"person_type": "npc", "person_id": npc}, headers=h))
+    for content_type, content_id in (("location", loc), ("timeline_event", event)):
+        _ok(client.post(f"/api/anchors/organization/{org}/{content_type}/existing", json={"content_id": content_id},
+                        headers=h), 201)
+    return {"npc": npc, "organization": org, "location": loc, "map": map_id, "era": era, "event": event}
 
 
 def _loaded_campaign(client, h_gm, wid, world, players, *, invitee_id=None, name="Doomed") -> dict:
@@ -145,6 +151,9 @@ def _loaded_campaign(client, h_gm, wid, world, players, *, invitee_id=None, name
         db.add(CharacterLocation(character_id=char, location_id=world["location"]))
         db.commit()
 
+    _ok(client.post(f"/api/gm/worlds/{wid}/organizations/{world['organization']}/members",
+                    json={"person_type": "character", "person_id": char}, headers=h_gm), 201)
+
     s_base = f"/api/gm/campaigns/{cid}/sessions"
     session = _ok(client.post(s_base, json={"title": "Session 1"}, headers=h_gm), 201)["id"]
     _png(client, f"{s_base}/{session}/images", h_gm)
@@ -162,6 +171,7 @@ def _loaded_campaign(client, h_gm, wid, world, players, *, invitee_id=None, name
 
     share(client, h_gm, wid, "npc", world["npc"], campaign_id=cid)
     share(client, h_gm, wid, "location", world["location"], user_id=uid_p)
+    share(client, h_gm, wid, "organization", world["organization"], campaign_id=cid)
     share(client, h_gm, wid, "character", char, campaign_id=cid)
     share(client, h_gm, wid, "session", session, user_id=uid_p)
     return {"campaign": cid, "character": char, "session": session, "brew": brew}
@@ -250,6 +260,7 @@ class TestCampaignDeleteLeavesNothing:
         assert all(loaded[t] > before_rows[t] for t in (
             "characters", "campaign_members", "campaign_invites", "session_notes", "session_note_characters",
             "session_note_npcs", "encounters", "encounter_combatants", "character_npcs", "character_timeline_events",
+            "organization_members",
             "content_grants", "location_links", "class_features", *made["brew"]))
         assert len(_files()) == len(before_files) + 4  # portrait, character music, session image, session music
 
@@ -299,7 +310,7 @@ class TestWorldDeleteLeavesNothing:
         before_rows, before_files = _counts(), _files()
         wid = make_world(client, h_gm, name="Yaara")
         _world_content(client, h_gm, wid)
-        assert len(_files()) == len(before_files) + 3  # NPC image, NPC music, map
+        assert len(_files()) == len(before_files) + 4  # NPC image, NPC music, emblem, map
         resp = client.delete(f"/api/gm/worlds/{wid}", params={"confirm_name": "Yaara"}, headers=h_gm)
         assert resp.status_code == 204, resp.text
         after = _counts()
@@ -454,7 +465,8 @@ class TestDeletePreview:
         _world_content(client, h_gm, wid)
         make_campaign_in_world(client, h_gm, wid)
         body = _ok(client.get(f"/api/gm/worlds/{wid}/delete-preview", headers=h_gm))
-        assert body == {"name": "Yaara", "campaigns": 1, "npcs": 1, "locations": 1, "maps": 1, "timeline_events": 1}
+        assert body == {"name": "Yaara", "campaigns": 1, "npcs": 1, "locations": 1, "maps": 1,
+                        "organizations": 1, "timeline_events": 1}
 
 
 class TestDeleteAuth:
@@ -500,7 +512,7 @@ class TestSingleDeletesTakeTheirFiles:
         rows = _counts()
         client.delete(f"/api/gm/campaigns/npcs/{world['npc']}", headers=h_gm)
         assert _counts()["location_links"] == rows["location_links"] - 1
-        assert _files() == before_files | {f for f in _files() if f.startswith("maps")}
+        assert _files() == before_files | {f for f in _files() if f.startswith(("maps", "organizations"))}
 
     def test_session_delete_takes_its_music(self, client):
         h_gm, _ = make_user(client, 1)
