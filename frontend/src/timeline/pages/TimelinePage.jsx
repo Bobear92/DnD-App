@@ -21,6 +21,7 @@ import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared
 import RevealControl from '@/shared/components/RevealControl';
 import VisibilityButton from '@/shared/components/VisibilityButton';
 import RevisionHistory from '@/shared/components/RevisionHistory';
+import { DATE_QUALIFIERS, dateQualifierPrefix } from '../dateQualifier';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -43,7 +44,9 @@ function formatDayLabel(monthName, day) {
   return null;
 }
 
-function EraDateList({ eraDates }) {
+// `qualifier`: the event's date_qualifier — "Before" / "After" / "c." in front of the date (dateQualifier.js).
+function EraDateList({ eraDates, qualifier }) {
+  const prefix = dateQualifierPrefix(qualifier);
   if (!eraDates || eraDates.length === 0) {
     return (
       <span className="text-xs text-muted-foreground italic flex items-center gap-1">
@@ -56,11 +59,12 @@ function EraDateList({ eraDates }) {
     const first = eraDates.find(d => d.month_name || d.day != null) || eraDates[0];
     const label = formatDayLabel(first.month_name, first.day);
     return (
-      <span className="text-xs text-muted-foreground italic">{label}</span>
+      <span className="text-xs text-muted-foreground italic">{prefix}{prefix ? label.replace(/^The /, 'the ') : label}</span>
     );
   }
   return (
-    <span className="text-xs text-muted-foreground">
+    <span className="text-xs text-muted-foreground" data-testid="event-date">
+      {prefix && <span className="text-foreground font-medium">{prefix}</span>}
       {eraDates.map((d, i) => (
         <span key={d.era_id}>
           {i > 0 && ' · '}
@@ -210,7 +214,7 @@ function TimelineEventCard({
             ? 'flex flex-col items-center gap-0.5 w-full'
             : cn('flex items-center gap-1 flex-wrap', side === 'left' ? 'justify-end' : 'justify-start'),
         )}>
-          <EraDateList eraDates={eraDates} />
+          <EraDateList eraDates={eraDates} qualifier={event.date_qualifier} />
           {isSpan && <EndDateLabel event={event} eras={eras} calendarMonths={calendarMonths} />}
         </div>
 
@@ -534,6 +538,7 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
     year: event?.year ?? '',
     month_order: event?.month_order ?? '',
     day: event?.day ?? '',
+    date_qualifier: event?.date_qualifier ?? 'on',
     end_era_id: event?.end_era_id ? String(event.end_era_id) : '__none__',
     end_year: event?.end_year ?? '',
     end_month_order: event?.end_month_order ?? '',
@@ -557,6 +562,7 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
         year: num(form.year),
         month_order: num(form.month_order),
         day: num(form.day),
+        date_qualifier: form.date_qualifier,
         end_era_id: form.end_era_id !== '__none__' ? Number(form.end_era_id) : null,
         end_year: num(form.end_year),
         end_month_order: num(form.end_month_order),
@@ -597,6 +603,18 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
           {/* Start date */}
           <div>
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Start Date</p>
+            {/* Timing: for lore dated only loosely — "Before 30,000 BBF" (Robert, 2026-12-17) */}
+            <div className="space-y-1 mb-2 w-44">
+              <Label className="text-xs">Timing</Label>
+              <Select value={form.date_qualifier} onValueChange={v => f('date_qualifier', v)}>
+                <SelectTrigger className="h-8 text-xs" aria-label="Timing">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DATE_QUALIFIERS.map(q => <SelectItem key={q.value} value={q.value}>{q.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="space-y-1 sm:col-span-2">
                 <Label className="text-xs">Era</Label>

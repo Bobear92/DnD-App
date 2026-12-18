@@ -829,6 +829,57 @@ class TestEventListFieldRoundTrip:
 
 # ── NPC and Location links ────────────────────────────────────────────────────
 
+class TestEventDateQualifier:
+    """'Before 30,000 BBF' / 'After …' / 'c. …' — lore dated only loosely (Robert, 2026-12-17)."""
+
+    def _setup(self, client):
+        gm_h, _ = make_user(client, 1)
+        cid = make_campaign(client, gm_h)
+        make_calendar(client, gm_h, cid)
+        era = make_primary_era(client, gm_h, cid, abbr="AK")
+        return gm_h, cid, era
+
+    def _list(self, client, cid, headers):
+        return client.get(f"/api/gm/campaigns/{cid}/timeline", headers=headers).json()
+
+    def test_defaults_to_on(self, client):
+        gm_h, cid, era = self._setup(client)
+        ev = make_event(client, gm_h, cid, era_id=era["id"], year=5)
+        assert ev["date_qualifier"] == "on"
+        assert self._list(client, cid, gm_h)[0]["date_qualifier"] == "on"
+
+    def test_round_trips_through_create_update_and_list(self, client):
+        gm_h, cid, era = self._setup(client)
+        ev = client.post(f"/api/gm/campaigns/{cid}/timeline", headers=gm_h, json={
+            "title": "Old gods seed the universe", "era_id": era["id"], "year": 30000, "date_qualifier": "before",
+        }).json()
+        assert ev["date_qualifier"] == "before"
+        assert self._list(client, cid, gm_h)[0]["date_qualifier"] == "before"
+        client.put(f"/api/gm/campaigns/{cid}/timeline/{ev['id']}", json={"date_qualifier": "around"}, headers=gm_h)
+        assert self._list(client, cid, gm_h)[0]["date_qualifier"] == "around"
+        # An update that leaves it out keeps it
+        client.put(f"/api/gm/campaigns/{cid}/timeline/{ev['id']}", json={"title": "Renamed"}, headers=gm_h)
+        assert self._list(client, cid, gm_h)[0]["date_qualifier"] == "around"
+
+    def test_unknown_value_is_422(self, client):
+        gm_h, cid, era = self._setup(client)
+        resp = client.post(f"/api/gm/campaigns/{cid}/timeline", headers=gm_h,
+                           json={"title": "T", "era_id": era["id"], "year": 1, "date_qualifier": "sometime"})
+        assert resp.status_code == 422
+
+    def test_before_sorts_first_and_after_last_within_its_year(self, client):
+        gm_h, cid, era = self._setup(client)
+        for title, q in (("After", "after"), ("On", "on"), ("Around", "around"), ("Before", "before")):
+            client.post(f"/api/gm/campaigns/{cid}/timeline", headers=gm_h,
+                        json={"title": title, "era_id": era["id"], "year": 100, "date_qualifier": q})
+        make_event(client, gm_h, cid, title="Earlier year", era_id=era["id"], year=99)
+        make_event(client, gm_h, cid, title="Later year", era_id=era["id"], year=101)
+        titles = [e["title"] for e in self._list(client, cid, gm_h)]
+        assert titles[0] == "Earlier year" and titles[-1] == "Later year"
+        assert titles[1] == "Before" and titles[4] == "After"
+        assert set(titles[2:4]) == {"On", "Around"}
+
+
 class TestEventLinks:
     def _setup(self, client):
         gm_h, _ = make_user(client, 1)

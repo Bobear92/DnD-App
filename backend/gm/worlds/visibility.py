@@ -169,7 +169,7 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
         # The date is part of the piece: a player with can_edit dates it, but only in eras shared with them — the
         # `references` check refuses a hidden era, and timeline/service.py refuses re-dating inside one (T4).
         # absolute_year / end_absolute_year are computed, never written.
-        player_piece_fields=("title", "era_id", "year", "month_order", "day",
+        player_piece_fields=("title", "era_id", "year", "month_order", "day", "date_qualifier",
                              "end_era_id", "end_year", "end_month_order", "end_day"),
         references={"era_id": "era", "end_era_id": "era"},
     ),

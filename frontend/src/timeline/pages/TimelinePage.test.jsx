@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import TimelinePage from './TimelinePage';
@@ -685,5 +685,54 @@ describe('TimelinePage — event history (player legends T4 QA)', () => {
     expect(screen.queryByRole('button', { name: 'History of The Long War' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'History of The Founding' }));
     expect(await screen.findByTestId('revision-history')).toHaveAttribute('data-gm', 'false');
+  });
+});
+
+describe('TimelinePage — loose dates: Before / After / c. (Robert, 2026-12-17)', () => {
+  beforeEach(() => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+  });
+
+  it('a "before" event reads "Before 1 AK" on its card', async () => {
+    settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, date_qualifier: 'before' }]);
+    renderPage();
+    await screen.findByText('The Founding');
+    expect(screen.getByTestId('event-date')).toHaveTextContent(/^Before 1 AK$/);
+  });
+
+  it('"around" reads "c. 1 AK"; "on" has no prefix', async () => {
+    settingsService.getEvents.mockResolvedValue([
+      { ...POINT_EVENT, date_qualifier: 'around' },
+      { ...POINT_EVENT, id: 11, title: 'Exact', date_qualifier: 'on' },
+    ]);
+    renderPage();
+    await screen.findByText('Exact');
+    const texts = screen.getAllByTestId('event-date').map(el => el.textContent);
+    expect(texts).toEqual(['c. 1 AK', '1 AK']);
+  });
+
+  it('the form shows Timing; a new event is sent "on"', async () => {
+    settingsService.getEvents.mockResolvedValue([]);
+    settingsService.createEvent.mockResolvedValue({ ...POINT_EVENT, id: 99 });
+    renderPage();
+    fireEvent.click(await screen.findByText('New Event'));
+    expect(screen.getByText('Timing')).toBeInTheDocument();
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Seeding' } });
+    fireEvent.click(screen.getByText('Create'));
+    await waitFor(() => expect(settingsService.createEvent).toHaveBeenCalledWith(
+      '1', expect.objectContaining({ title: 'Seeding', date_qualifier: 'on' }),
+    ));
+  });
+
+  it('editing a "before" event keeps it "before"', async () => {
+    settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, date_qualifier: 'before', can_edit: true }]);
+    settingsService.updateEvent.mockResolvedValue({});
+    renderPage();
+    await screen.findByText('The Founding');
+    fireEvent.click(within(document.getElementById('timeline-event-10')).getByText('Edit'));
+    await screen.findByText('Edit Timeline Event');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsService.updateEvent).toHaveBeenCalled());
+    expect(settingsService.updateEvent.mock.calls[0][2].date_qualifier).toBe('before');
   });
 });

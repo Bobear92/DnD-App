@@ -5,6 +5,8 @@ import locationService, { mapImageUrl } from '../locationService';
 import { mapNpcImageUrl } from '../../npcs/npcService';
 import settingsService from '../../settings/settingsService';
 import sessionService from '../../sessions/sessionService';
+import { cn } from '@/lib/utils';
+import { dateQualifierPrefix } from '../../timeline/dateQualifier';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -14,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
-  ArrowLeft, EyeOff, Pencil, Trash2, Upload, Plus, MapPin, X, Check, Map, Loader2, ZoomIn, ZoomOut, Link, Users, ExternalLink, Move, UserCircle, Shield, Leaf, Wind, Sword, BookOpen, LandPlot, GitBranch, Clock, Scroll, Eye,
+  ArrowLeft, EyeOff, Pencil, Trash2, Upload, Plus, MapPin, X, Check, Map, Loader2, ZoomIn, ZoomOut, Maximize2, Minimize2, Link, Users, ExternalLink, Move, UserCircle, Shield, Leaf, Wind, Sword, BookOpen, LandPlot, GitBranch, Clock, Scroll, Eye,
 } from 'lucide-react';
 import { useContentScope, scopeBasePath, isWorldScope } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
@@ -137,6 +139,14 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
 
   // Zoom state
   const [zoom, setZoom] = useState(1);
+  // Explore mode: thumbnail strip hidden, viewer fills the page
+  const [exploring, setExploring] = useState(false);
+  // Drag-to-pan: where the drag started and whether it moved far enough to count as a drag
+  const [panning, setPanning] = useState(false);
+  const panRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const scrollElRef = useRef(null);
+  const wheelCleanupRef = useRef(null);
 
   // Which pin's tooltip is open (toggled by click)
   const [openPinId, setOpenPinId] = useState(null);
@@ -381,10 +391,68 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
 
   // Zoom controls
   const adjustZoom = (delta) => setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + delta) * 100) / 100)));
-  const handleWheel = useCallback((e) => {
-    e.preventDefault();
-    adjustZoom(e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
+  // The wheel listener is attached natively: React's onWheel is passive, so its preventDefault
+  // was ignored and the page scrolled while the map zoomed.
+  const setMapScrollEl = useCallback((el) => {
+    wheelCleanupRef.current?.();
+    wheelCleanupRef.current = null;
+    scrollElRef.current = el;
+    if (!el) return;
+    const onWheel = (e) => {
+      e.preventDefault();
+      setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)) * 100) / 100)));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    wheelCleanupRef.current = () => el.removeEventListener('wheel', onWheel);
   }, []);
+
+  // Drag-to-pan. Window listeners (not pointer capture) so a plain click still reaches the pin
+  // under the cursor; a drag past 4px swallows the click that follows it.
+  const handlePanStart = (e) => {
+    // A drag released off the map has no click to swallow: never let it eat the next one.
+    suppressClickRef.current = false;
+    const el = scrollElRef.current;
+    if (e.button !== 0 || !el) return;
+    // Pressing the viewport's own scrollbar is not a drag of the map
+    const onScrollbar = e.target === el && (e.nativeEvent.offsetX >= el.clientWidth || e.nativeEvent.offsetY >= el.clientHeight);
+    if (onScrollbar) return;
+    panRef.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false };
+    const onMove = (ev) => {
+      const p = panRef.current;
+      if (!p) return;
+      if (ev.buttons === 0) { onUp(); return; } // released where we could not see it (outside the window)
+      const dx = ev.clientX - p.x;
+      const dy = ev.clientY - p.y;
+      if (!p.moved && Math.hypot(dx, dy) > 4) { p.moved = true; setPanning(true); }
+      if (p.moved) {
+        el.scrollLeft = p.left - dx;
+        el.scrollTop = p.top - dy;
+      }
+    };
+    const onUp = () => {
+      if (panRef.current?.moved) suppressClickRef.current = true;
+      panRef.current = null;
+      setPanning(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp); // a touch the browser takes over to scroll
+  };
+  const handlePanClickCapture = (e) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.stopPropagation();
+  };
+
+  useEffect(() => {
+    if (!exploring) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setExploring(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [exploring]);
 
   const handleMovePin = async (pin, x, y) => {
     setMovingPin(null);
@@ -639,9 +707,9 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
 
           {/* ───── MAPS TAB ───── */}
           <TabsContent value="maps">
-            <div className="flex gap-4 h-[calc(100vh-300px)] min-h-[400px]">
-              {/* Left: map thumbnail strip */}
-              <div className="w-48 shrink-0 flex flex-col gap-2 overflow-y-auto pr-1">
+            <div className={cn('flex gap-4 min-h-[400px]', exploring ? 'h-[calc(100vh-120px)]' : 'h-[calc(100vh-300px)]')}>
+              {/* Left: map thumbnail strip (hidden while exploring) */}
+              <div className={cn('w-48 shrink-0 flex flex-col gap-2 overflow-y-auto pr-1', exploring && 'hidden')}>
                 {!asPlayer && (
                   <Button
                     variant="outline"
@@ -715,6 +783,19 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                           <ZoomIn className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      <Button
+                        variant={exploring ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => {
+                          setExploring(x => !x);
+                          // Bring the enlarged viewer into view (scrollIntoView is absent in jsdom)
+                          if (!exploring) requestAnimationFrame(() => scrollElRef.current?.parentElement?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
+                        }}
+                        title={exploring ? 'Back to the map list (Esc)' : 'Hide the map list and make the map fill the page'}
+                      >
+                        {exploring ? <Minimize2 className="w-3.5 h-3.5 mr-1" /> : <Maximize2 className="w-3.5 h-3.5 mr-1" />}
+                        {exploring ? 'Exit Explore' : 'Explore Map'}
+                      </Button>
                       {!asPlayer && (
                         <Button variant={addingPin ? 'default' : 'outline'} size="sm" onClick={() => { setAddingPin(a => !a); setMovingPin(null); }}>
                           <MapPin className="w-3.5 h-3.5 mr-1" />
@@ -735,9 +816,21 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                         </button>
                       </p>
                     )}
-                    <div className={`flex-1 overflow-auto rounded-lg border bg-zinc-900 ${addingPin || movingPin ? 'cursor-crosshair' : ''}`} onWheel={handleWheel}>
-                      <div className="min-h-full flex items-center justify-center p-3">
-                        <div className="relative" style={{ width: `${zoom * 100}%`, minWidth: '200px' }} onClick={handleMapClick}>
+                    <div
+                      ref={setMapScrollEl}
+                      data-testid="map-viewport"
+                      className={cn(
+                        'flex-1 overflow-auto rounded-lg border bg-zinc-900 select-none',
+                        addingPin || movingPin ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab',
+                      )}
+                      onPointerDown={handlePanStart}
+                      onClickCapture={handlePanClickCapture}
+                    >
+                      {/* shrink-0: as a flex item the map would otherwise be squeezed back to 100% at any zoom.
+                          m-auto (not justify-center) centers while it fits and lets it overflow to the
+                          right/bottom when zoomed, so every edge stays reachable by scrolling. */}
+                      <div className="min-h-full flex p-3">
+                        <div data-testid="map-canvas" className="relative shrink-0 m-auto" style={{ width: `${zoom * 100}%`, minWidth: '200px' }} onClick={handleMapClick}>
                           <img src={mapImageUrl(selectedMap.image_path)} alt={selectedMap.name} className="w-full h-auto block select-none" draggable={false} />
                           {visiblePins.map((pin) => {
                             const linkedLoc = allLocations.find(l => l.id === pin.linked_location_id);
@@ -1287,6 +1380,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                             </div>
                             {ev.era_dates.length > 0 ? (
                               <p className="text-xs text-muted-foreground">
+                                {dateQualifierPrefix(ev.date_qualifier)}
                                 {ev.era_dates.map((d, i) => (
                                   <span key={d.era_id}>{i > 0 && ' · '}{d.year} {d.abbreviation}</span>
                                 ))}
@@ -1314,6 +1408,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                             <p className="font-medium">{ev.title}</p>
                             {ev.era_dates.length > 0 ? (
                               <p className="text-xs text-muted-foreground">
+                                {dateQualifierPrefix(ev.date_qualifier)}
                                 {ev.era_dates.map((d, i) => (
                                   <span key={d.era_id}>{i > 0 && ' · '}{d.year} {d.abbreviation}</span>
                                 ))}

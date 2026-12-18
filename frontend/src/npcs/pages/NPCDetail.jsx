@@ -125,6 +125,8 @@ export default function NPCDetail() {
   const showCombatStats = campaignFeatures(isWorld ? null : campaign).npcCombatStats;
 
   const [npc, setNpc] = useState(null);
+  // Portrait lightbox: clicking the portrait shows it large
+  const [portraitOpen, setPortraitOpen] = useState(false);
   const [allLocations, setAllLocations] = useState([]);
   const [campaignMembers, setCampaignMembers] = useState([]);
   const [playerRelationships, setPlayerRelationships] = useState([]);
@@ -459,6 +461,18 @@ export default function NPCDetail() {
           <div className="mb-4 p-3 bg-destructive/10 text-destructive rounded-md text-sm">{saveError}</div>
         )}
 
+        {/* Portrait lightbox */}
+        <Dialog open={portraitOpen && !!imgUrl} onOpenChange={setPortraitOpen}>
+          <DialogContent className="max-w-[min(92vw,1100px)] w-auto p-3 bg-zinc-950">
+            <DialogTitle className="sr-only">{npc.name} portrait</DialogTitle>
+            <img
+              src={imgUrl}
+              alt={`${npc.name} portrait, enlarged`}
+              className="max-h-[85vh] max-w-full w-auto h-auto object-contain mx-auto rounded"
+            />
+          </DialogContent>
+        </Dialog>
+
         {/* Portrait row */}
         <div className="flex gap-6 mb-6">
           {/* Portrait */}
@@ -466,10 +480,14 @@ export default function NPCDetail() {
             <div
               className={cn(
                 'w-36 h-44 rounded-lg border-2 border-dashed overflow-hidden flex items-center justify-center bg-muted relative transition-colors',
-                canChangePortrait && 'cursor-pointer hover:border-primary',
+                (imgUrl || canChangePortrait) && 'cursor-pointer hover:border-primary',
                 isDragging && 'border-primary bg-primary/5',
               )}
-              onClick={() => canChangePortrait && fileInputRef.current?.click()}
+              // With a portrait, a click enlarges it (upload stays on "Change portrait" and drag-drop);
+              // an empty box still opens the file picker for whoever may upload.
+              onClick={() => (imgUrl ? setPortraitOpen(true) : canChangePortrait && fileInputRef.current?.click())}
+              title={imgUrl ? 'Click to enlarge' : undefined}
+              data-testid="npc-portrait"
               onDragOver={(e) => { e.preventDefault(); if (canChangePortrait) setIsDragging(true); }}
               onDragLeave={() => setIsDragging(false)}
               onDrop={canChangePortrait ? onDrop : undefined}

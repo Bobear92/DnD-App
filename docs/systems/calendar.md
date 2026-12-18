@@ -11,6 +11,14 @@ Read before touching `gm/campaigns/campaign_tools/calendar`, its migrations, or 
 - Eras are shared with players by grants (content type `era`); `EraDating` in `timeline/service.py` formats every
   `era_dates` list in only the eras the reader may see.
 
+## Loose dates (timeline events)
+- `timeline_events.date_qualifier` — `on` (default) | `before` | `after` | `around` — says how the START date reads:
+  "Before 30,000 BBF", "After …", "c. 25,783 BBF" (Robert, 2026-12-17: lore dated only as "pre 30,000").
+- It never changes `absolute_year`; the list's ORDER BY ranks `before` ahead of and `after` behind the other events of
+  the same absolute year (`_QUALIFIER_RANK`). The wording is added by `link_summary` (backend) and
+  `frontend/src/timeline/dateQualifier.js` (Timeline cards, LocationDetail's events card). A player who may date an
+  event may set it (`player_piece_fields`).
+
 ## Era math
 - **Absolute year**: a hidden internal integer used for sorting/conversion; never shown to the GM or players.
 - `era_to_absolute(era, era_year)`: `era_year + epoch_offset` (ascending) or `epoch_offset - era_year` (descending).
