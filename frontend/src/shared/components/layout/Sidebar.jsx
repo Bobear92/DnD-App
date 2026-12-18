@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { campaignFeatures } from '../../../campaigns/campaignFeatures';
 import { useContentScope } from '@/shared/contentScope';
 import {
-  LayoutDashboard, Users, Drama, Map, Clock, BookOpen, Menu, ChevronLeft, GitBranch, Settings, Library, Swords,
+  LayoutDashboard, Users, Drama, Map, Clock, BookOpen, Menu, ChevronLeft, GitBranch, Settings, Library, Swords, Landmark,
 } from 'lucide-react';
 
 const Sidebar = ({ collapsed, toggleSidebar }) => {
@@ -21,6 +21,7 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
     // GM-only by design — the encounters API 403s players on reads as well as writes.
     { path: `/campaigns/${campaignId}/encounters`, icon: Swords, label: 'Encounters', feature: 'encounters' },
     { path: `/campaigns/${campaignId}/npcs`, icon: Drama, label: 'NPCs' },
+    { path: `/campaigns/${campaignId}/organizations`, icon: Landmark, label: 'Organizations' },
     { path: `/campaigns/${campaignId}/locations`, icon: Map, label: 'Locations' },
     { path: `/campaigns/${campaignId}/timeline`, icon: GitBranch, label: 'Timeline' },
     { path: `/campaigns/${campaignId}/campaign-time`, icon: Clock, label: 'Calendar' },
@@ -31,6 +32,7 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
   const playerNavItems = [
     { path: `/campaigns/${campaignId}/characters`, icon: Users, label: 'My Characters', feature: 'characters' },
     { path: `/campaigns/${campaignId}/npcs`, icon: Drama, label: 'NPCs' },
+    { path: `/campaigns/${campaignId}/organizations`, icon: Landmark, label: 'Organizations' },
     { path: `/campaigns/${campaignId}/locations`, icon: Map, label: 'Locations' },
     { path: `/campaigns/${campaignId}/timeline`, icon: GitBranch, label: 'Timeline' },
     { path: `/campaigns/${campaignId}/sessions`, icon: BookOpen, label: 'Session Notes' },
@@ -42,6 +44,7 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
   const worldNavItems = [
     { path: `${basePath}/characters`, icon: Users, label: 'Characters' },
     { path: `${basePath}/npcs`, icon: Drama, label: 'NPCs' },
+    { path: `${basePath}/organizations`, icon: Landmark, label: 'Organizations' },
     { path: `${basePath}/locations`, icon: Map, label: 'Locations' },
     { path: `${basePath}/timeline`, icon: GitBranch, label: 'Timeline' },
     { path: `${basePath}/campaign-time`, icon: Clock, label: 'Calendar' },

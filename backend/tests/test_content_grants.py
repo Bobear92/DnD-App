@@ -342,7 +342,7 @@ class TestRegistryGuard:
         """Edit rights are derived from the registry: every field it names must be a real column, a piece field must
         not also be a section field, and gm_notes is never editable."""
         editable = [t for t, spec in REVEALABLE_TYPES.items() if spec.player_editable]
-        assert set(editable) == {"npc", "location", "timeline_event"}
+        assert set(editable) == {"npc", "location", "timeline_event", "organization"}
         for content_type in editable:
             spec = REVEALABLE_TYPES[content_type]
             section_fields = {f for _, fields in spec.sections.values() for f in fields}

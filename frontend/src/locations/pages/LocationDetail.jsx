@@ -3,6 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
 import locationService, { mapImageUrl } from '../locationService';
 import { mapNpcImageUrl } from '../../npcs/npcService';
+import organizationService from '@/organizations/organizationService';
+import LinkEventForm from '../LinkEventForm';
+import { OrganizationLinks } from '@/organizations/LinkedOrganizations';
 import settingsService from '../../settings/settingsService';
 import sessionService from '../../sessions/sessionService';
 import { cn } from '@/lib/utils';
@@ -72,7 +75,8 @@ function SaveResetButtons({ onReset, onSave, saving }) {
 // The page's topic tabs, in order (Maps & Pins comes first; Sharing and History last).
 const TOPIC_TABS = [
   ['details', 'Details'], ['lore', 'Lore'], ['environment', 'Environment'], ['adventure', 'Adventure'],
-  ['hierarchy', 'Hierarchy'], ['npcs', 'NPCs'], ['timeline', 'Timeline'], ['sessions', 'Sessions'],
+  ['hierarchy', 'Hierarchy'], ['npcs', 'NPCs'], ['organizations', 'Organizations'],
+  ['timeline', 'Timeline'], ['sessions', 'Sessions'],
 ];
 
 function PlayerField({ label, value }) {
@@ -176,6 +180,9 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   // Timeline events linked to this location
   const [timelineEvents, setTimelineEvents] = useState([]);
 
+  // Organizations linked to this location
+  const [organizations, setOrganizations] = useState([]);
+
   // Sessions linked to this location
   const [sessions, setSessions] = useState([]);
 
@@ -188,13 +195,14 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
     setLoading(true);
     setError('');
     try {
-      const [loc, mapList, allLocs, npcs, events, sessionsData] = await Promise.all([
+      const [loc, mapList, allLocs, npcs, events, sessionsData, orgs] = await Promise.all([
         locationService.getLocation(scope, locId),
         locationService.getMaps(scope, locId),
         locationService.getLocations(scope),
         locationService.getLocationNpcs(scope, locId),
         settingsService.getEventsForLocation(scope, locId).catch(() => []),
         (isWorldScope(scope) ? Promise.resolve([]) : sessionService.listSessions(scope, { location_id: locId })).catch(() => []),
+        organizationService.getLinkedOrganizations(scope, 'location', locId).catch(() => []),
       ]);
       if (!embedded && loc.is_top_level) {
         navigate(`${scopeBasePath(scope)}/locations`, { replace: true });
@@ -209,6 +217,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
       setLocationNpcs(npcs);
       setTimelineEvents(events);
       setSessions(sessionsData);
+      setOrganizations(orgs);
       if (mapList.length > 0) await selectMap(scope, locId, mapList[0]);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load location');
@@ -552,6 +561,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   const visibleMaps = gmPreview ? maps.filter(m => m.is_shared) : maps;
   const visiblePins = gmPreview ? pins.filter(p => p.is_shared) : pins;
   const visibleNpcs = gmPreview ? locationNpcs.filter(n => n.is_shared) : locationNpcs;
+  const visibleOrganizations = gmPreview ? organizations.filter(o => o.is_shared) : organizations;
   // Sections of this location the reader may see (gm/worlds/visibility.py; the GM gets all of them).
   const revealed = new Set(location?.revealed_sections ?? []);
   const shows = (section) => revealed.has(section);
@@ -581,6 +591,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
     adventure: showEditCards ? editsAny(['threats']) : readable.adventure,
     hierarchy: gmCards,
     npcs: gmCards || visibleNpcs.length > 0,
+    organizations: gmCards || visibleOrganizations.length > 0,
     timeline: gmCards || timelineEvents.length > 0,
     sessions: gmCards ? !isWorld : sessions.length > 0,
     sharing: isGm && !playerView,
@@ -588,6 +599,20 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   };
   // A tab that goes away under the reader (Player View switched on, Edit switched off) falls back to the maps.
   const activeTab = tab === 'maps' || tabs[tab] ? tab : 'maps';
+
+  const reloadEvents = async () => setTimelineEvents(await settingsService.getEventsForLocation(scope, locationId));
+
+  // The event list does not carry the link's own id, so it is looked up on the event.
+  const handleUnlinkEvent = async (event) => {
+    try {
+      const links = await settingsService.getEventLocations(scope, event.id);
+      const link = links.find(l => l.location_id === location.id);
+      if (link) await settingsService.removeEventLocation(scope, event.id, link.id);
+      await reloadEvents();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to unlink the event');
+    }
+  };
 
   const handleDeleteLocation = async () => {
     if (!window.confirm(`Delete "${location.name}"? Its history stays readable by the GM.`)) return;
@@ -1358,6 +1383,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                 )}
               </TabsContent>
             )}
+            {tabs.organizations && (
+              <TabsContent value="organizations">
+                <OrganizationLinks contentType="location" contentId={location.id} rows={visibleOrganizations}
+                  onChange={setOrganizations} canManage={gmCards} />
+              </TabsContent>
+            )}
             {tabs.timeline && (
               <TabsContent value="timeline">
                 {gmCards ? (
@@ -1377,6 +1408,10 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                               {ev.is_shared === false && (
                                 <Badge variant="outline" className="text-xs gap-1 shrink-0"><EyeOff className="w-3 h-3" /> Not shared</Badge>
                               )}
+                              <Button size="icon" variant="ghost" className="h-6 w-6 ml-auto shrink-0 hover:text-destructive"
+                                aria-label={`Unlink ${ev.title}`} title="Remove the link" onClick={() => handleUnlinkEvent(ev)}>
+                                <X className="w-3 h-3" />
+                              </Button>
                             </div>
                             {ev.era_dates.length > 0 ? (
                               <p className="text-xs text-muted-foreground">
@@ -1392,6 +1427,8 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                         ))}
                       </div>
                     )}
+                    <LinkEventForm scope={scope} locationId={locationId} linkedIds={timelineEvents.map(e => e.id)}
+                      onLinked={reloadEvents} />
                   </CardContent>
                 </Card>
                   </>

@@ -7,7 +7,7 @@ from shared.dependencies import require_campaign_query_member
 from shared.email import check_email_config
 from shared.file_storage import LocalStorage, get_storage
 from auth.routes import router as auth_router
-from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, session_notes_router, encounters_router, worlds_router, anchors_router
+from gm import campaigns_router, npcs_router, loot_tables_router, locations_router, calendar_router, timeline_router, organizations_router, session_notes_router, encounters_router, worlds_router, anchors_router
 from players.characters.routes import router as characters_router
 from feedback import router as feedback_router, admin_router as feedback_admin_router
 from players.races import router as races_router
@@ -65,6 +65,7 @@ WORLD_CONTENT_ROUTERS = [
     (locations_router, "locations"),
     (calendar_router, "calendar"),
     (timeline_router, "timeline"),
+    (organizations_router, "organizations"),
 ]
 for _router, _segment in WORLD_CONTENT_ROUTERS:
     app.include_router(_router, prefix=f"/api/gm/campaigns/{{campaign_id}}/{_segment}")

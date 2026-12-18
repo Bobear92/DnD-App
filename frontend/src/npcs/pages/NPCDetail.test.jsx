@@ -53,6 +53,12 @@ vi.mock('@/shared/components/LinkedContentBlock', () => ({
     <div data-testid={`linked-block-${anchorType}-${contentType}`} data-anchor={anchorId} data-manage={String(canManage)} />
   ),
 }));
+// The organizations block has its own tests; here we only check where it sits and who may manage it.
+vi.mock('@/organizations/MembershipBlock', () => ({
+  PersonOrganizations: ({ personType, personId, canManage, preview }) => (
+    <div data-testid="person-organizations">{`${personType}/${personId}/${canManage}/${preview}`}</div>
+  ),
+}));
 vi.mock('@/shared/revealService', () => ({
   default: {
     getGrants: vi.fn(), getGrantees: vi.fn(), setGrant: vi.fn(), getRevisions: vi.fn(), restoreRevision: vi.fn(),
@@ -481,6 +487,19 @@ describe('NPCDetail — places and people of the NPC\'s story (player legends T3
     await openRelationships();
     await screen.findByTestId('linked-block-npc-npc');
     expect(screen.queryByRole('button', { name: /Add Relationship/ })).toBeNull();
+  });
+
+  it('lists its organizations, which only the GM manages', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    const { unmount } = renderDetail();
+    await openRelationships();
+    expect(await screen.findByTestId('person-organizations')).toHaveTextContent('npc/1/true/false');
+    unmount();
+    useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, editable_fields: ['name'] });
+    renderDetail();
+    await openRelationships();
+    expect(await screen.findByTestId('person-organizations')).toHaveTextContent('npc/1/false/false');
   });
 
   it('a player manages them only with edit rights on the NPC', async () => {

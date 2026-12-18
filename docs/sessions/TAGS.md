@@ -165,4 +165,5 @@ Open-ended: add a feat, named feature or pool option when a session does real wo
 - `starting-points` — creating/linking world content from a character or NPC (`gm/worlds/anchors.py`, `LinkedContentBlock`)
 - `rich-text` — the shared `RichTextEditor` (tiptap) and rich-text fields (session notes, NPC backstory)
 - `race-traits` — racial traits and where they surface (`raceTraitsData.js`)
+- `organizations` — the Organizations pages, members and links (`organizations/`, `docs/tickets/organizations.md`)
 - `feedback` — the Feedback button: bug reports/suggestions, the admin inbox (`feedback/`, `docs/tickets/feedback-button.md`)

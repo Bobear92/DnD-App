@@ -21,9 +21,11 @@ class FeedbackCreate(BaseModel):
     world_id: Optional[int] = None
     campaign_id: Optional[int] = None
     character_id: Optional[int] = None
-    # The record the page shows, for the server-built snapshot (only one is used: npc, location, session, character).
+    # The record the page shows, for the server-built snapshot (only one is used: npc, location,
+    # organization, session, character).
     npc_id: Optional[int] = None
     location_id: Optional[int] = None
+    organization_id: Optional[int] = None
     session_id: Optional[int] = None
     context: dict[str, Any] = Field(default_factory=dict)
 

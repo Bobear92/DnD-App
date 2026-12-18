@@ -1,4 +1,4 @@
-# Database schema (51 tables)
+# Database schema (53 tables)
 
 Moved out of CLAUDE.md on 2026-11-23. **This file is the current column listing — update it in the same change as any model/migration.** Why a column is shaped the way it is goes in [schema-notes.md](schema-notes.md).
 
@@ -21,7 +21,7 @@ worlds                          ← a GM's world; owns the shared content and ho
   Access is decided ONLY in gm/worlds/access.py: 'gm' = creator, 'player' = member of any campaign in the world.
 
 content_grants                  ← what the GM has shared of world content (migration c8e2f4a6b1d3); read ONLY via gm/worlds/visibility.py
-  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin' | 'era' | 'timeline_event' | 'session'),
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a REVEALABLE_TYPES key: 'npc' | 'location' | 'map' | 'pin' | 'era' | 'timeline_event' | 'session' | 'character' | 'organization'),
   content_id (no FK — polymorphic; the content's delete calls visibility.delete_grants),
   section (String(40), NULL = the piece itself; else a section key of that type),
   grantee_type ('campaign' | 'user'), grantee_id,
@@ -31,8 +31,8 @@ content_grants                  ← what the GM has shared of world content (mig
   (two partial indexes — NULLS NOT DISTINCT needs Postgres 15+)
 
 content_revisions               ← every saved version of editable world content (migration c7e1a9d3f5b2); written ONLY via gm/worlds/revisions.py
-  id, world_id (FK→worlds CASCADE), content_type (String(40) — a player-editable REVEALABLE_TYPES key: 'npc' today;
-  'location' / 'timeline_event' from tickets T3/T4), content_id (no FK — polymorphic, and it OUTLIVES the content: a
+  id, world_id (FK→worlds CASCADE), content_type (String(40) — a player-editable REVEALABLE_TYPES key: 'npc' | 'location' |
+  'timeline_event' | 'organization'), content_id (no FK — polymorphic, and it OUTLIVES the content: a
   deleted piece's last text stays readable by the GM), editor_user_id (FK→users SET NULL; NULL = the version from
   before history was kept, recorded on the first save), snapshot (JSONB — the whole row after the save), created_at
   INDEX(content_type, content_id). Registered in teardown.POLYMORPHIC_TABLES.
@@ -202,6 +202,34 @@ npcs
   created_by_user_id (FK→users SET NULL, nullable),  ← who made it (migration d8f2b4c6e1a3): its creator or the GM may delete it; NULL = the GM / made before T3
   created_at, updated_at
   -- What players see is content_grants (type 'npc'; sections identity/appearance/personality/backstory/whereabouts/stats)
+
+organizations                        ← councils, guilds, cults (migration 1b22e296f434; docs/systems/organizations.md)
+  id, world_id (FK→worlds CASCADE), name (String(200)),
+  org_type (String(100), free text), status (String(20): active | disbanded | secret | unknown | NULL — checked by the API),
+  image_path (the emblem), summary, description, goals, beliefs, methods (Text),
+  gm_notes (GM only),
+  created_by_user_id (FK→users SET NULL, nullable),  ← the player who made it from their sheet (migration 0253a1527920); NULL = the GM
+  created_at, updated_at
+  -- What players see is content_grants (type 'organization'; sections details/beliefs/members)
+
+organization_members                 ← who belongs to it (migration 6410e4ffc032); read ONLY via organizations/members.py
+  id, organization_id (FK→organizations CASCADE),
+  npc_id (FK→npcs CASCADE, nullable), character_id (FK→characters CASCADE, nullable)  ← CHECK: exactly one of the two
+  role (String(200), free text), is_secret (Boolean, default false), gm_note (Text, GM only),
+  position (Integer — the GM's order; never returned),
+  created_by_user_id (FK→users SET NULL, nullable),  ← who added it (migration 0253a1527920)
+  created_at, updated_at
+  UNIQUE(organization_id, npc_id), UNIQUE(organization_id, character_id)
+
+organization_locations               ← its places (migration 996f9cca72c7); an organization starting point's location link (anchors.py)
+  id, organization_id (FK→organizations CASCADE), location_id (FK→locations CASCADE),
+  description ("Headquarters"), created_by_user_id (FK→users SET NULL, nullable), created_at
+  UNIQUE(organization_id, location_id)
+
+organization_timeline_events         ← the events it was part of (same migration, same path)
+  id, organization_id (FK→organizations CASCADE), event_id (FK→timeline_events CASCADE),
+  description, created_by_user_id (FK→users SET NULL, nullable), created_at
+  UNIQUE(organization_id, event_id)
 
 npc_relationships                    ← NPC-to-NPC named relationships (anchors.py): made from a, listed on BOTH a and b (symmetric)
   id, npc_a_id (FK→npcs CASCADE), npc_b_id (FK→npcs CASCADE),
@@ -453,6 +481,7 @@ Every upload goes through `shared/file_storage.py` (its `UploadKind` rows are th
 uploads/characters/{character_id}/uuid.ext          ← character portraits
 uploads/maps/{world_id}/{location_id}/uuid.ext      ← location map images (migrated worlds kept their campaign's id)
 uploads/npcs/{world_id}/{npc_id}/uuid.ext           ← NPC portraits
+uploads/organizations/{world_id}/{organization_id}/uuid.ext ← organization emblems
 uploads/sessions/{campaign_id}/{session_id}/uuid.ext ← session images
 uploads/music/{characters/<id> | npcs/<world_id>/<id> | sessions/<campaign_id>/<id>}/uuid.ext ← uploaded theme audio
 ```

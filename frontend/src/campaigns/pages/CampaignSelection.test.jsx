@@ -291,7 +291,7 @@ describe('CampaignSelection — invitations (consent step, post-deploy T2)', () 
 });
 
 describe('CampaignSelection — delete world', () => {
-  const EMPTY = { name: 'Yaara', campaigns: 0, npcs: 4, locations: 2, maps: 1, timeline_events: 0 };
+  const EMPTY = { name: 'Yaara', campaigns: 0, npcs: 4, organizations: 3, locations: 2, maps: 1, timeline_events: 0 };
 
   it('offers Delete World only on the GM\'s own worlds', async () => {
     worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });

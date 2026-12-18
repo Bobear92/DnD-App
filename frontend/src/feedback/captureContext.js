@@ -4,7 +4,7 @@
 // sender's access and resolves the names itself (backend feedback/service.py) — an id here is a hint, never trusted.
 // `context` is the rest: where they were and on what. Never record content here (no message bodies, no form fields):
 // the server builds the snapshot of what was on screen (T5) from the record id the page names (npc / location /
-// session / character). `context.recent` is the last failed calls and script errors (lib/recentErrors.js).
+// organization / session / character). `context.recent` is the last failed calls and script errors (lib/recentErrors.js).
 
 import { matchPath } from 'react-router-dom';
 import { recentErrors } from '@/lib/recentErrors';
@@ -23,6 +23,7 @@ const ID_PATTERNS = [
   '/worlds/:worldId/campaigns/:campaignId/characters/:characterId',
   '/:scope/:scopeId/npcs/:npcId',
   '/:scope/:scopeId/locations/:locationId',
+  '/:scope/:scopeId/organizations/:organizationId',
   '/campaigns/:campaignId/sessions/:sessionId',
   '/worlds/:worldId',
   '/campaigns/:campaignId/characters/:characterId',
@@ -32,7 +33,7 @@ const ID_PATTERNS = [
 /** URL param → payload key. `record` ids name the record on screen, for the server-built snapshot. */
 const PARAM_KEYS = {
   worldId: 'world_id', campaignId: 'campaign_id', characterId: 'character_id',
-  npcId: 'npc_id', locationId: 'location_id', sessionId: 'session_id',
+  npcId: 'npc_id', locationId: 'location_id', organizationId: 'organization_id', sessionId: 'session_id',
 };
 
 export function idsFromPath(pathname) {

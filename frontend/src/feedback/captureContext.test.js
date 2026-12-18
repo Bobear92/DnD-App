@@ -10,7 +10,7 @@ const win = {
 };
 const campaign = { id: 7, world_id: 3, userRole: 'player' };
 
-const NONE = { world_id: null, campaign_id: null, character_id: null, npc_id: null, location_id: null, session_id: null };
+const NONE = { world_id: null, campaign_id: null, character_id: null, npc_id: null, location_id: null, organization_id: null, session_id: null };
 const ids = (some) => ({ ...NONE, ...some });
 
 describe('idsFromPath', () => {
@@ -30,6 +30,8 @@ describe('idsFromPath', () => {
   it('names the record on screen for the snapshot: NPC, location, session — from a world or a campaign', () => {
     expect(idsFromPath('/worlds/3/npcs/9')).toEqual(ids({ world_id: 3, npc_id: 9 }));
     expect(idsFromPath('/campaigns/7/npcs/9')).toEqual(ids({ campaign_id: 7, npc_id: 9 }));
+    expect(idsFromPath('/worlds/3/organizations/6')).toEqual(ids({ world_id: 3, organization_id: 6 }));
+    expect(idsFromPath('/campaigns/7/organizations/6')).toEqual(ids({ campaign_id: 7, organization_id: 6 }));
     expect(idsFromPath('/worlds/3/locations/4')).toEqual(ids({ world_id: 3, location_id: 4 }));
     expect(idsFromPath('/campaigns/7/locations/4')).toEqual(ids({ campaign_id: 7, location_id: 4 }));
     expect(idsFromPath('/campaigns/7/sessions/12')).toEqual(ids({ campaign_id: 7, session_id: 12 }));

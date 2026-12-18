@@ -2,8 +2,8 @@
 (docs/tickets/player-legend-editing.md, re-grilled GO 2026-12-11; docs/systems/worlds-and-visibility.md).
 
 A player creates world content only from a starting point they own: their own character (not a frozen older version,
-not in an ended campaign) or an NPC they can edit (their legend). The GM may use any starting point. From one they
-create a piece, link one that already exists, or unlink one. Each starting point is a row of `ANCHORS`: who may
+not in an ended campaign), an NPC they can edit (their legend) or an organization they can edit. The GM may use any
+starting point. From one they create a piece, link one that already exists, or unlink one. Each starting point is a row of `ANCHORS`: who may
 manage it, whose sharing the new piece copies, and — per content type — the table that links them.
 
 What a create does, for every row and every type (`create_from_anchor`):
@@ -14,7 +14,8 @@ What a create does, for every row and every type (`create_from_anchor`):
 Linking an existing piece grants nothing: the player must already see it.
 
 Adding a content type = a `CREATABLE` entry (its hooks point at the type's own service) + a `LinkSpec` in every row of
-`ANCHORS` (tests/test_anchors.py checks both). Adding a starting point = an `ANCHORS` row. If either needs more than that, stop: the abstraction is not finished.
+`ANCHORS` (tests/test_anchors.py checks both). Adding a starting point = an `ANCHORS` row. If either needs more than that,
+stop: the abstraction is not finished. A type a starting point links by other means is declared in `linked_elsewhere`.
 """
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Set, Tuple
@@ -24,7 +25,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from gm.campaigns.campaign_tools.locations.models import LocationNPC
-from gm.campaigns.campaign_tools.npcs.models import NPC, NPCRelationship
+from gm.campaigns.campaign_tools.npcs.models import NPCRelationship
+from gm.campaigns.campaign_tools.organizations.models import (
+    OrganizationLocation, OrganizationMember, OrganizationTimelineEvent,
+)
 from gm.campaigns.campaign_tools.timeline.models import TimelineEventNPC
 from gm.campaigns.models import Campaign
 from gm.worlds.access import world_of_campaign, world_role
@@ -61,6 +65,9 @@ class LinkSpec:
     # A link between two pieces of the same type that reads both ways (an NPC relationship, Robert 2026-12-12): it lists
     # on both ends, either end may remove it, and the reverse of an existing link is "already linked".
     symmetric: bool = False
+    # Only a create goes through here; reading, linking an existing piece and unlinking have their own rules elsewhere
+    # (→ 404 here). Says where and why.
+    create_only: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -68,6 +75,8 @@ class AnchorSpec:
     label: str
     resolve: Callable[[Session, int, int], AnchorAccess]
     links: Dict[str, LinkSpec] = field(default_factory=dict)
+    # Creatable types this starting point deliberately does not link here: type → where that link lives and why.
+    linked_elsewhere: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -116,19 +125,23 @@ def _character_access(db: Session, character_id: int, user_id: int) -> AnchorAcc
     )
 
 
-def _npc_access(db: Session, npc_id: int, user_id: int) -> AnchorAccess:
-    world_id = db.query(NPC.world_id).filter(NPC.id == npc_id).scalar()
-    if world_id is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"NPC {npc_id} not found")
-    role = world_role(db, world_id, user_id)
-    if role is None:
-        raise _forbidden("This NPC is not visible to you")
-    view = content_view(db, user_id, world_id, "npc", role)
-    return AnchorAccess(
-        world_id=world_id, is_gm=view.is_gm, can_read=view.can_see(npc_id), can_manage=view.can_edit(npc_id),
-        grantees=lambda: piece_grantees(db, world_id, "npc", npc_id),
-        refusal="You cannot edit this NPC",
-    )
+def _piece_access(content_type: str) -> Callable[[Session, int, int], AnchorAccess]:
+    """A starting point that is itself a shared piece (an NPC, an organization): whoever may edit it manages it."""
+    def resolve(db: Session, piece_id: int, user_id: int) -> AnchorAccess:
+        spec = get_type(content_type)
+        world_id = spec.world_of(db, piece_id)
+        if world_id is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"This {spec.label} was not found")
+        role = world_role(db, world_id, user_id)
+        if role is None:
+            raise _forbidden(f"This {spec.label} is not visible to you")
+        view = content_view(db, user_id, world_id, content_type, role)
+        return AnchorAccess(
+            world_id=world_id, is_gm=view.is_gm, can_read=view.can_see(piece_id), can_manage=view.can_edit(piece_id),
+            grantees=lambda: piece_grantees(db, world_id, content_type, piece_id),
+            refusal=f"You cannot edit this {spec.label}",
+        )
+    return resolve
 
 
 def _location_service():
@@ -143,6 +156,11 @@ def _timeline_service():
 
 def _npc_service():
     from gm.campaigns.campaign_tools.npcs import service  # lazy, like the location service
+    return service
+
+
+def _organization_service():
+    from gm.campaigns.campaign_tools.organizations import service  # lazy, like the location service
     return service
 
 
@@ -171,7 +189,17 @@ CREATABLE: Dict[str, CreatableType] = {
         prepare=lambda db, world_id, values, user_id, is_gm: _npc_service().quick_create_values(values),
         summary=lambda db, piece, user_id, role: _npc_service().link_summary(db, piece, user_id, role),
     ),
+    # "The gang I founded": made from a character sheet only (Robert, 2026-12-18); the character becomes a member.
+    "organization": CreatableType(
+        quick_fields=("name",), name_field="name",
+        player_delete_refusal=lambda db, piece, user_id: _organization_service().player_delete_refusal(
+            db, piece, user_id),
+        delete=lambda db, world_id, content_id, user_id: _organization_service().delete_organization(
+            db, world_id, content_id, user_id),
+    ),
 }
+
+_MEMBERS = "organization_members, read and managed only in organizations/members.py: "
 
 ANCHORS: Dict[str, AnchorSpec] = {
     "character": AnchorSpec(
@@ -184,11 +212,15 @@ ANCHORS: Dict[str, AnchorSpec] = {
                                        creator_col="created_by_user_id"),
             "npc": LinkSpec(CharacterNpc, anchor_col="character_id", content_col="npc_id",
                             creator_col="created_by_user_id"),
+            "organization": LinkSpec(OrganizationMember, anchor_col="character_id", content_col="organization_id",
+                                     description_col="role", creator_col="created_by_user_id",
+                                     create_only=_MEMBERS + "a member can be secret, and a player never joins an "
+                                                            "existing organization by themselves"),
         },
     ),
     "npc": AnchorSpec(
         label="NPC",
-        resolve=_npc_access,
+        resolve=_piece_access("npc"),
         links={
             "location": LinkSpec(LocationNPC, anchor_col="npc_id", content_col="location_id",
                                  creator_col="created_by_user_id"),
@@ -200,21 +232,36 @@ ANCHORS: Dict[str, AnchorSpec] = {
             "npc": LinkSpec(NPCRelationship, anchor_col="npc_a_id", content_col="npc_b_id",
                             description_col="relationship_type", creator_col="created_by_user_id", symmetric=True),
         },
+        linked_elsewhere={"organization": _MEMBERS + "a player makes one from their character sheet only"},
+    ),
+    # A council's headquarters and founding event. The location's and the event's pages list it back
+    # (organizations/links.py).
+    "organization": AnchorSpec(
+        label="organization",
+        resolve=_piece_access("organization"),
+        links={
+            "location": LinkSpec(OrganizationLocation, anchor_col="organization_id", content_col="location_id",
+                                 creator_col="created_by_user_id"),
+            "timeline_event": LinkSpec(OrganizationTimelineEvent, anchor_col="organization_id", content_col="event_id",
+                                       creator_col="created_by_user_id"),
+        },
+        linked_elsewhere={"npc": _MEMBERS + "a member can be secret, and only the GM manages members",
+                          "organization": "nowhere yet: ally and rival links are deferred (docs/tickets/organizations.md)"},
     ),
 }
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _spec(anchor_type: str, content_type: str) -> Tuple[AnchorSpec, LinkSpec, CreatableType]:
+def _spec(anchor_type: str, content_type: str, creating: bool = False) -> Tuple[AnchorSpec, LinkSpec, CreatableType]:
     anchor = ANCHORS.get(anchor_type)
     if anchor is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown starting point '{anchor_type}'")
     link = anchor.links.get(content_type)
     creatable = CREATABLE.get(content_type)
-    if link is None or creatable is None:
+    if link is None or creatable is None or (link.create_only and not creating):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                            detail=f"A {anchor.label} cannot be linked to a '{content_type}'")
+                            detail=f"This {anchor.label} cannot be linked to a '{content_type}'")
     return anchor, link, creatable
 
 
@@ -239,7 +286,7 @@ def _player_unlink_refusal(db: Session, link: LinkSpec, row, piece, creatable: C
 
 def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: str, view, access: AnchorAccess,
           user_id: int) -> dict:
-    player_may = (access.can_manage and not access.is_gm
+    player_may = (access.can_manage and not access.is_gm and not link.create_only
                   and _player_unlink_refusal(view.db, link, row, piece, creatable, user_id) is None)
     return {
         "id": row.id,
@@ -251,7 +298,7 @@ def _item(link: LinkSpec, row, piece, creatable: CreatableType, content_type: st
         "can_edit": view.can_edit(piece.id),
         # The GM removes any link (the piece stays); a player only their own to a piece that is purely theirs, and
         # that deletes it.
-        "can_unlink": (access.can_manage and access.is_gm) or player_may,
+        "can_unlink": (access.can_manage and access.is_gm and not link.create_only) or player_may,
         "unlink_deletes": player_may,
         "created_at": row.created_at,
     }
@@ -281,7 +328,7 @@ def list_links(db: Session, anchor_type: str, anchor_id: int, content_type: str,
 def create_from_anchor(db: Session, anchor_type: str, anchor_id: int, content_type: str, fields: dict,
                        link_description: Optional[str], user_id: int) -> dict:
     """Make a new piece from the starting point and link it (see the module docstring for everything it does)."""
-    anchor, link, creatable = _spec(anchor_type, content_type)
+    anchor, link, creatable = _spec(anchor_type, content_type, creating=True)
     access = _manager(db, anchor, anchor_id, user_id)
     extra = sorted(set(fields) - set(creatable.quick_fields))
     if extra:

@@ -110,6 +110,7 @@ class WorldDeletePreview(BaseModel):
     npcs: int
     locations: int
     maps: int
+    organizations: int
     timeline_events: int
 
 
@@ -118,7 +119,7 @@ class WorldDeletePreview(BaseModel):
 class AnchoredCreate(BaseModel):
     """A quick create from a starting point: only the fields `anchors.CREATABLE` names for the type (a location: its
     name), and how it is linked ("born here"). The rest is filled in on the piece's own page."""
-    name: Optional[str] = Field(None, min_length=1, max_length=200)  # a location
+    name: Optional[str] = Field(None, min_length=1, max_length=200)  # a location, an NPC, an organization
     title: Optional[str] = Field(None, min_length=1, max_length=500)  # an event: its title and date
     era_id: Optional[int] = None
     year: Optional[int] = None

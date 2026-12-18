@@ -1,9 +1,10 @@
 import { createApiClient } from '@/lib/apiClient';
 import { API_BASE } from '@/lib/api';
 
-// World content made from / linked to a STARTING POINT — a character, or an NPC the reader can edit
+// World content made from / linked to a STARTING POINT — a character, or an NPC or organization the reader can edit
 // (backend gm/worlds/anchors.py; docs/systems/worlds-and-visibility.md). One path for every starting point and every
-// content type: `anchorType` is 'character' | 'npc', `contentType` 'location' | 'timeline_event' (NPCs in T5).
+// content type: `anchorType` is 'character' | 'npc' | 'organization', `contentType` 'location' | 'timeline_event' | 'npc'
+// (an organization's NPCs are its members: organizationService).
 // Each item: { id (the link), content_type, content_id, name, summary, description, can_edit, can_unlink,
 // unlink_deletes }.
 const api = createApiClient(`${API_BASE}/anchors`, { headers: { 'Content-Type': 'application/json' } });

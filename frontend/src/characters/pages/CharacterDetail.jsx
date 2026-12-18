@@ -77,6 +77,7 @@ import InspirationCard from '@/characters/components/combat/InspirationCard';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useContentScope } from '@/shared/contentScope';
 import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
+import { PersonOrganizations } from '@/organizations/MembershipBlock';
 import { useAuth } from '../../auth/AuthContext';
 import {
   ArtificerSheet,
@@ -1066,6 +1067,13 @@ export default function CharacterDetail() {
               {/* Events in the character's story ("born, 12 AR") — the same block, dated in an era the reader sees. */}
               <LinkedContentBlock key={`character-${character.id}-timeline_event`} anchorType="character"
                 anchorId={character.id} contentType="timeline_event" canManage={showEditable} />
+
+              {/* The organizations the character belongs to. Only the GM manages them; the owner may make a new
+                  one (its first member is this character) and also sees a secret one,
+                  marked Secret (docs/systems/organizations.md). */}
+              <PersonOrganizations key={`character-${character.id}-organizations`} personType="character"
+                personId={character.id} canManage={isGm && !playerView && !frozen} canCreate={showEditable}
+                preview={isGm && playerView} />
               </>)}
 
               {narrativeSubTab === 'notes' && (<>

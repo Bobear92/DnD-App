@@ -83,22 +83,28 @@ const fieldValue = (field, raw) => {
 const EMPTY_FORM = { fields: {}, description: '', existingId: '' };
 
 /**
- * World content linked to a STARTING POINT — a character sheet or an NPC (backend gm/worlds/anchors.py): the list,
- * Create new (a quick create, then edit on its page), Link existing and Unlink. The ONE block both pages use; there is
+ * World content linked to a STARTING POINT — a character sheet, an NPC or an organization (backend
+ * gm/worlds/anchors.py): the list, Create new (a quick create, then edit on its page), Link existing and Unlink. The
+ * ONE block all of those pages use; there is
  * never a second create form per type.
  *
  * The X: for the GM it removes the link (the piece stays); for a player it shows only on their own link to a piece only
  * they have worked on, and deletes that piece after a confirm (`unlink_deletes`). The server decides both.
  *
- * Props: anchorType 'character' | 'npc'; anchorId; contentType (a LINKED_TYPES key); canManage — the reader may
- * create / link / unlink here (the server enforces it; this only hides the controls).
+ * Props: anchorType 'character' | 'npc' | 'organization'; anchorId; contentType (a LINKED_TYPES key); canManage — the reader may
+ * create / link / unlink here (the server enforces it; this only hides the controls); linkPlaceholder — optional, an
+ * example of "how it is linked" that fits this page better than the type's own; onLinksChange(links) — optional, told
+ * the list once it has loaded and after every change (pass a stable function).
  */
-export default function LinkedContentBlock({ anchorType, anchorId, contentType, canManage }) {
+export default function LinkedContentBlock({
+  anchorType, anchorId, contentType, canManage, linkPlaceholder, onLinksChange,
+}) {
   const config = LINKED_TYPES[contentType];
   const { scope, basePath, isGm } = useContentScope();
   // The select fields' choices; null until loaded (a type without loadOptions has none to load).
   const [options, setOptions] = useState(config.loadOptions ? null : {});
   const [links, setLinks] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [mode, setMode] = useState(null); // null | 'create' | 'link'
   const [form, setForm] = useState(EMPTY_FORM);
   const [candidates, setCandidates] = useState(null);
@@ -108,10 +114,12 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
   useEffect(() => {
     let cancelled = false;
     anchorService.list(anchorType, anchorId, contentType)
-      .then(list => { if (!cancelled) setLinks(list); })
+      .then(list => { if (!cancelled) { setLinks(list); setLoaded(true); } })
       .catch(() => { if (!cancelled) setLinks([]); });
     return () => { cancelled = true; };
   }, [anchorType, anchorId, contentType]);
+
+  useEffect(() => { if (loaded) onLinksChange?.(links); }, [loaded, links, onLinksChange]);
 
   useEffect(() => {
     if (!config.loadOptions || !canManage || !scope) return undefined;
@@ -290,7 +298,7 @@ export default function LinkedContentBlock({ anchorType, anchorId, contentType, 
           )}
           <div className="space-y-1">
             <Label className="text-xs" htmlFor={`link-desc-${contentType}`}>How it is linked (optional)</Label>
-            <Input id={`link-desc-${contentType}`} value={form.description} placeholder={config.linkPlaceholder}
+            <Input id={`link-desc-${contentType}`} value={form.description} placeholder={linkPlaceholder ?? config.linkPlaceholder}
               className="h-8 text-sm" onChange={e => setForm(s => ({ ...s, description: e.target.value }))} />
           </div>
           {mode === 'create' && (

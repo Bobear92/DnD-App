@@ -89,6 +89,19 @@ describe('LinkedContentBlock', () => {
     expect(anchorService.create).toHaveBeenCalledWith('character', 4, 'location', { name: 'Ashford' }, 'Home');
   });
 
+  it('tells the page its list once loaded and after a change, with the page\'s own example text', async () => {
+    const onLinksChange = vi.fn();
+    anchorService.unlink.mockResolvedValue();
+    renderBlock({ anchorType: 'organization', onLinksChange, linkPlaceholder: 'e.g. Headquarters' });
+    expect(onLinksChange).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('link-existing-location'));
+    expect(screen.getByPlaceholderText('e.g. Headquarters')).toBeInTheDocument();
+    await waitFor(() => expect(onLinksChange).toHaveBeenLastCalledWith([LINK]));
+    fireEvent.click(await screen.findByTestId('unlink-location-1'));
+    await waitFor(() => expect(onLinksChange).toHaveBeenLastCalledWith([]));
+    expect(onLinksChange).toHaveBeenCalledTimes(2);
+  });
+
   it('asks "Do you mean …?" with what the reader can see, and links that one instead', async () => {
     anchorService.linkExisting.mockResolvedValue({ ...LINK, id: 3, content_id: 11, name: 'Mill Creek',
       description: null, can_edit: false });

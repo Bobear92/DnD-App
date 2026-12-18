@@ -189,6 +189,7 @@ ALL_NPC_SECTIONS = ["identity", "appearance", "personality", "backstory", "where
 ALL_SECTIONS = {
     "npc": ALL_NPC_SECTIONS,
     "location": ["details", "lore", "environment", "adventure"],
+    "organization": ["details", "beliefs", "members"],
     "map": [],
     "pin": ["description"],
     "era": [],

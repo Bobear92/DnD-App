@@ -8,7 +8,7 @@
   - TestFeedbackListFieldRoundTrip: every field written comes back on the LIST.
   - TestScreenshots (T4): the sender attaches ≤ 3 images (5 MB, images only) to their own report; Delete removes the
     files; they survive the report's world/campaign delete.
-  - TestSnapshot (T5): the page's record (character / NPC / location / session) as the sender reads it, never with
+  - TestSnapshot (T5): the page's record (character / NPC / location / organization / session) as the sender reads it, never with
     gm_notes / personal_notes; none for a record they cannot see; the list carries only its summary.
 """
 import os
@@ -352,6 +352,20 @@ class TestSnapshot:
         # No world on the report (the sender can see none) → no location snapshot either
         h_out, _ = make_user(client, 5)
         assert _full(client, table, _sent(client, h_out, world_id=table["world"], location_id=loc))["snapshot"] is None
+
+    def test_organization_snapshot_as_the_sender_reads_it(self, client, table):
+        org = client.post(f"/api/gm/worlds/{table['world']}/organizations",
+                          json={"name": "Ashen Hand", "summary": "Rebels", "goals": "Burn the keep", "gm_notes": "doomed"},
+                          headers=table["h_gm"]).json()["id"]
+        ids = {"campaign_id": table["campaign"], "organization_id": org}
+        assert _full(client, table, _sent(client, table["h_p"], **ids))["snapshot"] is None  # not shared yet
+        share_with_campaign(client, table["h_gm"], "organization", org, table["campaign"], sections=["details"])
+        snap = _full(client, table, _sent(client, table["h_p"], **ids))["snapshot"]
+        assert (snap["type"], snap["id"], snap["name"]) == ("organization", org, "Ashen Hand")
+        assert snap["data"]["summary"] == "Rebels" and "Burn the keep" not in str(snap)
+        gm_snap = _full(client, table, _sent(client, table["h_gm"], **ids))["snapshot"]
+        assert gm_snap["data"]["goals"] == "Burn the keep"
+        assert "doomed" not in str(gm_snap) and "gm_notes" not in _keys_anywhere(gm_snap)
 
     def test_session_snapshot(self, client, table):
         s = client.post(f"/api/gm/campaigns/{table['campaign']}/sessions",

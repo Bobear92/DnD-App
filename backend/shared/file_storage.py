@@ -72,6 +72,8 @@ CHARACTER_IMAGE = UploadKind("characters", 10, content_types=_IMAGE_TYPES,
                              type_error="Only JPEG, PNG, and WebP images are allowed")
 NPC_IMAGE = UploadKind("npcs", 10, content_types=_IMAGE_TYPES,
                        type_error="Only JPEG, PNG, and WebP images are allowed")
+ORGANIZATION_IMAGE = UploadKind("organizations", 10, content_types=_IMAGE_TYPES,
+                                type_error="Only JPEG, PNG, and WebP images are allowed")
 MAP_IMAGE = UploadKind("maps", 100, content_types=_IMAGE_TYPES,
                        type_error="Only JPEG, PNG, and WebP images are allowed")
 SESSION_IMAGE = UploadKind("sessions", 10, content_types=_IMAGE_TYPES | {"image/gif"},

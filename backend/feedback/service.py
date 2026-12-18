@@ -23,6 +23,8 @@ from gm.campaigns.campaign_tools.locations import service as locations_service
 from gm.campaigns.campaign_tools.locations.schemas import LocationResponse
 from gm.campaigns.campaign_tools.npcs import service as npcs_service
 from gm.campaigns.campaign_tools.npcs.schemas import NPCResponse
+from gm.campaigns.campaign_tools.organizations import service as organizations_service
+from gm.campaigns.campaign_tools.organizations.schemas import OrganizationResponse
 from gm.campaigns.campaign_tools.session_notes import service as sessions_service
 from gm.campaigns.campaign_tools.session_notes.schemas import SessionNoteResponse
 from players.characters import service as characters_service
@@ -71,8 +73,8 @@ def strip_private(value):
 def build_snapshot(db: Session, data: FeedbackCreate, user: User, world: World | None,
                    campaign: Campaign | None) -> dict | None:
     """The one record the page showed, as `user` reads it: {type, id, name, data}; None when there is none or they may
-    not read it. Most specific first — an NPC, location or session page also names its campaign / world in the URL.
-    A location is read in the report's resolved world and a session in its resolved campaign, never a client-sent one."""
+    not read it. Most specific first — an NPC, location, organization or session page also names its campaign / world in the URL.
+    A location or organization is read in the report's resolved world and a session in its resolved campaign, never a client-sent one."""
     readers = []
     if data.npc_id:
         readers.append(("npc", data.npc_id, NPCResponse, "name",
@@ -80,6 +82,9 @@ def build_snapshot(db: Session, data: FeedbackCreate, user: User, world: World |
     if data.location_id and world is not None:
         readers.append(("location", data.location_id, LocationResponse, "name",
                         lambda: locations_service.get_location_by_id(db, world.id, data.location_id, user.id)))
+    if data.organization_id and world is not None:
+        readers.append(("organization", data.organization_id, OrganizationResponse, "name",
+                        lambda: organizations_service.get_organization(db, world.id, data.organization_id, user.id)))
     if data.session_id and campaign is not None:
         readers.append(("session", data.session_id, SessionNoteResponse, "title",
                         lambda: sessions_service.get_session(db, campaign.id, data.session_id, user.id)))
