@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Plus, Trash2, CalendarDays, ToggleLeft, ToggleRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -434,8 +435,10 @@ export default function CalendarTab({ scope, isGm }) {
     try {
       const updated = await settingsService.updateMonth(scope, monthId, data);
       setCalendar(c => ({ ...c, months: c.months.map(m => m.id === monthId ? updated : m) }));
+      return true;
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to update month');
+      return false;
     }
   };
 
@@ -832,67 +835,107 @@ export default function CalendarTab({ scope, isGm }) {
 // ── Month row (defined after main to keep file readable) ───────────────────────
 
 function MonthRow({ month, seasons, isGm, onUpdate, onDelete }) {
-  const [name, setName] = useState(month.name ?? '');
-  const [seasonId, setSeasonId] = useState(
-    month.season_id != null ? String(month.season_id) : '__none__'
-  );
+  const [draft, setDraft] = useState({
+    name: month.name ?? '',
+    season_id: month.season_id != null ? String(month.season_id) : '__none__',
+    description: month.description ?? '',
+    gm_notes: month.gm_notes ?? '',
+  });
+  const [open, setOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const hasText = !!(month.description || month.gm_notes);
+  const label = monthLabel(month);
+
+  const set = (key, value) => { setDraft(d => ({ ...d, [key]: value })); setDirty(true); };
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await onUpdate({
-        name: name.trim() || null,
-        season_id: seasonId !== '__none__' ? Number(seasonId) : null,
+      const saved = await onUpdate({
+        name: draft.name.trim() || null,
+        season_id: draft.season_id !== '__none__' ? Number(draft.season_id) : null,
+        description: draft.description.trim() || null,
+        gm_notes: draft.gm_notes.trim() || null,
       });
-      setDirty(false);
+      if (saved) setDirty(false); // a failed save keeps the text and the button
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="flex items-center gap-3 py-1.5">
-      <span className="text-xs text-muted-foreground w-8 shrink-0 text-right">
-        {month.order_index}
-      </span>
-      <Input
-        className="h-8 text-sm"
-        placeholder={`Month ${month.order_index}`}
-        value={name}
-        onChange={e => { setName(e.target.value); setDirty(true); }}
-        disabled={!isGm}
-      />
-      <Select
-        value={seasonId}
-        onValueChange={v => { setSeasonId(v); setDirty(true); }}
-        disabled={!isGm}
-      >
-        <SelectTrigger className="h-8 w-36 text-sm">
-          <SelectValue placeholder="Season" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="__none__">— No season —</SelectItem>
-          {seasons.map(s => (
-            <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {isGm && dirty && (
-        <Button size="sm" onClick={handleSave} disabled={saving}>
-          {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Save'}
-        </Button>
+    <div className="py-1.5" data-testid={`month-${month.order_index}`}>
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-muted-foreground w-8 shrink-0 text-right">
+          {month.order_index}
+        </span>
+        <Input
+          className="h-8 text-sm"
+          placeholder={`Month ${month.order_index}`}
+          value={draft.name}
+          onChange={e => set('name', e.target.value)}
+          disabled={!isGm}
+        />
+        <Select value={draft.season_id} onValueChange={v => set('season_id', v)} disabled={!isGm}>
+          <SelectTrigger className="h-8 w-36 text-sm">
+            <SelectValue placeholder="Season" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">— No season —</SelectItem>
+            {seasons.map(s => (
+              <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {(isGm || month.description) && (
+          <Button size="sm" variant="ghost" className={cn('h-7 px-2 text-xs shrink-0', hasText && 'text-primary')}
+            aria-expanded={open} aria-label={`Notes of ${label}`} onClick={() => setOpen(o => !o)}>
+            {open ? <ChevronDown className="w-3.5 h-3.5 mr-1" /> : <ChevronRight className="w-3.5 h-3.5 mr-1" />}
+            Notes
+          </Button>
+        )}
+        {isGm && dirty && (
+          <Button size="sm" onClick={handleSave} disabled={saving}>
+            {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Save'}
+          </Button>
+        )}
+        {isGm && onDelete && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-destructive hover:text-destructive h-7 w-7 p-0 shrink-0"
+            aria-label={`Delete ${label}`}
+            onClick={() => onDelete(month.id)}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </Button>
+        )}
+      </div>
+
+      {open && !isGm && (
+        <p className="ml-11 mt-2 text-sm text-muted-foreground whitespace-pre-wrap">{month.description}</p>
       )}
-      {isGm && onDelete && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-destructive hover:text-destructive h-7 w-7 p-0 shrink-0"
-          onClick={() => onDelete(month.id)}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </Button>
+      {open && isGm && (
+        <div className="ml-11 mt-2 mb-3 space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor={`month-description-${month.id}`} className="text-xs">
+              Description <span className="font-normal text-muted-foreground">(your players can read this)</span>
+            </Label>
+            <Textarea id={`month-description-${month.id}`} rows={3} className="text-sm"
+              placeholder="Festivals, weather, traditions…"
+              value={draft.description} onChange={e => set('description', e.target.value)} />
+          </div>
+          <div className="rounded-md border border-amber-500/40 p-3 space-y-2">
+            <Label htmlFor={`month-gm-notes-${month.id}`}
+              className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">
+              GM Notes — Private
+            </Label>
+            <Textarea id={`month-gm-notes-${month.id}`} rows={3} className="text-sm focus-visible:ring-amber-400"
+              placeholder="Private notes…"
+              value={draft.gm_notes} onChange={e => set('gm_notes', e.target.value)} />
+          </div>
+        </div>
       )}
     </div>
   );

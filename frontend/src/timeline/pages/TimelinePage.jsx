@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import {
   Loader2, Plus, Trash2, Clock, EyeOff, ArrowUp, ArrowDown, ArrowUpDown,
-  ChevronDown, ChevronRight, Scroll, MoveRight, Users, CalendarDays, History,
+  ChevronDown, ChevronLeft, ChevronRight, Scroll, MoveRight, Users, CalendarDays, History,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared/contentScope';
@@ -23,6 +23,7 @@ import RevealControl from '@/shared/components/RevealControl';
 import VisibilityButton from '@/shared/components/VisibilityButton';
 import RevisionHistory from '@/shared/components/RevisionHistory';
 import { DATE_QUALIFIERS, dateQualifierPrefix } from '../dateQualifier';
+import { asPlayersSee, groupByDate, layoutTimeline, placeableEvents, spanEnd } from '../timelineLayout';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -76,65 +77,244 @@ function EraDateList({ eraDates, qualifier }) {
   );
 }
 
-function EndDateLabel({ event, eras, calendarMonths }) {
+// The end date in words, falling back to the start's era / year / month; null when the event has no end.
+function endDateText(event, eras, calendarMonths) {
   const hasEndDate = event.end_day != null || event.end_month_order != null
     || event.end_year != null || event.end_era_id != null;
   if (!hasEndDate) return null;
 
-  const effectiveEndEraId = event.end_era_id ?? event.era_id;
-  const effectiveEndYear = event.end_year ?? event.year;
-  const effectiveEndMonth = event.end_month_order ?? event.month_order;
-
-  const endEra = eras.find(e => e.id === effectiveEndEraId);
-  const monthEntry = calendarMonths?.find(m => m.order_index === effectiveEndMonth);
-  const monthLabel = monthEntry
-    ? (monthEntry.name || `Month ${effectiveEndMonth}`)
-    : (effectiveEndMonth != null ? `Month ${effectiveEndMonth}` : null);
-
-  const hasMonthOrDay = monthLabel != null || event.end_day != null;
-
-  if (hasMonthOrDay) {
-    const label = formatDayLabel(monthLabel, event.end_day) || '?';
-    return (
-      <span className="text-xs text-muted-foreground flex flex-col items-center gap-0.5">
-        <ArrowDown className="w-3 h-3 shrink-0" />
-        <span className="italic">{label}</span>
-      </span>
-    );
+  const endMonth = event.end_month_order ?? event.month_order;
+  const monthEntry = calendarMonths?.find(m => m.order_index === endMonth);
+  const monthLabel = endMonth != null ? (monthEntry?.name || `Month ${endMonth}`) : null;
+  if (monthLabel != null || event.end_day != null) {
+    return { text: formatDayLabel(monthLabel, event.end_day) || '?', isDetail: true };
   }
 
-  const parts = [];
-  if (effectiveEndYear != null) parts.push(effectiveEndYear.toLocaleString());
-  if (endEra) parts.push(endEra.abbreviation);
+  const endYear = event.end_year ?? event.year;
+  const endEra = eras.find(e => e.id === (event.end_era_id ?? event.era_id));
+  const parts = [endYear?.toLocaleString(), endEra?.abbreviation].filter(Boolean);
+  return { text: parts.join(' ') || '?', isDetail: false };
+}
 
+function EndDateLabel({ event, eras, calendarMonths }) {
+  const end = endDateText(event, eras, calendarMonths);
+  if (!end) return null;
   return (
     <span className="text-xs text-muted-foreground flex flex-col items-center gap-0.5">
       <ArrowDown className="w-3 h-3 shrink-0" />
-      <span>{parts.join(' ') || '?'}</span>
+      <span className={cn(end.isDetail && 'italic')}>{end.text}</span>
     </span>
+  );
+}
+
+// An event's text on its card: all of it (Robert, 2026-12-21 — never cut to a snippet), with the writer's line breaks
+// and spacing. Cards left of the line are right-aligned, which is unreadable for paragraphs, so longer text is not.
+function EventText({ text }) {
+  if (!text) return null;
+  const isLong = text.includes('\n') || text.length > 160;
+  return (
+    <p className={cn('text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words', isLong && 'text-left')}>{text}</p>
+  );
+}
+
+// ── Long events: the bar that holds a side while the event lasts (timelineLayout.js) ──────────────────────────────
+
+const LANE_WIDTH = 28; // px a card moves outwards per bar on its side
+const SIDE_PADDING = 12;
+// A grid, not flex-1 halves: flex lets a side's extra padding push the centre line off centre
+const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]';
+const laneIndent = (lanes) => SIDE_PADDING + lanes * LANE_WIDTH;
+// 'start' begins behind the card, near its top: two cards in a row differ in height, and the bar must leave no gap
+const BAR_PART = { start: 'top-12 bottom-0', through: 'inset-y-0', end: 'top-0 h-4' };
+
+// One half of a timeline row: the bars running through it, and its card / label (`children`) moved clear of them.
+function TimelineSide({ side, bars, indent = 0, className, children }) {
+  const inner = side === 'left' ? 'right' : 'left'; // the edge next to the centre line
+  return (
+    <div
+      className={cn('relative min-w-0 flex', side === 'left' ? 'justify-end' : 'justify-start', className)}
+      style={{ [side === 'left' ? 'paddingRight' : 'paddingLeft']: laneIndent(indent) }}
+    >
+      {bars.filter(b => b.side === side).map(b => (
+        <div
+          key={b.event.id}
+          data-testid={`span-bar-${b.event.id}`}
+          title={b.event.title}
+          className={cn('absolute w-3.5 flex justify-center', BAR_PART[b.part])}
+          style={{ [inner]: laneIndent(b.lane) + 7 }}
+        >
+          <div className={cn('h-full bg-primary/60', b.thin ? 'w-0.5' : 'w-1')} />
+        </div>
+      ))}
+      {children}
+    </div>
+  );
+}
+
+// A row's piece of the centre line, with its dot: filled for the start and the end of a long event, hollow for a moment.
+function CenterDot({ filled, isFirst = false, isLast = false }) {
+  return (
+    <div className="flex flex-col items-center w-8 shrink-0">
+      <div className={cn('w-0.5 flex-1 bg-border', isFirst && 'invisible')} />
+      <div
+        data-testid={filled ? 'dot-filled' : 'dot-hollow'}
+        className={cn('w-4 h-4 rounded-full border-2 border-primary z-10 shrink-0 my-1', filled ? 'bg-primary' : 'bg-background')}
+      />
+      <div className={cn('w-0.5 flex-1 bg-border', isLast && 'invisible')} />
+    </div>
+  );
+}
+
+// ── Several events of one date ────────────────────────────────────────────────
+
+// Their shared dot: a gold pill with the date, said once for all of them.
+function SharedDatePill({ eraDates, qualifier, bars, isFirst }) {
+  const detail = eraDates.find(d => d.month_name || d.day != null);
+  const date = [
+    detail && formatDayLabel(detail.month_name, detail.day),
+    eraDates.map(d => `${d.year.toLocaleString()} ${d.abbreviation}`).join(' · '),
+  ].filter(Boolean).join(', ');
+  return (
+    <div className={ROW_GRID} data-testid="shared-date">
+      <TimelineSide side="left" bars={bars} />
+      <div className="flex flex-col items-center">
+        <div className={cn('w-0.5 h-5 bg-border', isFirst && 'invisible')} />
+        <div className="relative z-10 rounded-full bg-primary text-primary-foreground ring-4 ring-primary/25
+                        font-bold px-5 py-1.5 whitespace-nowrap">
+          {dateQualifierPrefix(qualifier)}{date || 'Unknown date'}
+        </div>
+        <div className="w-0.5 h-3 bg-primary/60" />
+      </div>
+      <TimelineSide side="right" bars={bars} />
+    </div>
+  );
+}
+
+// The ones that lasted a moment: side by side in one box across the line, wrapping when there are many.
+function MomentsRow({ bars, isLast, lastOfDate, boxed, children }) {
+  return (
+    <div className="relative pb-3" data-testid="same-date-events">
+      <div className={cn(ROW_GRID, 'absolute inset-0')}>
+        <TimelineSide side="left" bars={bars} />
+        <div className={cn('justify-self-center w-0.5 h-full', lastOfDate ? 'bg-border' : 'bg-primary/60', isLast && 'invisible')} />
+        <TimelineSide side="right" bars={bars} />
+      </div>
+      <div className={cn(
+        'relative z-10 max-w-full mx-auto flex flex-wrap justify-center gap-3',
+        boxed && 'w-fit p-3 bg-background border border-primary/60 rounded-xl',
+      )}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// The line beside the long ones, tied to each card: they all hang from the shared dot above.
+function SharedDateLine({ row, isLast }) {
+  const { side, indent, also, lastOfDate } = row;
+  const reach = (s) => {
+    if (side === s) return laneIndent(indent);
+    return also ? laneIndent(also.indent) : null;
+  };
+  const left = reach('left');
+  const right = reach('right');
+  return (
+    <div className="relative flex flex-col items-center w-8 shrink-0">
+      <div className="w-0.5 h-8 bg-primary/60" />
+      <div className={cn('w-0.5 flex-1', lastOfDate ? 'bg-border' : 'bg-primary/60', isLast && 'invisible')} />
+      <div
+        className="absolute top-8 h-0.5 bg-primary/60"
+        style={{ left: left == null ? '50%' : -left, right: right == null ? '50%' : -right }}
+      />
+    </div>
+  );
+}
+
+// The GM's arrows for the order of events that share a date.
+function MoveArrows({ title, onMove, isFirst, isLast }) {
+  return (
+    <div className="flex justify-end gap-1" onClick={e => e.stopPropagation()}>
+      <Button size="sm" variant="ghost" className="h-6 w-6 p-0" aria-label={`Move ${title} earlier`}
+        disabled={isFirst} onClick={() => onMove(-1)}><ChevronLeft className="w-3 h-3" /></Button>
+      <Button size="sm" variant="ghost" className="h-6 w-6 p-0" aria-label={`Move ${title} later`}
+        disabled={isLast} onClick={() => onMove(1)}><ChevronRight className="w-3 h-3" /></Button>
+    </div>
+  );
+}
+
+// The row where a long event's bar stops: a card of its own, with the bar running into its top edge.
+function SpanEndRow({ row, eras, calendarMonths, isGm, isLast }) {
+  const { event, side, indent, bars } = row;
+  const end = endDateText(event, eras, calendarMonths);
+  const card = (
+    <div className={cn(
+      'relative z-10 w-full max-w-xs bg-card border border-border rounded-lg shadow-sm p-3 text-xs text-muted-foreground',
+      side === 'left' && 'text-right',
+    )}>
+      <p><span className="font-medium text-foreground">{event.title}</span> ends{end && ` · ${end.text}`}</p>
+      <EventText text={event.end_description} />
+      {isGm && partHidden(event, 'end') && <div className="mt-2"><HiddenPart>End not shared</HiddenPart></div>}
+    </div>
+  );
+  return (
+    <div className={ROW_GRID} data-testid={`span-end-${event.id}`}>
+      <TimelineSide side="left" bars={bars} indent={side === 'left' ? indent : 0} className="items-start py-3">{side === 'left' && card}</TimelineSide>
+      <CenterDot filled isLast={isLast} />
+      <TimelineSide side="right" bars={bars} indent={side === 'right' ? indent : 0} className="items-start py-3">{side === 'right' && card}</TimelineSide>
+    </div>
+  );
+}
+
+// ── Era break (where one era gives way to another) ────────────────────────────
+
+function EraBreak({ begins, ends, bars }) {
+  const names = (list) => list.map(e => e.name).join(' · ');
+  return (
+    <div className="relative" data-testid="era-break">
+      {/* Behind it: the centre line and any long event's bar carry on */}
+      <div className={cn(ROW_GRID, 'absolute inset-0')}>
+        <TimelineSide side="left" bars={bars} />
+        <div className="justify-self-center w-0.5 h-full bg-border" />
+        <TimelineSide side="right" bars={bars} />
+      </div>
+      <div className="relative z-10 flex items-center py-8">
+        <div className="flex-1 h-0.5 bg-gradient-to-r from-transparent to-primary" />
+        <div className="max-w-[70%] bg-background border-2 border-primary rounded-lg px-6 py-3 text-center">
+          {ends.length > 0 && (
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">End of {names(ends)}</p>
+          )}
+          {begins.length > 0 && (
+            <p className="text-xl font-bold text-primary">
+              {begins.map(e => `${e.name} (${e.abbreviation})`).join(' · ')}
+            </p>
+          )}
+        </div>
+        <div className="flex-1 h-0.5 bg-gradient-to-l from-transparent to-primary" />
+      </div>
+    </div>
   );
 }
 
 // ── Year banner (shown on center line before a year group) ────────────────────
 
-function YearBanner({ eraDates }) {
+function YearBanner({ eraDates, bars }) {
   const yearLabel = eraDates
     .filter(d => d.year != null)
     .map(d => `${d.year.toLocaleString()} ${d.abbreviation}`)
     .join(' · ');
 
   return (
-    <div className="flex items-center py-1 my-1">
-      <div className="flex-1" />
+    <div className={ROW_GRID}>
+      <TimelineSide side="left" bars={bars} />
       <div className="flex flex-col items-center w-8 shrink-0">
-        <div className="w-0.5 h-3 bg-border" />
+        <div className="w-0.5 h-5 bg-border" />
         <div className="relative z-10 bg-background border border-border/70 rounded-full
                         text-xs font-medium text-muted-foreground px-3 py-0.5 whitespace-nowrap">
           {yearLabel}
         </div>
-        <div className="w-0.5 h-3 bg-border" />
+        <div className="w-0.5 h-5 bg-border" />
       </div>
-      <div className="flex-1" />
+      <TimelineSide side="right" bars={bars} />
     </div>
   );
 }
@@ -167,7 +347,7 @@ const NO_RIGHTS = { edit: false, del: false, share: false, history: false };
 function EventControls({ event, rights, className, onEdit, onDelete, onShare, onHistory }) {
   if (!rights.edit && !rights.del && !rights.share && !rights.history) return null;
   return (
-    <div className={cn('flex items-center gap-1 mt-2', className)} onClick={e => e.stopPropagation()}>
+    <div className={cn('flex flex-wrap items-center gap-1 mt-2', className)} onClick={e => e.stopPropagation()}>
       {rights.edit && (
         <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => onEdit(event)}>Edit</Button>
       )}
@@ -190,51 +370,63 @@ function EventControls({ event, rights, className, onEdit, onDelete, onShare, on
   );
 }
 
+// The GM's marker for a part of a SHARED event that nobody has been shown (an unshared event says so as a whole).
+const partHidden = (event, section) => event.is_shared === true && event.shared_sections
+  && !event.shared_sections.includes(section);
+
+function HiddenPart({ children }) {
+  return <Badge variant="outline" className="text-xs gap-1 py-0"><EyeOff className="w-3 h-3" />{children}</Badge>;
+}
+
 function TimelineEventCard({
-  event, eraDates, side, eras, calendarMonths, isGm, rights, scope, npcs, locations,
-  expanded, onToggle, onEdit, onDelete, onShare, onHistory,
+  event, eraDates, side, eras, calendarMonths, isGm, rights, scope, npcs, locations, hasEndRow,
+  sharesDate, arrows, expanded, onToggle, onEdit, onDelete, onShare, onHistory, onNotesSaved,
 }) {
   const isSpan = event.end_absolute_year != null || event.end_year != null
     || event.end_day != null || event.end_month_order != null;
+  const showEnd = isSpan && !hasEndRow; // a held side says when it ends in its own row
+  const startHidden = isGm && partHidden(event, 'start') && event.year != null;
+  const showDate = !sharesDate || showEnd || event.endOnly; // events sharing a date have it on their shared dot
 
   return (
     <div
       id={`timeline-event-${event.id}`}
       className={cn(
-        'w-full max-w-xs bg-card border border-border rounded-lg shadow-sm overflow-hidden',
+        'relative z-10 w-full max-w-xs bg-card border border-border rounded-lg shadow-sm overflow-hidden',
         'hover:shadow-md hover:border-primary/40 transition-all duration-150 cursor-pointer',
         expanded && 'border-primary/40 shadow-md',
       )}
       onClick={onToggle}
     >
       <div className={cn('p-3', side === 'left' ? 'text-right' : 'text-left')}>
+        {arrows}
         {/* Date */}
-        <div className={cn(
+        {showDate && <div className={cn(
           'mb-1.5',
-          isSpan
+          showEnd
             ? 'flex flex-col items-center gap-0.5 w-full'
             : cn('flex items-center gap-1 flex-wrap', side === 'left' ? 'justify-end' : 'justify-start'),
         )}>
+          {event.endOnly && <span className="text-xs text-muted-foreground">Ended</span>}
           <EraDateList eraDates={eraDates} qualifier={event.date_qualifier} />
-          {isSpan && <EndDateLabel event={event} eras={eras} calendarMonths={calendarMonths} />}
-        </div>
+          {showEnd && <EndDateLabel event={event} eras={eras} calendarMonths={calendarMonths} />}
+        </div>}
 
         {/* Title */}
         <p className="font-semibold text-sm leading-snug">{event.title}</p>
 
-        {/* Description snippet */}
-        {event.description && (
-          <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{event.description}</p>
-        )}
+        {/* The whole description: a year where a lot happened should look like one */}
+        <EventText text={event.description} />
 
         {/* Badges */}
-        {((isGm && event.is_shared === false) || isSpan) && (
+        {((isGm && event.is_shared === false) || startHidden || isSpan) && (
           <div className={cn('flex gap-1 mt-2 flex-wrap', side === 'left' ? 'justify-end' : 'justify-start')}>
             {isGm && event.is_shared === false && (
               <Badge variant="outline" className="text-xs gap-1 py-0">
                 <EyeOff className="w-3 h-3" />Not shared
               </Badge>
             )}
+            {startHidden && <HiddenPart>Beginning not shared</HiddenPart>}
             {isSpan && (
               <Badge variant="secondary" className="text-xs py-0">Span</Badge>
             )}
@@ -254,6 +446,8 @@ function TimelineEventCard({
             isGm={isGm}
             npcs={npcs}
             locations={locations}
+            onNotesSaved={onNotesSaved}
+            hasEndRow={hasEndRow}
           />
         </div>
       )}
@@ -263,7 +457,7 @@ function TimelineEventCard({
 
 // ── Expanded event detail (NPC/location/session links + GM notes) ─────────────
 
-function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
+function ExpandedEventDetail({ event, scope, isGm, npcs, locations, onNotesSaved, hasEndRow = false }) {
   const navigate = useNavigate();
   const [linkedNpcs, setLinkedNpcs] = useState([]);
   const [linkedLocations, setLinkedLocations] = useState([]);
@@ -362,6 +556,7 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
       const toSave = gmNotes.trim() || null;
       await settingsService.updateEvent(scope, event.id, { gm_notes: toSave });
       setSavedNotes(toSave || '');
+      onNotesSaved?.(event.id, toSave);
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to save notes');
     } finally {
@@ -380,8 +575,9 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
     <div className="pt-3 space-y-4">
       {error && <p className="text-xs text-destructive">{error}</p>}
 
-      {event.description && (
-        <p className="text-sm text-muted-foreground">{event.description}</p>
+      {/* Normally shown in the event's "ends" row; an event without one (no date) says it here */}
+      {event.end_description && !hasEndRow && (
+        <EventText text={event.end_description} />
       )}
 
       {/* NPCs */}
@@ -528,11 +724,73 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations }) {
   );
 }
 
+// ── Date fields of the event form ─────────────────────────────────────────────
+
+// Era, year, month, day of the start (`prefix` '') or the end ('end_'). A day only means something in a month, so it
+// waits for one (Robert, 2026-12-21); an older event dated to a day alone can still be corrected.
+function EventDateFields({ form, setField, eras, months, prefix = '', label = '' }) {
+  const value = (key) => form[`${prefix}${key}`];
+  const set = (key, v) => setField(`${prefix}${key}`, v);
+  const digits = (v) => v.replace(/,/g, '');
+  const hasMonth = value('month_order') !== '';
+  const sorted = [...months].sort((a, b) => a.order_index - b.order_index);
+
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      <div className="space-y-1 col-span-2">
+        <Label className="text-xs">Era</Label>
+        <Select value={value('era_id')} onValueChange={v => set('era_id', v)}>
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue placeholder="Era" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">— None —</SelectItem>
+            {eras.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.name} ({e.abbreviation})</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs">Year</Label>
+        <Input className="h-8 text-xs" type="text" inputMode="numeric" aria-label={`${label}Year`}
+          value={value('year')} onChange={e => set('year', digits(e.target.value))} />
+      </div>
+      <div className="space-y-1 col-span-2">
+        <Label className="text-xs">Month</Label>
+        <Select
+          value={hasMonth ? String(value('month_order')) : '__none__'}
+          onValueChange={v => {
+            set('month_order', v === '__none__' ? '' : v);
+            if (v === '__none__') set('day', '');
+          }}
+          disabled={sorted.length === 0}
+        >
+          <SelectTrigger className="h-8 text-xs" aria-label={`${label}Month`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">{sorted.length === 0 ? 'No months in the calendar' : '— None —'}</SelectItem>
+            {sorted.map(m => (
+              <SelectItem key={m.id} value={String(m.order_index)}>{m.name || `Month ${m.order_index}`}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1">
+        <Label className="text-xs">Day</Label>
+        <Input className="h-8 text-xs" type="text" inputMode="numeric" aria-label={`${label}Day`}
+          disabled={!hasMonth && value('day') === ''} placeholder={hasMonth ? '' : 'Pick a month'}
+          value={value('day')} onChange={e => set('day', digits(e.target.value))} />
+      </div>
+    </div>
+  );
+}
+
 // ── Event form dialog (create + edit) ─────────────────────────────────────────
 
 // `editableFields`: a player's — the fields they may change (the server's list); null for the GM (everything).
-function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = null }) {
+function EventFormDialog({ open, onClose, eras, months = [], event, onSave, editableFields = null }) {
   const isEdit = !!event;
+  const isGm = editableFields === null;
   const may = (field) => editableFields === null || editableFields.includes(field);
   const [form, setForm] = useState({
     title: event?.title ?? '',
@@ -546,12 +804,16 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
     end_year: event?.end_year ?? '',
     end_month_order: event?.end_month_order ?? '',
     end_day: event?.end_day ?? '',
+    end_description: event?.end_description ?? '',
+    gm_notes: event?.gm_notes ?? '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const f = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
   const num = (v) => v !== '' ? Number(String(v).replace(/,/g, '')) : null;
+
+  const hasEnd = form.end_era_id !== '__none__' || form.end_year !== '' || form.end_month_order !== '' || form.end_day !== '';
 
   const handleSave = async () => {
     if (!form.title.trim()) return;
@@ -561,15 +823,21 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
       const payload = {
         title: form.title.trim(),
         ...(may('description') ? { description: form.description.trim() || null } : {}),
-        era_id: form.era_id !== '__none__' ? Number(form.era_id) : null,
-        year: num(form.year),
-        month_order: num(form.month_order),
-        day: num(form.day),
-        date_qualifier: form.date_qualifier,
-        end_era_id: form.end_era_id !== '__none__' ? Number(form.end_era_id) : null,
-        end_year: num(form.end_year),
-        end_month_order: num(form.end_month_order),
-        end_day: num(form.end_day),
+        ...(may('end_description') ? { end_description: form.end_description.trim() || null } : {}),
+        ...(may('year') ? {
+          era_id: form.era_id !== '__none__' ? Number(form.era_id) : null,
+          year: num(form.year),
+          month_order: num(form.month_order),
+          day: num(form.day),
+          date_qualifier: form.date_qualifier,
+        } : {}),
+        ...(may('end_year') ? {
+          end_era_id: form.end_era_id !== '__none__' ? Number(form.end_era_id) : null,
+          end_year: num(form.end_year),
+          end_month_order: num(form.end_month_order),
+          end_day: num(form.end_day),
+        } : {}),
+        ...(isGm ? { gm_notes: form.gm_notes.trim() || null } : {}),
       };
       await onSave(payload);
       onClose();
@@ -604,7 +872,7 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
           )}
 
           {/* Start date */}
-          <div>
+          {may('year') && <div>
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Start Date</p>
             {/* Timing: for lore dated only loosely — "Before 30,000 BBF" (Robert, 2026-12-17) */}
             <div className="space-y-1 mb-2 w-44">
@@ -618,62 +886,39 @@ function EventFormDialog({ open, onClose, eras, event, onSave, editableFields = 
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="space-y-1 sm:col-span-2">
-                <Label className="text-xs">Era</Label>
-                <Select value={form.era_id} onValueChange={v => f('era_id', v)}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Era" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">— None —</SelectItem>
-                    {eras.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.name} ({e.abbreviation})</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Year</Label>
-                <Input className="h-8 text-xs" type="text" inputMode="numeric"
-                  value={form.year} onChange={e => f('year', e.target.value.replace(/,/g, ''))} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Day</Label>
-                <Input className="h-8 text-xs" type="text" inputMode="numeric"
-                  value={form.day} onChange={e => f('day', e.target.value.replace(/,/g, ''))} />
-              </div>
-            </div>
-          </div>
+            <EventDateFields form={form} setField={f} eras={eras} months={months} />
+          </div>}
 
           {/* End date */}
-          <div>
+          {may('end_year') && <div>
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">
               End Date <span className="text-muted-foreground font-normal normal-case">(optional — leave blank for a point-in-time event)</span>
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="space-y-1 sm:col-span-2">
-                <Label className="text-xs">Era</Label>
-                <Select value={form.end_era_id} onValueChange={v => f('end_era_id', v)}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Era" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">— None —</SelectItem>
-                    {eras.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.name} ({e.abbreviation})</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Year</Label>
-                <Input className="h-8 text-xs" type="text" inputMode="numeric"
-                  value={form.end_year} onChange={e => f('end_year', e.target.value.replace(/,/g, ''))} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Day</Label>
-                <Input className="h-8 text-xs" type="text" inputMode="numeric"
-                  value={form.end_day} onChange={e => f('end_day', e.target.value.replace(/,/g, ''))} />
-              </div>
+            <EventDateFields form={form} setField={f} eras={eras} months={months} prefix="end_" label="End " />
+          </div>}
+
+          {may('end_description') && (hasEnd || form.end_description) && (
+            <div className="space-y-1">
+              <Label htmlFor="event-end-description">
+                End description <span className="text-muted-foreground font-normal">(optional)</span>
+              </Label>
+              <Textarea id="event-end-description" rows={3} value={form.end_description}
+                onChange={e => f('end_description', e.target.value)}
+                placeholder="How did it end?" />
             </div>
-          </div>
+          )}
+
+          {isGm && (
+            <div className="rounded-md border border-amber-500/40 p-3 space-y-2">
+              <Label htmlFor="event-gm-notes"
+                className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">
+                GM Notes — Private
+              </Label>
+              <Textarea id="event-gm-notes" rows={3} className="text-sm focus-visible:ring-amber-400"
+                placeholder="Private notes…"
+                value={form.gm_notes} onChange={e => f('gm_notes', e.target.value)} />
+            </div>
+          )}
 
           {!isEdit && (
             <p className="text-xs text-muted-foreground">
@@ -944,48 +1189,89 @@ function AddEraDialog({ open, onClose, eras, onSave }) {
 
 function VisualTimeline({
   events, eras, calendarMonths, scope, isGm, rightsOf = () => NO_RIGHTS, focusId = null,
-  npcs, locations, onEdit, onDelete, onShare, onHistory,
+  npcs, locations, onEdit, onDelete, onShare, onHistory, onNotesSaved, onReorder,
 }) {
   // An event linked from a character sheet or an NPC (`?event=<id>`) opens expanded.
   const [expandedId, setExpandedId] = useState(focusId);
 
-  const datedEvents = events.filter(e => e.absolute_year !== null);
-  const undatedEvents = events.filter(e => e.absolute_year === null);
+  const datedEvents = placeableEvents(events, eras, calendarMonths);
+  const onLine = new Set(datedEvents.map(e => e.id));
+  const undatedEvents = events.filter(e => !onLine.has(e.id));
+  const original = (event) => events.find(e => e.id === event.id) ?? event; // never the dated copy of an end-only event
 
-  // For each index i, should the line segment ABOVE event i be colored (inside a span)?
-  const lineColoredAbove = new Array(datedEvents.length).fill(false);
-  for (let i = 0; i < datedEvents.length; i++) {
-    if (datedEvents[i].end_absolute_year !== null) {
-      for (let j = i + 1; j < datedEvents.length; j++) {
-        if (datedEvents[j].absolute_year <= datedEvents[i].end_absolute_year) {
-          lineColoredAbove[j] = true;
-        } else break;
-      }
-    }
-  }
-
-  // Build render items: year banners interleaved with events for detailed-date events
+  // Build render items: the layout's rows, with year banners before detailed-date events
   const renderItems = [];
   const filterEraDates = (eraDates) =>
     isGm ? (eraDates ?? []) : (eraDates ?? []).filter(d => d.is_shared !== false);
 
   let lastYearKey = null;
-  datedEvents.forEach((event, eventIdx) => {
+  layoutTimeline(datedEvents, eras).forEach(row => {
+    if (row.type === 'era') {
+      renderItems.push({ type: 'era', key: `era-${[...row.ends, ...row.begins].map(e => e.id).join('-')}`, row });
+      return;
+    }
+    if (row.type === 'moments' || row.sameDate) {
+      const { id } = (row.events ?? [row.event])[0];
+      renderItems.push({ type: row.type, key: `${row.type}-${id}`, row });
+      return;
+    }
+    const { event } = row;
+    if (row.type === 'end') {
+      renderItems.push({ type: 'end', key: `end-${event.id}`, row });
+      return;
+    }
     const visibleEraDates = filterEraDates(event.era_dates);
+    if (row.type === 'date') {
+      renderItems.push({ type: 'date', key: `date-${event.id}`, row, visibleEraDates });
+      lastYearKey = String(event.absolute_year); // the pill has said the year
+      return;
+    }
     const hasDetail = visibleEraDates.some(d => d.month_name || d.day != null);
     if (hasDetail) {
       const yearKey = String(event.absolute_year);
       if (yearKey !== lastYearKey) {
-        renderItems.push({ type: 'yearBanner', key: `banner-${yearKey}`, eraDates: visibleEraDates });
+        renderItems.push({ type: 'yearBanner', key: `banner-${yearKey}`, eraDates: visibleEraDates,
+          bars: row.bars.filter(b => b.part === 'through') });
         lastYearKey = yearKey;
       }
     } else {
       lastYearKey = null;
     }
-    renderItems.push({ type: 'event', key: `event-${event.id}`, event, eventIdx, visibleEraDates });
+    renderItems.push({ type: 'event', key: `event-${event.id}`, row, visibleEraDates });
   });
 
+  // Events sharing a date are ordered within their own row(s): the momentary ones, and the long ones below them
+  const dateGroups = groupByDate(datedEvents).filter(g => g.length > 1).map(group => {
+    const long = group.filter(e => spanEnd(e, eras));
+    return [group.filter(e => !long.includes(e)), long];
+  });
+  const arrowsFor = (event) => {
+    const parts = dateGroups.find(g => g.some(part => part.includes(event)));
+    const part = parts.find(p => p.includes(event));
+    // An event known only by its end has a different date on the server, so its group cannot be ordered
+    if (!isGm || !onReorder || part.length < 2 || part.some(e => e.endOnly)) return null;
+    const at = part.indexOf(event);
+    const move = (step) => {
+      const moved = [...part];
+      [moved[at], moved[at + step]] = [moved[at + step], moved[at]];
+      onReorder(parts.flatMap(p => (p === part ? moved : p)).map(e => e.id));
+    };
+    return <MoveArrows title={event.title} onMove={move} isFirst={at === 0} isLast={at === part.length - 1} />;
+  };
+
   const toggleExpand = (id) => setExpandedId(prev => (prev === id ? null : id));
+
+  const renderCard = (event, side, extra) => (
+    <TimelineEventCard
+      key={event.id}
+      event={event} eraDates={filterEraDates(event.era_dates)} side={side} eras={eras} calendarMonths={calendarMonths}
+      isGm={isGm} rights={rightsOf(event)} scope={scope} npcs={npcs} locations={locations}
+      expanded={expandedId === event.id} onToggle={() => toggleExpand(event.id)}
+      onEdit={e => onEdit(original(e))} onDelete={onDelete} onShare={onShare} onHistory={onHistory}
+      onNotesSaved={onNotesSaved}
+      {...extra}
+    />
+  );
 
   if (datedEvents.length === 0 && undatedEvents.length === 0) {
     return (
@@ -1001,60 +1287,63 @@ function VisualTimeline({
       {/* Dated events — visual center line */}
       {datedEvents.length > 0 && (
         <div className="relative">
-          {renderItems.map(item => {
+          {renderItems.map((item, itemIdx) => {
+            const isLast = itemIdx === renderItems.length - 1;
+            if (item.type === 'era') {
+              return <EraBreak key={item.key} begins={item.row.begins} ends={item.row.ends} bars={item.row.bars} />;
+            }
             if (item.type === 'yearBanner') {
-              return <YearBanner key={item.key} eraDates={item.eraDates} />;
+              return <YearBanner key={item.key} eraDates={item.eraDates} bars={item.bars} />;
+            }
+            if (item.type === 'end') {
+              return (
+                <SpanEndRow key={item.key} row={item.row} eras={eras} calendarMonths={calendarMonths}
+                  isGm={isGm} isLast={isLast} />
+              );
             }
 
-            const { event, eventIdx, visibleEraDates: eventEraDates } = item;
-            const isLeft = eventIdx % 2 === 0;
+            const { row } = item;
+            if (item.type === 'date') {
+              return (
+                <SharedDatePill key={item.key} eraDates={item.visibleEraDates} qualifier={row.event.date_qualifier}
+                  bars={row.bars} isFirst={itemIdx === 0} />
+              );
+            }
+            if (item.type === 'moments') {
+              return (
+                <MomentsRow key={item.key} bars={row.bars} isLast={isLast} lastOfDate={row.lastOfDate}
+                  boxed={row.events.length > 1}>
+                  {row.events.map(e => (
+                    <div key={e.id} className="flex flex-1 basis-60 max-w-xs">
+                      {renderCard(e, 'right', { sharesDate: true, arrows: arrowsFor(e) })}
+                    </div>
+                  ))}
+                </MomentsRow>
+              );
+            }
+
+            const { event, side, indent, bars, also, sameDate } = row;
             const isSpan = event.end_absolute_year !== null || event.end_year != null
               || event.end_day != null || event.end_month_order != null;
-            const aboveColored = lineColoredAbove[eventIdx];
-            const belowColored = lineColoredAbove[eventIdx + 1] ?? false;
-            const isExpanded = expandedId === event.id;
+            const half = (s) => {
+              const placed = side === s ? row : (also?.side === s ? also : null);
+              return (
+                <TimelineSide side={s} bars={bars} indent={placed?.indent ?? 0} className="items-start py-3 min-h-20">
+                  {placed && renderCard(placed.event, s, {
+                    hasEndRow: bars.some(b => b.part === 'start' && b.event === placed.event),
+                    ...(sameDate ? { sharesDate: true, arrows: arrowsFor(placed.event) } : {}),
+                  })}
+                </TimelineSide>
+              );
+            };
 
             return (
-              <div key={item.key} className="flex items-start">
-                {/* Left area */}
-                <div className="flex-1 flex justify-end pr-3 py-3 min-h-[80px]">
-                  {isLeft && (
-                    <TimelineEventCard
-                      event={event} eraDates={eventEraDates} side="left" eras={eras} calendarMonths={calendarMonths}
-                      isGm={isGm} rights={rightsOf(event)} scope={scope} npcs={npcs} locations={locations}
-                      expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
-                      onEdit={onEdit} onDelete={onDelete} onShare={onShare} onHistory={onHistory}
-                    />
-                  )}
-                </div>
-
-                {/* Center: line + dot */}
-                <div className="flex flex-col items-center w-8 shrink-0 self-stretch">
-                  <div className={cn(
-                    'w-0.5 flex-1',
-                    eventIdx === 0 ? 'invisible' : aboveColored ? 'bg-primary/50' : 'bg-border',
-                  )} />
-                  <div className={cn(
-                    'w-4 h-4 rounded-full border-2 z-10 shrink-0 my-1',
-                    isSpan ? 'bg-primary border-primary' : 'bg-background border-primary',
-                  )} />
-                  <div className={cn(
-                    'w-0.5 flex-1',
-                    eventIdx === datedEvents.length - 1 ? 'invisible' : belowColored ? 'bg-primary/50' : 'bg-border',
-                  )} />
-                </div>
-
-                {/* Right area */}
-                <div className="flex-1 flex justify-start pl-3 py-3 min-h-[80px]">
-                  {!isLeft && (
-                    <TimelineEventCard
-                      event={event} eraDates={eventEraDates} side="right" eras={eras} calendarMonths={calendarMonths}
-                      isGm={isGm} rights={rightsOf(event)} scope={scope} npcs={npcs} locations={locations}
-                      expanded={isExpanded} onToggle={() => toggleExpand(event.id)}
-                      onEdit={onEdit} onDelete={onDelete} onShare={onShare} onHistory={onHistory}
-                    />
-                  )}
-                </div>
+              <div key={item.key} className={ROW_GRID}>
+                {half('left')}
+                {sameDate
+                  ? <SharedDateLine row={{ side, indent, also, lastOfDate: row.lastOfDate }} isLast={isLast} />
+                  : <CenterDot filled={isSpan} isFirst={itemIdx === 0} isLast={isLast} />}
+                {half('right')}
               </div>
             );
           })}
@@ -1081,9 +1370,7 @@ function VisualTimeline({
                 onClick={() => toggleExpand(event.id)}
               >
                 <p className="font-semibold text-sm">{event.title}</p>
-                {event.description && (
-                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{event.description}</p>
-                )}
+                <EventText text={event.description} />
                 {isGm && event.is_shared === false && (
                   <Badge variant="outline" className="text-xs gap-1 mt-2 py-0">
                     <EyeOff className="w-3 h-3" />Not shared
@@ -1095,7 +1382,7 @@ function VisualTimeline({
                   <div className="mt-3 border-t border-border" onClick={e => e.stopPropagation()}>
                     <ExpandedEventDetail
                       event={event} scope={scope}
-                      isGm={isGm} npcs={npcs} locations={locations}
+                      isGm={isGm} npcs={npcs} locations={locations} onNotesSaved={onNotesSaved}
                     />
                   </div>
                 )}
@@ -1222,7 +1509,8 @@ export default function TimelinePage() {
   const [npcs, setNpcs] = useState([]);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // the page could not load
+  const [actionError, setActionError] = useState(''); // an action was refused: said above the timeline, which stays
 
   const [playerView, setPlayerView] = useState(false);
 
@@ -1293,7 +1581,7 @@ export default function TimelinePage() {
   // In player view the GM sees only what is shared with someone (a real player's list is already filtered by the
   // server, and carries no is_shared marker)
   const effectiveIsGm = isGm && !playerView;
-  const displayEvents = effectiveIsGm ? events : events.filter(e => e.is_shared !== false);
+  const displayEvents = effectiveIsGm ? events : events.filter(e => e.is_shared !== false).map(asPlayersSee);
   const visibleEras = effectiveIsGm ? sortedEras : sortedEras.filter(e => e.is_shared !== false);
 
   const load = useCallback(async () => {
@@ -1342,6 +1630,17 @@ export default function TimelinePage() {
   const shareEvent = (event) => setSharing({
     contentType: 'timeline_event', contentId: event.id, label: 'this event', title: event.title,
   });
+  // Which parts of an event are shared may have changed: take the markers from the server when the dialog closes.
+  const closeSharing = async () => {
+    const { contentType } = sharing;
+    setSharing(null);
+    if (contentType !== 'timeline_event') return;
+    try {
+      setEvents(await settingsService.getEvents(scope));
+    } catch {
+      setActionError('Failed to refresh the events: reload the page to see what is shared');
+    }
+  };
   // Keep the GM's Shared / Not shared markers in step with the dialog
   const handleSharedChange = (isShared) => {
     const { contentType, contentId } = sharing;
@@ -1367,14 +1666,36 @@ export default function TimelinePage() {
     await load();
   };
 
+  // Notes saved on the open card: keep the page's copy in step, or the edit dialog would save the old ones back.
+  const handleNotesSaved = (eventId, notes) => {
+    setEvents(prev => prev.map(e => (e.id === eventId ? { ...e, gm_notes: notes } : e)));
+  };
+
+  // The new order of the events of one date: shown at once, put back as the server has it when it is refused.
+  const handleReorder = async (ids) => {
+    setActionError('');
+    setEvents(prev => {
+      const byId = new Map(prev.map(e => [e.id, e]));
+      const next = [...ids];
+      return prev.map(e => (ids.includes(e.id) ? byId.get(next.shift()) : e));
+    });
+    try {
+      await settingsService.reorderEvents(scope, ids);
+    } catch (err) {
+      await load();
+      setActionError(err.response?.data?.detail || 'Failed to change the order');
+    }
+  };
+
   const handleDeleteEvent = async (event) => {
     // A player deletes only an event they made that nobody else has changed (the server decides: can_delete).
     if (!isGm && !window.confirm(`Delete "${event.title}"? This removes the event entirely.`)) return;
+    setActionError('');
     try {
       await settingsService.deleteEvent(scope, event.id);
       setEvents(prev => prev.filter(e => e.id !== event.id));
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to delete the event');
+      setActionError(err.response?.data?.detail || 'Failed to delete the event');
     }
   };
 
@@ -1530,6 +1851,8 @@ export default function TimelinePage() {
         )}
       </Card>
 
+      {actionError && <p role="alert" className="mt-4 text-sm text-destructive">{actionError}</p>}
+
       {/* Visual timeline */}
       <VisualTimeline
         events={displayEvents}
@@ -1545,6 +1868,8 @@ export default function TimelinePage() {
         onHistory={setHistoryEvent}
         onDelete={handleDeleteEvent}
         onShare={shareEvent}
+        onNotesSaved={handleNotesSaved}
+        onReorder={handleReorder}
       />
 
       {/* Current Date */}
@@ -1661,12 +1986,13 @@ export default function TimelinePage() {
           open={showAddEvent}
           onClose={() => setShowAddEvent(false)}
           eras={sortedEras}
+          months={calendar?.months}
           onSave={handleCreateEvent}
         />
       )}
 
       {sharing && (
-        <Dialog open onOpenChange={open => { if (!open) setSharing(null); }}>
+        <Dialog open onOpenChange={open => { if (!open) closeSharing(); }}>
           <DialogContent className="max-w-lg">
             <DialogHeader><DialogTitle>Sharing — {sharing.title}</DialogTitle></DialogHeader>
             <RevealControl
@@ -1702,6 +2028,7 @@ export default function TimelinePage() {
           open={!!editingEvent}
           onClose={() => setEditingEvent(null)}
           eras={sortedEras}
+          months={calendar?.months}
           event={editingEvent}
           editableFields={isGm ? null : (editingEvent.editable_fields ?? [])}
           onSave={(data) => handleUpdateEvent(editingEvent.id, data)}

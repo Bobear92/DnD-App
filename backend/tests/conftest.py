@@ -193,7 +193,7 @@ ALL_SECTIONS = {
     "map": [],
     "pin": ["description"],
     "era": [],
-    "timeline_event": ["description"],
+    "timeline_event": ["description", "start", "end"],
     "session": [],
     "character": [],
 }

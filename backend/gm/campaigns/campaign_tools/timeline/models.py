@@ -19,12 +19,15 @@ class TimelineEvent(Base):
     # How the start date reads: 'on' (that date), 'before' / 'after' it ("Before 30,000 BBF") or 'around' it
     # ("c. 25,783 BBF") — for lore dated only loosely (Robert, 2026-12-17). Sorts before / after its year's events.
     date_qualifier = Column(String(8), nullable=False, server_default="on", default="on")
+    # The GM's order among events of exactly the same date (service.reorder_events); ties keep the order they were made.
+    position = Column(Integer, nullable=False, server_default="0", default=0)
     # End date — null means point-in-time event; can span multiple eras via absolute_year math
     end_era_id = Column(Integer, ForeignKey("calendar_eras.id", ondelete="SET NULL"), nullable=True)
     end_year = Column(Integer, nullable=True)
     end_month_order = Column(Integer, nullable=True)
     end_day = Column(Integer, nullable=True)
     end_absolute_year = Column(Integer, nullable=True)  # computed from end_era + end_year
+    end_description = Column(Text, nullable=True)  # how it ended; shared with the end date (section 'end')
     gm_notes = Column(Text, nullable=True)
     # Who made it (docs/tickets/player-legend-editing.md T3): a player who made it from their character or a legend
     # NPC may delete it; the GM always may. NULL = the GM, or made before this was recorded.

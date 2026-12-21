@@ -1,6 +1,6 @@
 """Tests for the calendar (seasons/months/eras) and timeline event modules."""
 import pytest
-from .conftest import make_user, make_campaign, invite_player, world_of, share_with_campaign
+from .conftest import make_user, make_campaign, invite_player, world_of, share, share_with_campaign
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -234,6 +234,45 @@ class TestMonths:
             headers=gm_h,
         )
         assert resp.status_code == 204
+
+
+class TestMonthNotes:
+    """A month's description (everyone's) and GM notes (Robert, 2026-12-21)."""
+
+    def test_both_round_trip_and_only_the_gm_reads_the_notes(self, client):
+        gm_h, _ = make_user(client, 1)
+        player_h, player_id = make_user(client, 2)
+        cid = make_campaign(client, gm_h)
+        invite_player(client, gm_h, cid, player_id)
+        make_calendar(client, gm_h, cid)
+        url = f"/api/gm/campaigns/{cid}/calendar"
+        created = client.post(f"{url}/months", headers=gm_h, json={
+            "order_index": 13, "description": "A feast.", "gm_notes": "The feast is poisoned."}).json()
+        assert (created["description"], created["gm_notes"]) == ("A feast.", "The feast is poisoned.")
+
+        def month(where, headers):
+            return next(m for m in client.get(where, headers=headers).json()["months"] if m["id"] == created["id"])
+
+        world_url = f"/api/gm/worlds/{world_of(client, gm_h, cid)}/calendar"
+        for where in (url, world_url):
+            assert month(where, gm_h)["gm_notes"] == "The feast is poisoned."
+            seen = month(where, player_h)
+            assert (seen["description"], seen["gm_notes"]) == ("A feast.", None)
+
+        client.put(f"{url}/months/{created['id']}", headers=gm_h, json={"gm_notes": None, "description": "Quiet."})
+        kept = month(url, gm_h)
+        assert (kept["description"], kept["gm_notes"]) == ("Quiet.", None)
+
+    def test_a_player_cannot_write_them(self, client):
+        gm_h, _ = make_user(client, 1)
+        player_h, player_id = make_user(client, 2)
+        cid = make_campaign(client, gm_h)
+        invite_player(client, gm_h, cid, player_id)
+        make_calendar(client, gm_h, cid)
+        month = make_month(client, gm_h, cid)
+        resp = client.put(f"/api/gm/campaigns/{cid}/calendar/months/{month['id']}",
+                          json={"gm_notes": "x"}, headers=player_h)
+        assert resp.status_code == 403
 
 
 # ── Month optional name ───────────────────────────────────────────────────────
@@ -800,7 +839,8 @@ class TestEventListFieldRoundTrip:
                     json={"title": "T", "share_with_campaign_id": cid}, headers=gm_h)
         item = self._list(client, cid, gm_h)[0]
         assert item["is_shared"] is True
-        assert item["revealed_sections"] == ["description"]
+        assert item["revealed_sections"] == ["description", "start", "end"]
+        assert item["shared_sections"] == ["description", "start", "end"]
 
     def test_era_dates_in_list(self, client):
         gm_h, cid, era = self._setup(client)
@@ -878,6 +918,161 @@ class TestEventDateQualifier:
         assert titles[0] == "Earlier year" and titles[-1] == "Later year"
         assert titles[1] == "Before" and titles[4] == "After"
         assert set(titles[2:4]) == {"On", "Around"}
+
+
+class TestEventOrder:
+    """The GM's order among events of exactly the same date (Robert, 2026-12-21)."""
+
+    def _setup(self, client):
+        gm_h, _ = make_user(client, 1)
+        cid = make_campaign(client, gm_h)
+        make_calendar(client, gm_h, cid)
+        era = make_primary_era(client, gm_h, cid, abbr="ABF")
+        url = f"/api/gm/campaigns/{cid}/timeline"
+        ids = [make_event(client, gm_h, cid, title=t, era_id=era["id"], year=20)["id"] for t in ("a", "b", "c")]
+        return gm_h, cid, era, url, ids
+
+    def _titles(self, client, url, headers):
+        return [e["title"] for e in client.get(url, headers=headers).json()]
+
+    def test_same_date_keeps_creation_order_even_after_an_edit(self, client):
+        gm_h, _, _, url, ids = self._setup(client)
+        client.put(f"{url}/{ids[0]}", json={"description": "edited"}, headers=gm_h)
+        assert self._titles(client, url, gm_h) == ["a", "b", "c"]
+
+    def test_reorder_persists_and_leaves_no_history(self, client):
+        gm_h, cid, _, url, (a, b, c) = self._setup(client)
+        history = f"/api/gm/worlds/{world_of(client, gm_h, cid)}/revisions/timeline_event/{c}"
+        before = client.get(history, headers=gm_h)
+        assert before.status_code == 200
+        resp = client.put(f"{url}/order", json={"event_ids": [c, a, b]}, headers=gm_h)
+        assert resp.status_code == 200, resp.text
+        assert [e["title"] for e in resp.json()] == ["c", "a", "b"]
+        assert self._titles(client, url, gm_h) == ["c", "a", "b"]
+        assert len(client.get(history, headers=gm_h).json()) == len(before.json())
+
+    def test_must_name_every_event_of_that_date_and_no_other(self, client):
+        gm_h, cid, era, url, (a, b, c) = self._setup(client)
+        other = make_event(client, gm_h, cid, title="later", era_id=era["id"], year=21)["id"]
+        dated = make_event(client, gm_h, cid, title="day", era_id=era["id"], year=20, month_order=1, day=5)["id"]
+        for ids in ([a, b], [a, b, c, other], [a, b, c, dated], [a, a, b, c]):
+            assert client.put(f"{url}/order", json={"event_ids": ids}, headers=gm_h).status_code == 409
+        undated = make_event(client, gm_h, cid, title="undated")["id"]
+        assert client.put(f"{url}/order", json={"event_ids": [undated]}, headers=gm_h).status_code == 400
+        assert client.put(f"{url}/order", json={"event_ids": [999999]}, headers=gm_h).status_code == 404
+
+    def test_a_player_cannot_reorder(self, client):
+        gm_h, cid, _, url, ids = self._setup(client)
+        player_h, player_id = make_user(client, 2)
+        invite_player(client, gm_h, cid, player_id)
+        assert client.put(f"{url}/order", json={"event_ids": ids[::-1]}, headers=player_h).status_code == 403
+
+
+class TestStartAndEndSections:
+    """The beginning and the end of an event are shared apart (Robert, 2026-12-21)."""
+
+    START = ("era_id", "year", "month_order", "day", "absolute_year")
+    END = ("end_era_id", "end_year", "end_month_order", "end_day", "end_absolute_year", "end_description")
+
+    def _setup(self, client, sections, *, can_edit=False):
+        gm_h, _ = make_user(client, 1)
+        player_h, player_id = make_user(client, 2)
+        cid = make_campaign(client, gm_h)
+        invite_player(client, gm_h, cid, player_id)
+        make_calendar(client, gm_h, cid)
+        era = make_primary_era(client, gm_h, cid, abbr="ABF")
+        share_with_campaign(client, gm_h, "era", era["id"], cid)
+        url = f"/api/gm/campaigns/{cid}/timeline"
+        ev = client.post(url, headers=gm_h, json={
+            "title": "Age of Chaos", "description": "Horror.", "era_id": era["id"], "year": 20, "month_order": 2,
+            "day": 3, "date_qualifier": "after", "end_era_id": era["id"], "end_year": 551, "end_month_order": 4,
+            "end_day": 5, "end_description": "Dawn."}).json()
+        wid = world_of(client, gm_h, cid)
+        share(client, gm_h, wid, "timeline_event", ev["id"], user_id=player_id, sections=sections,
+              **({"can_edit": True} if can_edit else {}))
+        return gm_h, player_h, url, wid, ev, era
+
+    def _reads(self, client, player_h, url, wid, ev):
+        """Every way a player reads the event."""
+        history = client.get(f"/api/gm/worlds/{wid}/revisions/timeline_event/{ev['id']}", headers=player_h)
+        assert history.status_code == 200, history.text
+        return [client.get(url, headers=player_h).json()[0],
+                client.get(f"{url}/{ev['id']}", headers=player_h).json(),
+                history.json()[0]["snapshot"]]
+
+    def test_the_beginning_without_the_end(self, client):
+        _, player_h, url, wid, ev, _ = self._setup(client, ["description", "start"])
+        for seen in self._reads(client, player_h, url, wid, ev):
+            assert [seen[f] for f in self.END] == [None] * len(self.END)
+            assert (seen["year"], seen["description"]) == (20, "Horror.")
+            assert "551" not in str(seen) and "Dawn" not in str(seen)
+
+    def test_the_end_without_the_beginning(self, client):
+        _, player_h, url, wid, ev, _ = self._setup(client, ["end"])
+        listed, detail, version = self._reads(client, player_h, url, wid, ev)
+        for seen in (listed, detail, version):
+            assert [seen[f] for f in self.START] == [None] * len(self.START)
+            assert (seen["end_year"], seen["end_description"]) == (551, "Dawn.")
+        for seen in (listed, detail):
+            assert seen["era_dates"] == [] and seen["date_qualifier"] == "on"
+
+    def test_a_hidden_beginning_is_not_given_away_by_the_order(self, client):
+        gm_h, player_h, url, wid, ev, era = self._setup(client, [])
+        later = client.post(url, headers=gm_h, json={"title": "Later", "era_id": era["id"], "year": 5}).json()
+        player_id = client.get("/api/auth/me", headers=player_h).json()["id"]
+        share(client, gm_h, wid, "timeline_event", later["id"], user_id=player_id, sections=["start"])
+        assert [e["title"] for e in client.get(url, headers=player_h).json()] == ["Age of Chaos", "Later"]
+
+    def test_the_gm_sees_everything_and_which_sections_are_shared(self, client):
+        gm_h, _, url, _, _, _ = self._setup(client, ["start"])
+        listed = client.get(url, headers=gm_h).json()[0]
+        assert (listed["end_year"], listed["shared_sections"]) == (551, ["start"])
+
+    def test_an_editor_changes_only_the_dates_they_see_and_never_erases_the_hidden_end(self, client):
+        gm_h, player_h, url, _, ev, _ = self._setup(client, ["start"], can_edit=True)
+        one = f"{url}/{ev['id']}"
+        seen = client.get(one, headers=player_h).json()
+        assert not set(seen["editable_fields"]) & {*self.END, "absolute_year", "description"}
+        form = {f: seen[f] for f in ("title", "era_id", "year", "month_order", "day", "end_era_id", "end_year", "end_description")}
+        assert client.put(one, headers=player_h, json={**form, "year": 21}).status_code == 200
+        assert client.put(one, headers=player_h, json={"end_year": 30}).status_code == 403
+        kept = client.get(one, headers=gm_h).json()
+        assert (kept["year"], kept["end_year"], kept["end_description"]) == (21, 551, "Dawn.")
+
+
+class TestEventEndDescription:
+    """How an event ended (Robert, 2026-12-21): optional text, shared with the end date (section "end")."""
+
+    TEXT = "The old gods flee.\nBelthil is now the only god."
+
+    def _setup(self, client, **extra):
+        gm_h, _ = make_user(client, 1)
+        cid = make_campaign(client, gm_h)
+        url = f"/api/gm/campaigns/{cid}/timeline"
+        resp = client.post(url, json={"title": "War", "description": "It began.", **extra}, headers=gm_h)
+        assert resp.status_code == 201, resp.text
+        return cid, gm_h, url, resp.json()
+
+    def test_round_trips_through_create_list_and_update(self, client):
+        _, gm_h, url, ev = self._setup(client, end_description=self.TEXT)
+        assert ev["end_description"] == self.TEXT
+        assert client.get(url, headers=gm_h).json()[0]["end_description"] == self.TEXT
+        client.put(f"{url}/{ev['id']}", json={"end_description": "New"}, headers=gm_h)
+        assert client.get(url, headers=gm_h).json()[0]["end_description"] == "New"
+        client.put(f"{url}/{ev['id']}", json={"end_description": None}, headers=gm_h)
+        assert client.get(url, headers=gm_h).json()[0]["end_description"] is None
+
+    def test_optional(self, client):
+        assert self._setup(client)[3]["end_description"] is None
+
+    @pytest.mark.parametrize("sections,expected", [([], None), (["description", "start"], None), (["end"], TEXT)])
+    def test_a_player_reads_it_only_with_the_end_section(self, client, sections, expected):
+        cid, gm_h, url, ev = self._setup(client, end_description=self.TEXT)
+        player_h, player_id = make_user(client, 2)
+        invite_player(client, gm_h, cid, player_id)
+        share_with_campaign(client, gm_h, "timeline_event", ev["id"], cid, sections=sections)
+        assert client.get(url, headers=player_h).json()[0]["end_description"] == expected
+        assert client.get(f"{url}/{ev['id']}", headers=player_h).json()["end_description"] == expected
 
 
 class TestEventLinks:

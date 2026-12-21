@@ -285,7 +285,7 @@ falls back to 5e text per spell name — see the `spells` schema note. `SpellCre
 | PUT | /api/gm/campaigns/{id}/calendar/weekdays/{weekday_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/calendar/weekdays/{weekday_id} | Yes (GM) |
 
-GET calendar response includes nested `seasons`, `months`, `eras`, `weekdays` lists; each era carries `is_shared` for
+GET calendar response includes nested `seasons`, `months` (`description` for everyone, `gm_notes` null for a player), `eras`, `weekdays` lists; each era carries `is_shared` for
 the GM (null for a player). Eras are shared with grants (type `era`); the old `PATCH …/eras/{id}/visibility` is gone.
 First era created is automatically `is_primary=True` and must be ascending.
 Non-primary eras require `anchor_era_id` + `anchor_era_year` for epoch offset math.
@@ -294,9 +294,10 @@ Non-primary eras require `anchor_era_id` + `anchor_era_year` for epoch offset ma
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
 | POST | /api/gm/campaigns/{id}/timeline | Yes (GM); optional `share_with_campaign_id` (a campaign of this world, else 400) shares it, all of it, with that campaign |
-| GET | /api/gm/campaigns/{id}/timeline | Yes (member; players see only events shared with them, sections redacted); `?location_id=N` / `?npc_id=N` filter to events linking it — `[]` for a player who cannot see that NPC/location (no oracle) |
+| GET | /api/gm/campaigns/{id}/timeline | Yes (member; players see only events shared with them, sections `description` / `start` / `end` redacted; the GM also gets `shared_sections`); `?location_id=N` / `?npc_id=N` filter to events linking it — `[]` for a player who cannot see that NPC/location (no oracle) |
 | GET | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (member; 403 for a player it is not shared with) |
 | PUT | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM, or a player with `can_edit`: only title, date and the sections they see — `visibility.require_editable`; a date only in an era shared with them, and never re-dating inside a hidden era → 403). Every save is a revision |
+| PUT | /api/gm/campaigns/{id}/timeline/order | Yes (GM) — `{event_ids}`: every event of ONE date in its new order → the event list; 409 when the list is not exactly that date's events, 400 for an undated event |
 | DELETE | /api/gm/campaigns/{id}/timeline/{event_id} | Yes (GM, or its creator until someone else has changed it → else 403 "ask the GM"). A real delete; its history stays. 204 |
 | GET/POST | /api/gm/campaigns/{id}/timeline/{event_id}/npcs | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/timeline/{event_id}/npcs/{link_id} | Yes (GM) |

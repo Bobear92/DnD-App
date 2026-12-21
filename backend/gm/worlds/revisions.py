@@ -18,9 +18,10 @@ from gm.worlds.models import ContentRevision
 from gm.worlds.visibility import ContentView, content_view, get_type
 
 # Columns never written back by a restore.
-_NOT_RESTORED = ("id", "world_id", "created_at", "updated_at", "created_by_user_id")
-# Columns that only change by themselves: two snapshots differing only here are the same version.
-_VOLATILE = ("updated_at",)
+_NOT_RESTORED = ("id", "world_id", "created_at", "updated_at", "created_by_user_id", "position")
+# Bookkeeping: two snapshots differing only here are the same version. `position` is an event's place among others of
+# its date — an arrangement of the page, not of what the event says.
+_VOLATILE = ("updated_at", "position")
 
 
 def snapshot(row) -> dict:

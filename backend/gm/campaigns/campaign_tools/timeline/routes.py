@@ -7,7 +7,7 @@ from shared.dependencies import get_current_user
 from gm.worlds.access import scope_world_id
 from auth.models import User
 from .schemas import (
-    EventCreate, EventUpdate, EventResponse, EventListItem,
+    EventCreate, EventOrder, EventUpdate, EventResponse, EventListItem,
     EventNPCAdd, EventNPCResponse,
     EventLocationAdd, EventLocationResponse,
 )
@@ -49,6 +49,17 @@ def get_event(
     current_user: User = Depends(get_current_user),
 ):
     return service.get_event(db, world, event_id, current_user.id)
+
+
+# Before /{event_id}: "order" is not an event id.
+@router.put("/order", response_model=List[EventListItem])
+def reorder_events(
+    data: EventOrder,
+    world: int = Depends(scope_world_id),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return service.reorder_events(db, world, data.event_ids, current_user.id)
 
 
 @router.put("/{event_id}", response_model=EventResponse)
