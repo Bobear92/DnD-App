@@ -13,6 +13,7 @@ vi.mock('../../settings/settingsService', () => ({
     createEvent: vi.fn(),
     updateEvent: vi.fn(),
     deleteEvent: vi.fn(),
+    reorderEvents: vi.fn(),
     createEra: vi.fn(),
     updateEra: vi.fn(),
     deleteEra: vi.fn(),
@@ -187,7 +188,7 @@ describe('TimelinePage — point-in-time events', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     // Multiple elements may show "1 AK" (era row + event card); just check at least one exists
     expect(screen.getAllByText(/1\s*AK/).length).toBeGreaterThan(0);
   });
@@ -220,7 +221,7 @@ describe('TimelinePage — span events', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([SPAN_EVENT]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Long War')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Long War', { selector: 'p' })).toBeInTheDocument());
   });
 
   it('shows Span badge for multi-day events', async () => {
@@ -230,7 +231,7 @@ describe('TimelinePage — span events', () => {
     await waitFor(() => expect(screen.getByText('Span')).toBeInTheDocument());
   });
 
-  it('shows end year in card', async () => {
+  it('shows the end year', async () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([SPAN_EVENT]);
     renderPage();
@@ -251,7 +252,7 @@ describe('TimelinePage — unknown date section', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     expect(screen.queryByText('Unknown Date')).not.toBeInTheDocument();
   });
 });
@@ -280,7 +281,7 @@ describe('TimelinePage — GM actions', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await waitFor(() => screen.getByText('The Founding'));
+    await waitFor(() => screen.getByText('The Founding', { selector: 'p' }));
     // Multiple Edit buttons may exist (era row + event card); click the event one
     const editButtons = screen.getAllByText('Edit');
     fireEvent.click(editButtons[editButtons.length - 1]);
@@ -313,7 +314,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
       { ...POINT_EVENT, end_day: 15 },
     ]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     expect(screen.getByText('Span')).toBeInTheDocument();
   });
 
@@ -323,7 +324,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
       { ...POINT_EVENT, end_month_order: 3 },
     ]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     expect(screen.getByText('Span')).toBeInTheDocument();
   });
 
@@ -331,7 +332,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     expect(screen.queryByText('Span')).not.toBeInTheDocument();
   });
 
@@ -341,7 +342,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
       { ...POINT_EVENT, end_era_id: null, end_year: 200, end_absolute_year: 200 },
     ]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     // effectiveEndEraId = null ?? era_id(1) = 1 → abbreviation "AK"; effectiveEndYear = 200 ?? 1 = 200
     expect(screen.getAllByText(/200\s*AK/).length).toBeGreaterThan(0);
   });
@@ -352,7 +353,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
       { ...SPAN_EVENT, end_month_order: 1 },
     ]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Long War')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Long War', { selector: 'p' })).toBeInTheDocument());
     expect(screen.getAllByText(/Frostfall/).length).toBeGreaterThan(0);
   });
 
@@ -362,7 +363,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
       { ...SPAN_EVENT, end_month_order: 2 },
     ]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Long War')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Long War', { selector: 'p' })).toBeInTheDocument());
     expect(screen.getAllByText(/Month 2/).length).toBeGreaterThan(0);
   });
 
@@ -372,7 +373,7 @@ describe('TimelinePage — EndDateLabel fallback and detail', () => {
       { ...SPAN_EVENT, end_day: 7 },
     ]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Long War')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Long War', { selector: 'p' })).toBeInTheDocument());
     expect(screen.getAllByText(/7th day/).length).toBeGreaterThan(0);
   });
 });
@@ -429,7 +430,7 @@ describe('TimelinePage — day ordinal format and year banner', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await waitFor(() => expect(screen.getByText('The Founding')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument());
     // Year-only event: no banner, year shows directly in card
     expect(screen.getAllByText(/1\s*AK/).length).toBeGreaterThan(0);
   });
@@ -504,7 +505,7 @@ describe('TimelinePage — Edit dialog pre-fills end date fields (regression: st
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([SPAN_EVENT]);
     renderPage();
-    await waitFor(() => screen.getByText('The Long War'));
+    await waitFor(() => screen.getByText('The Long War', { selector: 'p' }));
     const editButtons = screen.getAllByText('Edit');
     fireEvent.click(editButtons[editButtons.length - 1]);
     await waitFor(() => screen.getByText('Edit Timeline Event'));
@@ -516,7 +517,7 @@ describe('TimelinePage — Edit dialog pre-fills end date fields (regression: st
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await waitFor(() => screen.getByText('The Founding'));
+    await waitFor(() => screen.getByText('The Founding', { selector: 'p' }));
     const editButtons = screen.getAllByText('Edit');
     fireEvent.click(editButtons[editButtons.length - 1]);
     await waitFor(() => screen.getByText('Edit Timeline Event'));
@@ -578,7 +579,7 @@ describe('TimelinePage — sharing (grants)', () => {
     expect(await screen.findByText('Hidden Plot')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Player View'));
     await waitFor(() => expect(screen.queryByText('Hidden Plot')).not.toBeInTheDocument());
-    expect(screen.getByText('The Founding')).toBeInTheDocument();
+    expect(screen.getByText('The Founding', { selector: 'p' })).toBeInTheDocument();
   });
 
   it("a real player's era dates carry no shared marker and still show", async () => {
@@ -589,7 +590,7 @@ describe('TimelinePage — sharing (grants)', () => {
     settingsService.getCalendar.mockResolvedValue({ ...CALENDAR, eras: [{ ...ERA, is_shared: null }] });
     settingsService.getEvents.mockResolvedValue([playerEvent]);
     renderPage({ id: 1, name: 'Test', userRole: 'player' });
-    expect(await screen.findByText('The Founding')).toBeInTheDocument();
+    expect(await screen.findByText('The Founding', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getAllByText(/1\s*AK/).length).toBeGreaterThan(0);
   });
 
@@ -620,7 +621,7 @@ describe('TimelinePage — a player\'s own events', () => {
 
   it('shows Edit and Delete only on the events the server says they may change — and never Visibility', async () => {
     renderPage(PLAYER);
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     expect(screen.getAllByText('Edit')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Delete The Founding' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete The Long War' })).toBeNull();
@@ -630,24 +631,31 @@ describe('TimelinePage — a player\'s own events', () => {
   it('the edit dialog holds only the fields they may change, and saves through the same update', async () => {
     settingsService.updateEvent.mockResolvedValue({});
     renderPage(PLAYER);
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     fireEvent.click(screen.getByText('Edit'));
     await screen.findByText('Edit Timeline Event');
+    expect(screen.queryByLabelText(/GM Notes/)).toBeNull();
+    expect(screen.queryByLabelText('End Year')).toBeNull();
     expect(screen.queryByPlaceholderText('What happened?')).toBeNull(); // the description section is not theirs
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(settingsService.updateEvent).toHaveBeenCalled());
     const payload = settingsService.updateEvent.mock.calls[0][2];
     expect(payload.title).toBe('The Founding');
     expect(payload).not.toHaveProperty('description');
+    expect(payload).not.toHaveProperty('gm_notes');
+    expect(payload).not.toHaveProperty('end_description');
+    expect(payload.year).toBe(1);
+    expect(payload).not.toHaveProperty('end_year'); // the end is not shared with them: neither shown nor sent
   });
 
   it('deletes after a confirm, and shows the server\'s refusal', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     settingsService.deleteEvent.mockRejectedValue({ response: { data: { detail: 'Someone else has changed this event' } } });
     renderPage(PLAYER);
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     fireEvent.click(screen.getByRole('button', { name: 'Delete The Founding' }));
     expect(await screen.findByText(/Someone else has changed this event/)).toBeInTheDocument();
+    expect(screen.getByText('The Founding')).toBeInTheDocument(); // the timeline stays
     expect(settingsService.deleteEvent).toHaveBeenCalledWith('1', 10);
     window.confirm.mockRestore();
   });
@@ -655,16 +663,303 @@ describe('TimelinePage — a player\'s own events', () => {
   it('a GM previewing player view gets no controls, even though the server lets the GM edit everything', async () => {
     settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, can_edit: true, can_delete: true }]);
     renderPage();
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     fireEvent.click(screen.getByRole('button', { name: /player view/i }));
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete The Founding' })).toBeNull());
   });
 
   it('?event= — linked from a sheet or an NPC — opens that event', async () => {
     renderPage(PLAYER, '/campaigns/1/timeline?event=10');
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     await waitFor(() => expect(settingsService.getEventNpcs).toHaveBeenCalledWith('1', 10));
     expect(settingsService.getEventNpcs).not.toHaveBeenCalledWith('1', 11);
+  });
+});
+
+describe('TimelinePage — a long event holds its side (Robert, 2026-12-21)', () => {
+  const DURING = { ...POINT_EVENT, id: 13, title: 'The Siege', year: 120, absolute_year: 120 };
+  const LATER = { ...POINT_EVENT, id: 14, title: 'The Peace', year: 200, absolute_year: 200 };
+  beforeEach(() => { settingsService.getCalendar.mockResolvedValue(CALENDAR); });
+
+  it('draws its bar past the events inside it, down to a row saying when it ends', async () => {
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT, DURING, LATER]);
+    renderPage();
+    await screen.findByText('The Siege');
+    expect(screen.getAllByTestId('span-bar-11')).toHaveLength(3); // its own row, the siege, the end
+    const end = screen.getByTestId('span-end-11');
+    expect(end).toHaveTextContent('The Long War ends · 150 AK');
+    expect(screen.getAllByTestId('dot-filled')).toHaveLength(2); // its start and its end
+    expect(within(end).getByTestId('dot-filled')).toBeInTheDocument();
+    expect(screen.getAllByTestId('dot-hollow')).toHaveLength(2); // the siege and the peace
+    expect(screen.getAllByText(/150 AK/)).toHaveLength(1); // not on the card as well
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(screen.getByText('The Siege').compareDocumentPosition(end) & follows).toBeTruthy();
+    expect(end.compareDocumentPosition(screen.getByText('The Peace')) & follows).toBeTruthy();
+  });
+
+  it('draws the same bar and end row when nothing happens during it', async () => {
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT, LATER]);
+    renderPage();
+    await screen.findByText('The Peace');
+    expect(screen.getAllByTestId('span-bar-11')).toHaveLength(2); // its own row and the end
+    expect(screen.getByTestId('span-end-11')).toHaveTextContent('The Long War ends · 150 AK');
+  });
+});
+
+describe('TimelinePage — a beginning or an end not shared (Robert, 2026-12-21)', () => {
+  beforeEach(() => { settingsService.getCalendar.mockResolvedValue(CALENDAR); });
+
+  it('the GM sees the end marked, and player view leaves it out', async () => {
+    settingsService.getEvents.mockResolvedValue([{ ...SPAN_EVENT, shared_sections: ['description', 'start'] }]);
+    renderPage();
+    const end = await screen.findByTestId('span-end-11');
+    expect(end).toHaveTextContent('End not shared');
+    expect(screen.queryByText('Beginning not shared')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /player view/i }));
+    await waitFor(() => expect(screen.queryByTestId('span-end-11')).toBeNull());
+    expect(screen.getByText('The Long War')).toBeInTheDocument();
+    expect(screen.queryByText(/150 AK/)).toBeNull();
+    expect(screen.queryByText('Span')).toBeNull();
+  });
+
+  it('an event known only by its end stands at its end', async () => {
+    settingsService.getEvents.mockResolvedValue([
+      { ...SPAN_EVENT, era_id: null, year: null, absolute_year: null, era_dates: [], gm_notes: null, is_shared: null }]);
+    renderPage({ id: 1, name: 'Test', userRole: 'player' });
+    await screen.findByText('The Long War');
+    expect(screen.getByText('Ended')).toBeInTheDocument();
+    expect(screen.getByText('150 AK')).toBeInTheDocument();
+    expect(screen.queryByText('Unknown Date')).toBeNull();
+  });
+
+  it('closing the sharing dialog takes the markers from the server', async () => {
+    revealService.getGrants.mockResolvedValue({ sections: [], grants: [] });
+    revealService.getGrantees.mockResolvedValue({ campaigns: [], players: [] });
+    settingsService.getEvents.mockResolvedValueOnce([{ ...SPAN_EVENT, shared_sections: ['start', 'end'] }]);
+    settingsService.getEvents.mockResolvedValue([{ ...SPAN_EVENT, shared_sections: ['start'] }]);
+    renderPage();
+    await screen.findByTestId('span-end-11');
+    expect(screen.queryByText('End not shared')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Visibility: The Long War' }));
+    await screen.findByTestId('reveal-control');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByText('End not shared')).toBeInTheDocument();
+  });
+});
+
+describe('TimelinePage — several events of one date (Robert, 2026-12-21)', () => {
+  const at20 = (id, title, extra) => ({ ...POINT_EVENT, id, title, year: 20, absolute_year: 20,
+    era_dates: [{ ...POINT_EVENT.era_dates[0], year: 20 }], ...extra });
+  const WAR = at20(21, 'Second War', { end_era_id: 1, end_year: 421, end_absolute_year: 421 });
+  const GODS = at20(22, 'Gods Consumed');
+  const BEACON = at20(23, 'The Beacon');
+  beforeEach(() => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([WAR, GODS, BEACON]);
+  });
+  const boxTitles = () => within(screen.getByTestId('same-date-events'))
+    .getAllByText(/^(Gods Consumed|The Beacon)$/).map(el => el.textContent);
+
+  it('says the date once, on their shared dot', async () => {
+    renderPage();
+    await screen.findByText('Gods Consumed');
+    expect(screen.getByTestId('shared-date')).toHaveTextContent('20 AK');
+    expect(screen.getAllByText(/(^|\D)20 AK/)).toHaveLength(1);
+    expect(boxTitles()).toEqual(['Gods Consumed', 'The Beacon']);
+    expect(within(screen.getByTestId('same-date-events')).queryByText('Second War')).toBeNull(); // long: below, with its bar
+    expect(screen.getByTestId('span-end-21')).toHaveTextContent('Second War ends · 421 AK');
+  });
+
+  it('the GM moves one with the arrows; the order is saved for the whole date', async () => {
+    settingsService.reorderEvents.mockResolvedValue([]);
+    renderPage();
+    await screen.findByText('Gods Consumed');
+    expect(screen.getByRole('button', { name: 'Move Gods Consumed earlier' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Move Second War/ })).toBeNull(); // alone among the long ones
+    fireEvent.click(screen.getByRole('button', { name: 'Move Gods Consumed later' }));
+    expect(boxTitles()).toEqual(['The Beacon', 'Gods Consumed']);
+    await waitFor(() => expect(settingsService.reorderEvents).toHaveBeenCalledWith('1', [23, 22, 21]));
+  });
+
+  it('a refused order is put back, with the reason', async () => {
+    settingsService.reorderEvents.mockRejectedValue({ response: { data: { detail: 'The events of this date have changed' } } });
+    renderPage();
+    await screen.findByText('Gods Consumed');
+    fireEvent.click(screen.getByRole('button', { name: 'Move Gods Consumed later' }));
+    expect(await screen.findByText(/events of this date have changed/)).toBeInTheDocument();
+    expect(boxTitles()).toEqual(['Gods Consumed', 'The Beacon']);
+  });
+
+  it('a player gets no arrows', async () => {
+    renderPage({ id: 1, name: 'Test', userRole: 'player' });
+    await screen.findByText('Gods Consumed');
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+  });
+});
+
+describe('TimelinePage — Month in the event form (Robert, 2026-12-21)', () => {
+  const openEdit = async (event, calendar = CALENDAR_WITH_MONTHS) => {
+    settingsService.getCalendar.mockResolvedValue(calendar);
+    settingsService.getEvents.mockResolvedValue([event]);
+    settingsService.updateEvent.mockResolvedValue({});
+    renderPage();
+    await screen.findByText('The Founding', { selector: 'p' });
+    const editButtons = screen.getAllByText('Edit');
+    fireEvent.click(editButtons[editButtons.length - 1]);
+    await screen.findByText('Edit Timeline Event');
+  };
+
+  it('a day waits for a month', async () => {
+    await openEdit(POINT_EVENT);
+    expect(screen.getByLabelText('Day')).toBeDisabled();
+    expect(screen.getByLabelText('End Day')).toBeDisabled();
+    expect(screen.getByLabelText('Month')).toBeEnabled();
+  });
+
+  it('shows and keeps the month and day an event has', async () => {
+    await openEdit({ ...POINT_EVENT, month_order: 1, day: 5 });
+    expect(screen.getByLabelText('Month')).toHaveTextContent('Frostfall');
+    expect(screen.getByLabelText('Day')).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsService.updateEvent).toHaveBeenCalledWith(
+      '1', 10, expect.objectContaining({ month_order: 1, day: 5 })));
+  });
+
+  it('says so when the calendar has no months', async () => {
+    await openEdit(POINT_EVENT, CALENDAR);
+    expect(screen.getByLabelText('Month')).toBeDisabled();
+    expect(screen.getByLabelText('Month')).toHaveTextContent('No months in the calendar');
+  });
+});
+
+describe('TimelinePage — era break (Robert, 2026-12-21)', () => {
+  const BEFORE = { ...ERA, id: 2, name: 'The Dark', abbreviation: 'BK', direction: 'descending', is_primary: false,
+    is_current: false, era_end_absolute: 0 };
+  const events = [
+    { ...POINT_EVENT, id: 15, title: 'Last Night', era_id: 2, absolute_year: 0 }, POINT_EVENT,
+  ];
+  const calendarWith = (before) => ({ ...CALENDAR, eras: [{ ...ERA, era_start_absolute: 1 }, before] });
+
+  it('marks the crossing between the two events, naming the era that ends and the one that begins', async () => {
+    settingsService.getCalendar.mockResolvedValue(calendarWith(BEFORE));
+    settingsService.getEvents.mockResolvedValue(events);
+    renderPage();
+    const mark = await screen.findByTestId('era-break');
+    expect(mark).toHaveTextContent('End of The Dark');
+    expect(mark).toHaveTextContent('Age of Kings (AK)');
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(screen.getByText('Last Night').compareDocumentPosition(mark) & follows).toBeTruthy();
+    expect(mark.compareDocumentPosition(screen.getByText('The Founding', { selector: 'p' })) & follows).toBeTruthy();
+  });
+
+  it('player view never names an era that is not shared', async () => {
+    settingsService.getCalendar.mockResolvedValue(calendarWith({ ...BEFORE, is_shared: false }));
+    settingsService.getEvents.mockResolvedValue(events);
+    renderPage();
+    await screen.findByTestId('era-break');
+    fireEvent.click(screen.getByRole('button', { name: /player view/i }));
+    await waitFor(() => expect(screen.getByTestId('era-break')).not.toHaveTextContent('The Dark'));
+    expect(screen.getByTestId('era-break')).toHaveTextContent('Age of Kings');
+  });
+});
+
+describe('TimelinePage — the whole description is on the card (Robert, 2026-12-21)', () => {
+  const text = 'The Heart of Yaara is made.\n\nLey is created.\n  - Alatan falls.';
+  const exact = (_, el) => el.tagName === 'P' && el.textContent === text;
+
+  it.each([['dated', POINT_EVENT], ['unknown date', HIDDEN_EVENT]])(
+    'keeps its line breaks, uncut, and is not repeated when the card is open (%s)', async (_, base) => {
+      settingsService.getCalendar.mockResolvedValue(CALENDAR);
+      settingsService.getEvents.mockResolvedValue([{ ...base, description: text }]);
+      renderPage(undefined, `/campaigns/1/timeline?event=${base.id}`);
+      await screen.findByPlaceholderText('Private notes…'); // the card is open and loaded
+      const shown = screen.getAllByText(exact);
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toHaveClass('whitespace-pre-wrap');
+      expect(shown[0].className).not.toMatch(/line-clamp/);
+    });
+});
+
+describe('TimelinePage — how an event ended (Robert, 2026-12-21)', () => {
+  const ENDED = { ...SPAN_EVENT, end_description: 'The old gods flee.\nBelthil is the only god.' };
+  beforeEach(() => { settingsService.getCalendar.mockResolvedValue(CALENDAR); });
+  const openEdit = async (title) => {
+    await screen.findByText(title, { selector: 'p' });
+    const editButtons = screen.getAllByText('Edit');
+    fireEvent.click(editButtons[editButtons.length - 1]);
+    await screen.findByText('Edit Timeline Event');
+  };
+
+  it('shows the end description once, in the end row, even with the card open', async () => {
+    settingsService.getEvents.mockResolvedValue([ENDED]);
+    renderPage(undefined, '/campaigns/1/timeline?event=11');
+    await screen.findByDisplayValue('Secret war notes.');
+    expect(screen.getByTestId('span-end-11')).toHaveTextContent('Belthil is the only god.');
+    expect(screen.getAllByText(/Belthil is the only god/)).toHaveLength(1);
+  });
+
+  it('an event with no end row shows it on the open card', async () => {
+    settingsService.getEvents.mockResolvedValue([{ ...HIDDEN_EVENT, end_description: 'It faded.' }]);
+    renderPage(undefined, '/campaigns/1/timeline?event=12');
+    expect(await screen.findByText('It faded.')).toBeInTheDocument();
+  });
+
+  it('is edited in the form, and saved', async () => {
+    settingsService.getEvents.mockResolvedValue([ENDED]);
+    settingsService.updateEvent.mockResolvedValue({});
+    renderPage();
+    await openEdit('The Long War');
+    const box = screen.getByLabelText(/End description/);
+    expect(box).toHaveValue(ENDED.end_description);
+    fireEvent.change(box, { target: { value: 'Peace.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsService.updateEvent).toHaveBeenCalledWith(
+      '1', 11, expect.objectContaining({ end_description: 'Peace.' })));
+  });
+
+  it('the form offers it only once the event has an end', async () => {
+    settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
+    renderPage();
+    await openEdit('The Founding');
+    expect(screen.queryByLabelText(/End description/)).toBeNull();
+    const boxes = screen.getAllByRole('textbox').filter(b => b.getAttribute('inputmode') === 'numeric');
+    fireEvent.change(boxes[2], { target: { value: '9' } }); // start year, start day, END YEAR, end day
+    expect(screen.getByLabelText(/End description/)).toBeInTheDocument();
+  });
+});
+
+describe('TimelinePage — GM notes in the event form (Robert, 2026-12-21)', () => {
+  beforeEach(() => { settingsService.getCalendar.mockResolvedValue(CALENDAR); });
+
+  it('a new event is created with its private notes', async () => {
+    settingsService.getEvents.mockResolvedValue([]);
+    settingsService.createEvent.mockResolvedValue({ ...POINT_EVENT, id: 99 });
+    renderPage();
+    fireEvent.click(await screen.findByText('New Event'));
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'Omen' } });
+    fireEvent.change(screen.getByLabelText(/GM Notes/), { target: { value: ' It was a trick. ' } });
+    fireEvent.click(screen.getByText('Create'));
+    await waitFor(() => expect(settingsService.createEvent).toHaveBeenCalledWith(
+      '1', expect.objectContaining({ title: 'Omen', gm_notes: 'It was a trick.' }),
+    ));
+  });
+
+  it('notes saved on the open card are what the edit dialog shows and saves, never the old ones', async () => {
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT]);
+    settingsService.updateEvent.mockResolvedValue({});
+    renderPage(undefined, '/campaigns/1/timeline?event=11');
+    fireEvent.change(await screen.findByDisplayValue('Secret war notes.'), { target: { value: 'New notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull());
+
+    const editButtons = screen.getAllByText('Edit');
+    fireEvent.click(editButtons[editButtons.length - 1]);
+    await screen.findByText('Edit Timeline Event');
+    expect(screen.getByLabelText(/GM Notes/)).toHaveValue('New notes');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsService.updateEvent).toHaveBeenLastCalledWith(
+      '1', 11, expect.objectContaining({ title: 'The Long War', gm_notes: 'New notes' }),
+    ));
   });
 });
 
@@ -687,7 +982,7 @@ describe('TimelinePage — event history (player legends T4 QA)', () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
     settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
     renderPage();
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     fireEvent.click(screen.getByRole('button', { name: 'History of The Founding' }));
     const history = await screen.findByTestId('revision-history');
     expect(history).toHaveAttribute('data-world', '7');
@@ -703,7 +998,7 @@ describe('TimelinePage — event history (player legends T4 QA)', () => {
       { ...SPAN_EVENT, is_shared: null, gm_notes: null, can_edit: false, can_delete: false, editable_fields: [] },
     ]);
     renderPage({ id: 1, name: 'Test', userRole: 'player' });
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     expect(screen.queryByRole('button', { name: 'History of The Long War' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'History of The Founding' }));
     expect(await screen.findByTestId('revision-history')).toHaveAttribute('data-gm', 'false');
@@ -718,7 +1013,7 @@ describe('TimelinePage — loose dates: Before / After / c. (Robert, 2026-12-17)
   it('a "before" event reads "Before 1 AK" on its card', async () => {
     settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, date_qualifier: 'before' }]);
     renderPage();
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     expect(screen.getByTestId('event-date')).toHaveTextContent(/^Before 1 AK$/);
   });
 
@@ -750,7 +1045,7 @@ describe('TimelinePage — loose dates: Before / After / c. (Robert, 2026-12-17)
     settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, date_qualifier: 'before', can_edit: true }]);
     settingsService.updateEvent.mockResolvedValue({});
     renderPage();
-    await screen.findByText('The Founding');
+    await screen.findByText('The Founding', { selector: 'p' });
     fireEvent.click(within(document.getElementById('timeline-event-10')).getByText('Edit'));
     await screen.findByText('Edit Timeline Event');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

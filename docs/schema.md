@@ -306,7 +306,9 @@ calendar_months
   id, calendar_id (FK→campaign_calendars CASCADE),
   season_id (FK→calendar_seasons SET NULL, nullable),
   name (nullable),                      ← optional; display as "Month N" when null
-  description, order_index, created_at, updated_at
+  description,                          ← every member of the world reads it, like the name
+  gm_notes (Text, nullable),            ← GM only (migration 7b6296ea5560); stripped in calendar/service.py _calendar_out
+  order_index, created_at, updated_at
 
 calendar_weekdays
   id, calendar_id (FK→campaign_calendars CASCADE),
@@ -334,13 +336,15 @@ timeline_events                       ← one shared world timeline; every campa
   absolute_year (computed from era + year; used for ORDER BY),
   date_qualifier (String(8), NOT NULL, server default 'on')  ← 'on'|'before'|'after'|'around' (migration e015f75b94cd):
                                             "Before 30,000 BBF" / "c. …"; sorts before / after its year's other events
+  position (NOT NULL, default 0),           ← the GM's order among events of exactly the same date (migration f236ceb5481f; PUT …/timeline/order); no history
   -- End date: null = point-in-time event; set = span event (days/weeks/months/years)
   end_era_id (FK→calendar_eras SET NULL, nullable),
   end_year, end_month_order, end_day (all nullable),
   end_absolute_year (computed from end_era + end_year; used for span overlap detection),
+  end_description (Text, nullable),         ← how it ended (migration 179942a65702); shared with the end date (section 'end')
   created_by_user_id (FK→users SET NULL, nullable),  ← who made it (migration d8f2b4c6e1a3): its creator or the GM may delete it; NULL = the GM / made before T3
   created_at, updated_at
-  ← what a player sees: grants, content type 'timeline_event' (piece + 'description' section). No visibility column.
+  ← what a player sees: grants, content type 'timeline_event' (piece + sections 'description', 'start', 'end'; migration 72c7762da20c gave the last two to every existing grant). No visibility column.
 
 timeline_event_npcs                  ← junction: NPC linked to a timeline event (also an NPC starting point's event link)
   id, event_id (FK→timeline_events CASCADE), npc_id (FK→npcs CASCADE),

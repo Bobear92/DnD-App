@@ -48,7 +48,8 @@ class CalendarMonth(Base):
     calendar_id = Column(Integer, ForeignKey("campaign_calendars.id", ondelete="CASCADE"), nullable=False, index=True)
     season_id = Column(Integer, ForeignKey("calendar_seasons.id", ondelete="SET NULL"), nullable=True)
     name = Column(String(200), nullable=True)
-    description = Column(Text, nullable=True)
+    description = Column(Text, nullable=True)  # every member of the world reads it, like the name
+    gm_notes = Column(Text, nullable=True)     # GM only: stripped in service._calendar_out
     order_index = Column(Integer, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())

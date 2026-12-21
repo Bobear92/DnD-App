@@ -84,6 +84,7 @@ class SeasonResponse(BaseModel):
 class MonthCreate(BaseModel):
     name: Optional[str] = Field(None, max_length=200)
     description: Optional[str] = None
+    gm_notes: Optional[str] = None
     order_index: int = Field(..., ge=1)
     season_id: Optional[int] = None
 
@@ -91,6 +92,7 @@ class MonthCreate(BaseModel):
 class MonthUpdate(BaseModel):
     name: Optional[str] = Field(None, max_length=200)
     description: Optional[str] = None
+    gm_notes: Optional[str] = None
     order_index: Optional[int] = Field(None, ge=1)
     season_id: Optional[int] = None
 
@@ -101,6 +103,7 @@ class MonthResponse(BaseModel):
     season_id: Optional[int] = None
     name: Optional[str] = None
     description: Optional[str] = None
+    gm_notes: Optional[str] = None
     order_index: int
     created_at: datetime
     updated_at: Optional[datetime] = None

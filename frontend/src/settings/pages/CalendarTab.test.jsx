@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -113,6 +113,31 @@ describe('CalendarTab — calendar exists', () => {
     await waitFor(() => expect(screen.getByText('General')).toBeTruthy());
     expect(screen.getByText('Seasons')).toBeTruthy();
     expect(screen.getByText('Months')).toBeTruthy();
+  });
+
+  it("a month's description and GM notes are written in its Notes and saved with the row (Robert, 2026-12-21)", async () => {
+    settingsService.updateMonth.mockImplementation(async (_, id, data) => ({ ...CALENDAR.months[0], id, ...data }));
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes of Firstmonth' }));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: 'A feast.' } });
+    fireEvent.change(screen.getByLabelText(/GM Notes/), { target: { value: 'Poisoned.' } });
+    const row = within(screen.getByTestId('month-1'));
+    fireEvent.click(row.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(settingsService.updateMonth).toHaveBeenCalledWith('1', 1, {
+      name: 'Firstmonth', season_id: 1, description: 'A feast.', gm_notes: 'Poisoned.' }));
+    await waitFor(() => expect(row.queryByRole('button', { name: 'Save' })).toBeNull());
+  });
+
+  it('a failed save keeps the text and the Save button', async () => {
+    settingsService.updateMonth.mockRejectedValue({ response: { data: { detail: 'Nope' } } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notes of Firstmonth' }));
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: 'A feast.' } });
+    const row = within(screen.getByTestId('month-1'));
+    fireEvent.click(row.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Nope')).toBeTruthy();
+    expect(row.getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(screen.getByLabelText(/^Description/)).toHaveValue('A feast.');
   });
 
   it('renders named months with their names', async () => {

@@ -19,6 +19,15 @@ Read before touching `gm/campaigns/campaign_tools/calendar`, its migrations, or 
   `frontend/src/timeline/dateQualifier.js` (Timeline cards, LocationDetail's events card). A player who may date an
   event may set it (`player_piece_fields`).
 
+## Order within a date
+- Events of exactly the same date (absolute year + qualifier + month + day) follow `timeline_events.position`, then id.
+  The GM sets it with `PUT …/timeline/order` (every event of the date, 409 on a stale list). It is not history: a
+  position is left out of revisions' comparison and never restored.
+
+## Months
+- `description` is read by every member of the world, like the name; `gm_notes` is stripped for players in
+  `calendar/service.py` `_calendar_out`.
+
 ## Era math
 - **Absolute year**: a hidden internal integer used for sorting/conversion; never shown to the GM or players.
 - `era_to_absolute(era, era_year)`: `era_year + epoch_offset` (ascending) or `epoch_offset - era_year` (descending).

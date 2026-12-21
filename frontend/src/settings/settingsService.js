@@ -108,6 +108,12 @@ const settingsService = {
     return res.data;
   },
 
+  // Every event of one date, in its new order
+  reorderEvents: async (scope, eventIds) => {
+    const res = await api.put(`/${scopeApiPath(scope)}/timeline/order`, { event_ids: eventIds });
+    return res.data;
+  },
+
   deleteEvent: async (scope, eventId) => {
     await api.delete(`/${scopeApiPath(scope)}/timeline/${eventId}`);
   },

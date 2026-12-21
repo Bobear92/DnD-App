@@ -95,9 +95,11 @@ def _event_dict(event: TimelineEvent, dating: EraDating, view: "vis.ContentView"
     era never named, and the GM's shared marker."""
     data = {c.name: getattr(event, c.name) for c in TimelineEvent.__table__.columns}
     data = view.redact(data, event.id)
-    data["era_id"] = dating.era_id(event.era_id)
-    data["end_era_id"] = dating.era_id(event.end_era_id)
-    data["era_dates"] = dating.dates(event.absolute_year, event.month_order, event.day)
+    # Everything below reads the REDACTED dates: the start and the end are each a section a player may not have
+    data["era_id"] = dating.era_id(data["era_id"])
+    data["end_era_id"] = dating.era_id(data["end_era_id"])
+    data["era_dates"] = dating.dates(data["absolute_year"], data["month_order"], data["day"])
+    data["date_qualifier"] = data["date_qualifier"] or "on"
     data["is_shared"] = (event.id in shared) if shared is not None else None
     # Player editing (docs/tickets/player-legend-editing.md T4): whether this reader may edit it and — for a player —
     # exactly which fields (derived from the registry; update_event enforces the same set). Its creator may delete it
@@ -129,7 +131,10 @@ def quick_create_values(db: Session, world_id: int, values: dict, user_id: int, 
 
 
 def link_summary(db: Session, event: TimelineEvent, user_id: int, role: str) -> Optional[str]:
-    """The event's date in the eras this reader may see ("12 AR · 1,412 DR"), for a starting point's list."""
+    """The event's date in the eras this reader may see ("12 AR · 1,412 DR"), for a starting point's list; None when
+    its beginning is not shared with them."""
+    if "start" not in vis.content_view(db, user_id, event.world_id, "timeline_event", role).sections(event.id):
+        return None
     dates = EraDating(db, event.world_id, user_id, role).dates(event.absolute_year, event.month_order, event.day)
     text = " · ".join(f"{d.year:,} {d.abbreviation or d.era_name}" for d in dates)
     return f"{_QUALIFIER_PREFIX[event.date_qualifier]}{text}" if text else None
@@ -229,11 +234,20 @@ def list_events(db: Session, world_id: int, user_id: int, location_id: Optional[
         _QUALIFIER_RANK,
         TimelineEvent.month_order.asc().nullsfirst(),
         TimelineEvent.day.asc().nullsfirst(),
+        TimelineEvent.position,
+        TimelineEvent.id,
     ).all()
 
     dating = EraDating(db, world_id, user_id, role)
     shared = vis.shared_ids(db, world_id, "timeline_event") if view.is_gm else None
-    return [_event_dict(e, dating, view, shared) for e in events]
+    result = [_event_dict(e, dating, view, shared) for e in events]
+    if view.is_gm:
+        sections = vis.shared_sections(db, world_id, "timeline_event")
+        for data in result:
+            data["shared_sections"] = sections.get(data["id"], [])
+        return result
+    # An event whose beginning is hidden must not give it away by its place in the list: those come first, by id.
+    return sorted(result, key=lambda d: (1, 0) if d["absolute_year"] is not None else (0, d["id"]))
 
 
 def get_event(db: Session, world_id: int, event_id: int, user_id: int) -> dict:
@@ -273,6 +287,7 @@ def create_event(db: Session, world_id: int, data: EventCreate, user_id: int) ->
         end_month_order=data.end_month_order,
         end_day=data.end_day,
         end_absolute_year=end_absolute_year,
+        end_description=data.end_description,
     )
     db.add(event)
     db.flush()
@@ -309,6 +324,29 @@ def update_event(db: Session, world_id: int, event_id: int, data: EventUpdate, u
     db.commit()
     db.refresh(event)
     return _event_to_response(db, event, user_id, role)
+
+
+def reorder_events(db: Session, world_id: int, event_ids: List[int], user_id: int) -> List[dict]:
+    """The GM orders the events of ONE date: all of them, in the new order (409 when the list is out of date, like
+    organization members). Not a change to the events themselves, so it leaves no history."""
+    _require_gm(db, world_id, user_id)
+    first = _get_event_or_404(db, world_id, event_ids[0])
+    if first.absolute_year is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="An event without a date has no order")
+    same_date = {e.id: e for e in db.query(TimelineEvent).filter(
+        TimelineEvent.world_id == world_id,
+        TimelineEvent.absolute_year == first.absolute_year,
+        TimelineEvent.date_qualifier == first.date_qualifier,
+        TimelineEvent.month_order.is_not_distinct_from(first.month_order),
+        TimelineEvent.day.is_not_distinct_from(first.day),
+    ).all()}
+    if sorted(event_ids) != sorted(same_date):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="The events of this date have changed: reload the page and try again")
+    for position, event_id in enumerate(event_ids):
+        same_date[event_id].position = position
+    db.commit()
+    return list_events(db, world_id, user_id)
 
 
 def delete_event(db: Session, world_id: int, event_id: int, user_id: int) -> None:

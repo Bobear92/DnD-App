@@ -179,12 +179,16 @@ REVEALABLE_TYPES: Dict[str, RevealableType] = {
         label="event",
         sections={
             "description": ("What happened", ("description",)),
+            # Apart, so players can know that an age began and not when — or how — it ends (Robert, 2026-12-21).
+            "start": ("When it began", ("era_id", "year", "month_order", "day", "date_qualifier", "absolute_year")),
+            "end": ("When and how it ended", ("end_era_id", "end_year", "end_month_order", "end_day",
+                                              "end_absolute_year", "end_description")),
         },
-        # The date is part of the piece: a player with can_edit dates it, but only in eras shared with them — the
+        # A player with can_edit dates it (the dates they can see), but only in eras shared with them — the
         # `references` check refuses a hidden era, and timeline/service.py refuses re-dating inside one (T4).
         # absolute_year / end_absolute_year are computed, never written.
-        player_piece_fields=("title", "era_id", "year", "month_order", "day", "date_qualifier",
-                             "end_era_id", "end_year", "end_month_order", "end_day"),
+        player_piece_fields=("title",),
+        player_never_edits=("absolute_year", "end_absolute_year"),
         references={"era_id": "era", "end_era_id": "era"},
     ),
     # A session note belongs to one campaign: it is shared with that campaign or its players, never another campaign.
@@ -378,6 +382,16 @@ def shared_ids(db: Session, world_id: int, content_type: str, content_ids: Optio
     if content_ids is not None:
         query = query.filter(ContentGrant.content_id.in_(list(content_ids)))
     return {cid for (cid,) in query.distinct().all()}
+
+
+def shared_sections(db: Session, world_id: int, content_type: str) -> Dict[int, List[str]]:
+    """For the GM: which sections of each piece are shared with anyone, in registry order."""
+    found: Dict[int, Set[str]] = {}
+    for content_id, section in db.query(ContentGrant.content_id, ContentGrant.section).filter(
+            ContentGrant.world_id == world_id, ContentGrant.content_type == content_type,
+            ContentGrant.section.isnot(None)).distinct():
+        found.setdefault(content_id, set()).add(section)
+    return {i: [k for k in get_type(content_type).section_keys if k in keys] for i, keys in found.items()}
 
 
 def grant_everything(db: Session, world_id: int, content_type: str, content_id: int,

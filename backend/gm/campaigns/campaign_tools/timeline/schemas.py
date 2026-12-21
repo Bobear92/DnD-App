@@ -36,6 +36,7 @@ class EventCreate(BaseModel):
     end_year: Optional[int] = None
     end_month_order: Optional[int] = Field(None, ge=1)
     end_day: Optional[int] = Field(None, ge=1)
+    end_description: Optional[str] = None
     # Share the new event (all of it) with this campaign of the world. Left out = shared with no one.
     share_with_campaign_id: Optional[int] = None
 
@@ -53,6 +54,11 @@ class EventUpdate(BaseModel):
     end_year: Optional[int] = None
     end_month_order: Optional[int] = Field(None, ge=1)
     end_day: Optional[int] = Field(None, ge=1)
+    end_description: Optional[str] = None
+
+
+class EventOrder(BaseModel):
+    event_ids: List[int] = Field(..., min_length=1, description="Every event of one date, in the new order")
 
 
 class EventResponse(BaseModel):
@@ -72,6 +78,7 @@ class EventResponse(BaseModel):
     end_month_order: Optional[int] = None
     end_day: Optional[int] = None
     end_absolute_year: Optional[int] = None
+    end_description: Optional[str] = None
     # Computed: this event's date expressed in every applicable era
     era_dates: List[EraDate] = []
     # Sections this reader may see (gm/worlds/visibility.py); GM: all. is_shared: GM only, shared with anyone.
@@ -107,9 +114,12 @@ class EventListItem(BaseModel):
     end_month_order: Optional[int] = None
     end_day: Optional[int] = None
     end_absolute_year: Optional[int] = None
+    end_description: Optional[str] = None
     era_dates: List[EraDate] = []
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None
+    # GM only: the sections (description, start, end) shared with anyone — for the page's markers and its player view.
+    shared_sections: Optional[List[str]] = None
     # The Timeline page's Edit / Delete for a player come from the list (tests/test_timeline.py round-trip).
     can_edit: bool = False
     editable_fields: Optional[List[str]] = None

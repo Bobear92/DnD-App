@@ -67,7 +67,7 @@ pins (T3), eras and timeline events (T4), session notes (T5) and characters (T6)
   known location + notes), stats. Location sections are its Info cards: details (type, status, description), lore,
   environment, adventure; the place in the tree (parent, top level, unknown) belongs to the piece. A **map** has no
   sections. A **pin** is its label and position, plus a `description` section. An **era** has no sections (its name and
-  numbering). A **timeline event** is its title and date, plus a `description` section ("What happened"). A **session**
+  numbering). A **timeline event** is its title, plus three sections: `description` ("What happened"), `start` (its date) and `end` (its end date + `end_description`), so players can know that an age began and not when it ends (Robert, 2026-12-21). An event whose `start` is hidden comes first in a player's list, by id, so its place gives nothing away; the GM's list carries `shared_sections`. A **session**
   note has no sections — all or nothing (Robert, 2026-12-09: "notes are just what happened"; anyone who may see the
   session sees all of it, `gm_notes` excepted).
 - **Campaign-scoped content (session notes):** a session belongs to one campaign, so it is shared only with THAT campaign

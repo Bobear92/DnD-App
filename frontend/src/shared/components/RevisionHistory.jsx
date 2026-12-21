@@ -6,7 +6,7 @@ import revealService from '@/shared/revealService';
 
 // Bookkeeping columns a version carries but a reader does not need to see.
 const HIDDEN_KEYS = new Set([
-  'id', 'world_id', 'created_at', 'updated_at', 'created_by_user_id', 'revealed_sections', 'image_path',
+  'id', 'world_id', 'created_at', 'updated_at', 'created_by_user_id', 'revealed_sections', 'image_path', 'position',
 ]);
 
 const prettify = (key) => key.replace(/_id$/, '').replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());

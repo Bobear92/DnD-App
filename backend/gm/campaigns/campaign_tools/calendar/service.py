@@ -127,7 +127,7 @@ def _calendar_out(db: Session, cal: CampaignCalendar, user_id: int, role: str,
                   campaign_id: Optional[int]) -> CalendarResponse:
     """The calendar as this caller may see it, with the campaign's own date when read through a campaign address.
 
-    A player gets only the eras shared with them, and any era id pointing at a hidden one is cleared. Built on a
+    A player gets only the eras shared with them, any era id pointing at a hidden one is cleared, and no gm_notes. Built on a
     response copy, never by mutating the ORM object — a mutated ORM row would be flushed back to the database by the
     next autoflush (security review, deploy T10).
     """
@@ -142,6 +142,7 @@ def _calendar_out(db: Session, cal: CampaignCalendar, user_id: int, role: str,
         update["eras"] = [e.model_copy(update={"is_shared": e.id in shared}) for e in resp.eras]
         return resp.model_copy(update=update)
 
+    update["months"] = [m.model_copy(update={"gm_notes": None}) for m in resp.months]
     view = vis.content_view(db, user_id, cal.world_id, "era", role)
     visible = [e for e in resp.eras if view.can_see(e.id)]
     update["eras"] = [e if e.anchor_era_id is None or view.can_see(e.anchor_era_id)
@@ -285,6 +286,7 @@ def create_month(db: Session, world_id: int, data: MonthCreate, user_id: int) ->
         season_id=data.season_id,
         name=data.name,
         description=data.description,
+        gm_notes=data.gm_notes,
         order_index=data.order_index,
     )
     db.add(month)
