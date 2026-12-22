@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { BookOpen, Plus, Trash2, Clock, Loader2, Calendar } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { HOVER_REVEAL } from '@/shared/hoverReveal';
 
 function formatDateRange(session) {
   const { day, month_order, end_day, end_month_order, era_dates = [] } = session;
@@ -59,7 +60,7 @@ function SessionCard({ session, isGm, onDelete, onClick }) {
       <CardContent className="p-4">
         {/* GM controls (sharing is on the session's own page) */}
         {isGm && (
-          <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity z-10">
+          <div className={cn('absolute top-2 right-2 flex gap-1', HOVER_REVEAL, 'z-10')}>
             <button
               className="p-1 rounded hover:bg-destructive/10"
               onClick={(e) => { e.stopPropagation(); onDelete(session); }}

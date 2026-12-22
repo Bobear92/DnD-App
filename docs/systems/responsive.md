@@ -1,0 +1,54 @@
+# Responsive design
+
+Every page and dialog works fully, for a GM and for a player, on a **phone (375px), a tablet (768px), a laptop (1280px)
+and a big monitor (1920px)**. Players use every kind of device and any player can also be a GM, so "readable on a
+phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
+[docs/tickets/responsive-design.md](../tickets/responsive-design.md).
+
+## The rule
+
+- **One component, phone-first.** Tailwind's unprefixed classes are the phone layout; `sm:` / `md:` / `lg:` / `xl:`
+  add width. Never a second "mobile version" of a component — two versions drift, one cannot.
+- **The sweep is the gate:** no view may scroll sideways, or be cut off at the right edge, at any of the four widths.
+- **Fix through the shared pieces** below rather than by hand in each file.
+- **A touchscreen has no hover.** Anything revealed on hover must also be reachable by a tap.
+
+## Shared pieces
+
+| Piece | Where | Use it for |
+|---|---|---|
+| `FieldGrid` | `characters/components/sheets/Field.jsx` | rows of labelled fields: 1 column on a phone → 2 at `sm` → 3 at `md`. Never a bare `grid grid-cols-3` |
+| `HOVER_REVEAL` | `shared/hoverReveal.js` | controls shown on hover (delete / edit / sharing buttons on a card): hover and keyboard focus reveal them for a mouse; `pointer-coarse:` keeps them always visible on a touchscreen. `cn('absolute top-2 right-2 flex gap-1', HOVER_REVEAL)` inside a `group` |
+| The app shell | `shared/components/layout/MainLayout.jsx`, `Sidebar.jsx` | below `md` the sidebar is a drawer behind the header's menu button; the shell uses `h-dvh` (iPhone Safari's address bar covers `h-screen`) |
+| Character-sheet tab bar | `CharacterDetail.jsx` | wraps into rows below `lg`, an equal-width grid from `lg`. A page-wide sideways-scrolling strip counts as overflow, so wrap instead |
+
+## The static guard (a ratchet)
+
+`src/test/responsiveGuard.test.js`, detector in `scripts/responsive-guard.mjs`. In non-test `.jsx` it flags:
+
+- **grid** — `grid-cols-N` with N ≥ 3 and no breakpoint `*:grid-cols-*` on the same line;
+- **width** — an unprefixed `w-[NNNpx]` / `min-w-[NNNpx]` over 320px;
+- **hover** — `opacity-0` + `group-hover:` with no `pointer-coarse:` (use `HOVER_REVEAL`).
+
+Existing hits are in `src/test/responsiveGuard.baseline.json`, one line per file, sorted. A new hit fails `npm test`;
+so does a baseline bigger than what is left, so it can only shrink. After fixing hits, run
+`npm run responsive:baseline` (in `frontend/`) to regenerate it. On a rebase conflict in the baseline, re-run that
+command rather than merging by hand.
+
+**Escape a real exception** (a 3-column row of short badges that fits at 375px) with a comment holding a reason, on the
+line or the line above: `{/* responsive-ok: three short badges fit at 375px */}`. An escape without a reason does
+not count.
+
+The guard is a heuristic: "the same element" is approximated by the same source line, and it cannot see a long word,
+a wide table or a button row. That is what the sweep is for.
+
+## The sweep
+
+`/responsive-check` (`.claude/commands/responsive-check.md`): Playwright against its own e2e stack
+(`E2E_SLOT=N bash scripts/e2e-up.sh` — database `dnd_app_e2e[_N]`, never the dev DB), every route in
+`e2e/routes.js` as GM, player and logged out, at the four widths, every tab of the tabbed pages, and the dialogs a
+route visit never opens. Exit 1 = a view overflows; tap targets under 40px are warnings. Phone and tablet are emulated touch devices (`pointer-coarse:` styles apply); a tall full-page screenshot turns Chromium's touch emulation off, so the sweep turns it back on after every shot. Read the phone and tablet
+screenshots for what it cannot measure (squashed fields, overlapping labels). Details of the files are in
+[frontend-map.md](../frontend-map.md#responsive-sweep-e2e).
+
+`/ship-it` runs it (Step 3c) on the routes a UI branch touched and shows Robert the phone screenshots before the commit.

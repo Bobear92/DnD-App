@@ -10,6 +10,7 @@ import { OrganizationLinks } from '@/organizations/LinkedOrganizations';
 import settingsService from '../../settings/settingsService';
 import sessionService from '../../sessions/sessionService';
 import { cn } from '@/lib/utils';
+import { HOVER_REVEAL } from '@/shared/hoverReveal';
 import { dateQualifierPrefix } from '../../timeline/dateQualifier';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -778,7 +779,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                       </span>
                     )}
                     {!asPlayer && (
-                      <div className="absolute top-1 right-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className={cn('absolute top-1 right-1 flex gap-1', HOVER_REVEAL)}>
                         <button
                           onClick={(e) => handleDeleteMap(m.id, e)}
                           className="w-6 h-6 bg-black/50 rounded flex items-center justify-center hover:bg-red-600 text-white"

@@ -18,6 +18,7 @@ import characterService from '../characterService';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import { useAuth } from '../../auth/AuthContext';
 import { cn } from '@/lib/utils';
+import { HOVER_REVEAL } from '@/shared/hoverReveal';
 import { formatAbilityMod } from '@/characters/components/shared/abilityMath';
 
 const ABILITY_LABELS = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
@@ -438,7 +439,7 @@ export function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showC
 
       {/* GM controls */}
       {isGm && !displayAsPlayer && (
-        <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+        <div className={cn('absolute top-3 right-3 flex gap-1', HOVER_REVEAL)} onClick={e => e.stopPropagation()}>
           <VisibilityButton onClick={onOpenSharing} shared={character.is_shared} name={character.name} size="xs" />
           <button
             className="p-1 rounded hover:bg-muted"

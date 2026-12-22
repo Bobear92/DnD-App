@@ -13,7 +13,8 @@
     "sweep": "node e2e/sweep.mjs",
     "report:class-coverage": "node --import ./scripts/register-loader.mjs scripts/report-class-coverage.mjs",
     "report:upcast-coverage": "node scripts/report-upcast-coverage.mjs",
-    "coverage:baseline": "node --import ./scripts/register-loader.mjs scripts/report-class-coverage.mjs --write-baseline"
+    "coverage:baseline": "node --import ./scripts/register-loader.mjs scripts/report-class-coverage.mjs --write-baseline",
+    "responsive:baseline": "node scripts/responsive-guard.mjs --write-baseline"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

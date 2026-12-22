@@ -29,6 +29,7 @@ load when needed rather than every turn. **They are not optional reading: open t
 | Spells tab, subclass spellcasting, subclass-granted spells | [docs/systems/spells.md](docs/systems/spells.md) |
 | Rests, the rest dialog, initiative recharges, Encounters | [docs/systems/rest-and-initiative.md](docs/systems/rest-and-initiative.md) |
 | Encyclopedia mechanics reference pages | [docs/systems/mechanics-pages.md](docs/systems/mechanics-pages.md) |
+| Layout at phone/tablet widths, the responsive guard, the sweep | [docs/systems/responsive.md](docs/systems/responsive.md) |
 | Worlds vs campaigns: who owns what, world roles, the campaign + world addresses (`useContentScope`), grants / what players see (`visibility.py`, `<RevealControl>`) | [docs/systems/worlds-and-visibility.md](docs/systems/worlds-and-visibility.md) |
 | Organizations (councils, guilds, cults): sections, members, links | [docs/systems/organizations.md](docs/systems/organizations.md) |
 | The campaign calendar: eras, absolute years, each campaign's current date | [docs/systems/calendar.md](docs/systems/calendar.md) |
@@ -358,6 +359,7 @@ Conventions every route follows:
 - Config file: `components.json` (do not edit manually)
 - Icon library: `lucide-react` — import icons as `import { IconName } from "lucide-react"`
 - **Choosing one existing item from a list that can grow (link existing, add a member) uses `@/shared/components/SearchSelect`**, never a plain Select — those ran off the screen. Short fixed lists stay Select
+- **Every page works at 375/768/1280/1920px, phone-first, one component** (unprefixed classes = phone, `sm:`/`md:`/`lg:` add width; never a mobile copy). The `/responsive-check` sweep is the gate; `responsiveGuard.test.js` is a shrink-only ratchet; hover-only controls use `HOVER_REVEAL`
 - **`<SelectItem value="">` is forbidden** — Radix UI reserves empty string to signal "clear the selection". Use a sentinel like `"__none__"` and convert back to `null`/`''` in `onValueChange`. Passing `value=""` crashes the entire React tree in React 19.
 
 ### Path Aliases

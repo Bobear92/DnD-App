@@ -45,6 +45,8 @@ unreadably narrow columns, controls too small to tap, things hidden that should 
 
 Tell Robert: the views that overflow (route, width, who, the culprit), what the screenshots show beyond that, and any
 warnings worth acting on. On a ticket of docs/tickets/responsive-design.md, findings go under its "Findings" section.
+After fixing hits of the static guard, run `npm run responsive:baseline` in `frontend/` so the baseline shrinks
+(docs/systems/responsive.md).
 
 ## Step 6 — Stop the stack when done
 

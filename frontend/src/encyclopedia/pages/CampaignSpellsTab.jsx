@@ -8,6 +8,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { HOVER_REVEAL } from '@/shared/hoverReveal';
 import encyclopediaService from '../encyclopediaService';
 
 const SCHOOL_COLORS = {
@@ -131,7 +132,7 @@ export default function CampaignSpellsTab({ campaignId, edition = '5e' }) {
                       {spell.concentration && <span className="text-xs text-muted-foreground">• Concentration</span>}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className={cn('flex items-center gap-1', HOVER_REVEAL)}>
                     <Button
                       variant="ghost"
                       size="icon"
