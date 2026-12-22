@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { useAuth } from '../../../auth/AuthContext';
 import { useCampaign } from '../../../campaigns/CampaignContext';
 import campaignService from '../../../campaigns/campaignService';
@@ -53,16 +54,29 @@ const MainLayout = ({ children }) => {
     });
   };
 
+  // Below md the sidebar is a slide-out drawer, opened from the header's menu button and closed when a link is tapped.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
-      <Sidebar collapsed={sidebarCollapsed} toggleSidebar={toggleSidebar} />
+    // h-dvh, not h-screen: iPhone Safari's address bar covers the bottom of a 100vh page.
+    <div className="flex h-dvh bg-background overflow-hidden">
+      <div className="hidden md:flex" data-testid="desktop-sidebar">
+        <Sidebar collapsed={sidebarCollapsed} toggleSidebar={toggleSidebar} />
+      </div>
+      <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <SheetContent side="left" className="w-64 max-w-[85vw] p-0 md:hidden">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <SheetDescription className="sr-only">Pages of this campaign or world</SheetDescription>
+          <Sidebar variant="drawer" onNavigate={() => setDrawerOpen(false)} />
+        </SheetContent>
+      </Sheet>
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-        <Header onLogout={handleLogout} />
+        <Header onLogout={handleLogout} onOpenMenu={() => setDrawerOpen(true)} />
         <main className="flex-1 overflow-auto">
           {children}
         </main>

@@ -28,7 +28,7 @@ frontend/src/
 │                                #   and ff merges); feature-branch-guard.mjs blocks edits on production/main — run in throwaway repos
 ├── components/
 │   └── ui/                      # shadcn/ui components: Button, Card, Dialog, Input, Label,
-│                                #   Badge, Textarea, Select, Tabs (do not edit)
+│                                #   Badge, Textarea, Select, Tabs, Sheet (do not edit; Sheet's close button made 40px to tap)
 ├── auth/
 │   ├── pages/Login.jsx          # Login + Register (dual-mode toggle) ✅
 │   ├── AuthContext.jsx          # Calls /api/auth/me on load; exposes {user, loading, logout}; `redirectOnTokenChange` — a login/logout in ANOTHER tab (the `storage` event on `token`) reloads this tab to /campaigns or /login
@@ -389,9 +389,9 @@ frontend/src/
         ├── MusicPlayer.jsx      # Shared inline music player; takes `src` (a pasted URL or an uploaded `uploads/...` path), auto-detects type, renders the right element: HTML5 <audio>/<video> for files, YouTube IFrame embed, Spotify embed (with Premium-required note), or a link fallback for unknown sources; exports detectSource/parseYouTubeId/parseSpotifyEmbed helpers; used in CharacterDetail, NPCDetail, SessionDetail
         ├── MusicPlayer.test.jsx # parseYouTubeId (youtu.be/watch/embed/shorts/null), parseSpotifyEmbed (track/playlist/locale/null), detectSource (empty/uploaded audio+video/direct file/YouTube/Spotify/link fallback), rendering (empty→nothing, audio, video, YouTube iframe src, Spotify iframe src + Premium note, link fallback) (18 tests)
         └── layout/
-            ├── MainLayout.jsx   # Wraps pages with Sidebar + Header; re-fetches the campaign on mount to heal a stale userRole AND sync campaign_mode (a player's stored copy would otherwise keep the old feature set)
-            ├── Header.jsx       # Campaign name (from CampaignContext) + user menu (from AuthContext)
-            └── Sidebar.jsx      # Campaign-aware nav: uses useParams().campaignId for paths;
+            ├── MainLayout.jsx   # Wraps pages with Sidebar + Header; re-fetches the campaign on mount to heal a stale userRole AND sync campaign_mode (a player's stored copy would otherwise keep the old feature set). Responsive (T2): from `md` up the collapsible sidebar; below `md` it is hidden and the same Sidebar (`variant="drawer"`) opens in a shadcn `Sheet` from the header's menu button, closing when a link is tapped. Root is `h-dvh` (iPhone Safari's bar covers `h-screen`). No global max width — maps and the sheet want the room
+            ├── Header.jsx       # Campaign name (from CampaignContext, truncates) + user menu (from AuthContext); `onOpenMenu` → the `md:hidden` menu button; every control ≥40px; username text hidden below `sm` (avatar only)
+            └── Sidebar.jsx      # Campaign-aware nav: uses useParams().campaignId for paths; `variant="drawer"` = always expanded, no collapse toggle, `onNavigate` on every link (one nav list, so drawer and desktop can't drift);
                                  #   GM vs player items from campaign.userRole; "Switch Campaign" link
                                  #   GM list opens with Campaign Settings (above Dashboard) — the user moved it to the top
                                  #   Encounters sits in the GM list ONLY — the API 403s players on reads too
@@ -744,7 +744,8 @@ frontend/src/
         └── layout/
             ├── MainLayout.jsx
             ├── MainLayout.test.jsx   # userRole healing: stale player→gm, correct unchanged, player for non-creator, null guards + campaign_mode sync (picks up a GM switch, no rewrite when unchanged)
-            └── Sidebar.test.jsx      # campaign mode: GM full shows all, world-building hides Characters/Encounters/Encyclopedia, player hides My Characters/Encyclopedia, missing mode = full + GM nav order starts with Campaign Settings (5 tests)
+            ├── MainLayout.drawer.test.jsx  # phone drawer with the REAL Sidebar + Header: starts closed with a menu button, opens with exactly the desktop sidebar's links, no collapse toggle inside, closes on a link tap (also one to the page already open); breakpoint classes (desktop sidebar `hidden md:flex`, menu `md:hidden`), `h-dvh` not `h-screen`, header controls ≥40px (8 tests)
+            └── Sidebar.test.jsx      # campaign mode: GM full shows all, world-building hides Characters/Encounters/Encyclopedia, player hides My Characters/Encyclopedia, missing mode = full + GM nav order starts with Campaign Settings; drawer variant (always expanded, no toggle, onNavigate on each link tap) (7 tests)
 ```
 
 ## Routes — full notes

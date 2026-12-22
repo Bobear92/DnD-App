@@ -80,6 +80,7 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `search-select` — the shared `SearchSelect` picker (choose one existing item from a list that can grow)
 - `responsive` — layout on phone/tablet/laptop/monitor widths (`docs/tickets/responsive-design.md`)
 - `e2e-sweep` — the Playwright viewport sweep and its stack (`frontend/e2e/`, `seed_e2e.py`, `scripts/e2e-up.sh`)
+- `app-shell` — the layout every page sits in: `MainLayout`, `Sidebar` (and its phone drawer), `Header`
 
 ## Risk and backend
 

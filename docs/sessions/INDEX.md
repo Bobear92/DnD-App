@@ -9,7 +9,8 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 
 | Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
 |---|---|---|---|---|---|---|---|---|
-| 2026-12-21 | 23:58 | [Responsive T1 — the viewport sweep](2026-12/21/2358_t1.md) | tooling | build, tooling, responsive, e2e-sweep, seed-data, deployment, data-safety | rework | One-command responsive sweep (620 views, 4 widths, own e2e DB per slot); standalone seed crash fixed | 6 | ⚠ |
+| 2026-12-22 | 11:40 | [T2](2026-12/22/1140_t2.md) | — |  |  | Okay lets start T2 | 3 |  |
+| 2026-12-21 | 23:58 | [Responsive T1 — the viewport sweep](2026-12/21/2358_t1.md) | tooling | build, tooling, responsive, e2e-sweep, seed-data, deployment, data-safety | rework | One-command responsive sweep (620 views, 4 widths, own e2e DB per slot); standalone seed crash fixed | 7 | ⚠ |
 | 2026-12-21 | 18:56 | [Responsive UI across devices](2026-12/21/1856_responsive-ui-across-devices.md) | — |  |  | One big thing we need to talk about is that we have only ever QAed and looked at the app on my computer monitor, but peo … | 7 |  |
 | 2026-12-21 | 12:25 | [Timeline demo prep, search picker, NPC links](2026-12/21/1225_demo-prep.md) | campaign-tools | build, qa, campaign-tools, campaign-settings, visibility, migration, worldbuilding-demo, search-select, starting-points, organizations | rework, presentation | Timeline rebuilt from QA (2d34e79); search picker, linked events in date order, NPC Links tab, org filter | 23 | ⚠ |
 | 2026-12-18 | 16:48 | [Organizations T4 — feedback snapshot, live check, ship](2026-12/18/1648_t4.md) | campaign-tools | build, campaign-tools, organizations, feedback, visibility, migration, worldbuilding-demo |  | Feedback reports carry the organization; live-checked as GM and player; shipped T1–T4 to main | 3 |  |

@@ -7,7 +7,8 @@ import {
   LayoutDashboard, Users, Drama, Map, Clock, BookOpen, Menu, ChevronLeft, GitBranch, Settings, Library, Swords, Landmark,
 } from 'lucide-react';
 
-const Sidebar = ({ collapsed, toggleSidebar }) => {
+// variant 'drawer' is the phone drawer MainLayout puts in a Sheet; onNavigate runs when one of its links is tapped.
+const Sidebar = ({ collapsed: collapsedProp, toggleSidebar, variant = 'desktop', onNavigate }) => {
   const { campaignId } = useParams();
   const { campaign } = useCampaign();
 
@@ -56,20 +57,26 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
     ? worldNavItems
     : (isGm ? gmNavItems : playerNavItems).filter(item => !item.feature || features[item.feature]);
 
+  // The drawer (phones, below md) is always expanded and has no collapse toggle; its close button is the Sheet's own.
+  const isDrawer = variant === 'drawer';
+  const collapsed = !isDrawer && collapsedProp;
+
   return (
     <div className={cn(
       'flex flex-col h-full bg-card border-r border-border transition-all duration-200 shrink-0',
-      collapsed ? 'w-14' : 'w-56'
+      isDrawer ? 'w-full' : (collapsed ? 'w-14' : 'w-56')
     )}>
       {/* Header */}
-      <div className="flex items-center gap-2 h-14 px-3 border-b border-border shrink-0">
-        <button
-          onClick={toggleSidebar}
-          className="p-1.5 rounded-md hover:bg-muted transition-colors shrink-0"
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          <Menu className="w-5 h-5 text-muted-foreground" />
-        </button>
+      <div className={cn('flex items-center gap-2 h-14 px-3 border-b border-border shrink-0', isDrawer && 'pr-12')}>
+        {!isDrawer && (
+          <button
+            onClick={toggleSidebar}
+            className="p-1.5 rounded-md hover:bg-muted transition-colors shrink-0"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            <Menu className="w-5 h-5 text-muted-foreground" />
+          </button>
+        )}
         {!collapsed && (
           <div className="min-w-0">
             <p className="text-sm font-semibold truncate leading-tight">{name || (isWorld ? 'World' : 'Campaign')}</p>
@@ -84,8 +91,10 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
           <NavLink
             key={path}
             to={path}
+            onClick={onNavigate}
             className={({ isActive }) => cn(
               'flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
+              isDrawer && 'min-h-10',
               isActive
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -102,7 +111,8 @@ const Sidebar = ({ collapsed, toggleSidebar }) => {
       <div className="p-2 border-t border-border">
         <NavLink
           to="/campaigns"
-          className="flex items-center gap-2 px-3 py-2 rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+          onClick={onNavigate}
+          className="flex items-center gap-2 px-3 py-2 min-h-10 rounded-md text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           title={collapsed ? (isWorld ? 'Your Worlds' : 'Switch Campaign') : undefined}
         >
           <ChevronLeft className="w-3.5 h-3.5 shrink-0" />

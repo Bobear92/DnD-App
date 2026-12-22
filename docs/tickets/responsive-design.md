@@ -11,7 +11,7 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 1/13 done (T11 folded into T4). **Start here:** T2 (the shell); T4 can run alongside it in a second worktree.
+**Status:** 2/13 done (T11 folded into T4). **Start here:** T3 (the character sheet); T4 can run alongside it in a second worktree.
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -99,7 +99,7 @@ Rules for parallel sessions:
   phone screenshots with Robert, and note anything that surprises either of us under "Findings" at the bottom of this
   file **before T2 starts**.
 
-## T2 — The app shell  ⬜
+## T2 — The app shell  ✅ done 2026-12-22 (Robert checked it on his phone)
 - deps: T1
 - scope: `shared/components/layout/{MainLayout,Sidebar,Header}.jsx` and their tests
 - what:
@@ -113,7 +113,10 @@ Rules for parallel sessions:
 - guard: Sidebar/MainLayout tests for the drawer (opens, closes when a link is tapped, the same links as the desktop
   sidebar) + the sweep.
 - done: the sweep shows no shell-caused overflow on any route at 375px. Robert opens the app on his own phone over Wi-Fi
-  (Vite `--host`) and moves around with the drawer.
+  and moves around with the drawer. **How (added in T2):** `E2E_SLOT=0 bash scripts/e2e-up.sh --lan` serves the e2e
+  stack on this PC's LAN address (both servers on every interface, the app calling the API by that address, CORS
+  allowing it); the phone opens `http://<PC's IP>:5174` and logs in with the e2e accounts. E2e data only, never Yaara.
+  The Wi-Fi must be a Private network in Windows (Node and Python are allowed there). T13 reuses it.
 
 ## T3 — Vertical slice: the character sheet  ⬜
 - deps: T2
@@ -204,6 +207,10 @@ Rules for parallel sessions:
 - deps: T9
 - scope: `locations/pages/LocationDetail.jsx` map viewer: mouse events → pointer events; pinch to zoom; drag to pan;
   tap to place and select pins; pin popups that fit a phone; Explore mode
+  - **Robert's phone check (2026-12-22): the Maps tab is the one page that looks rough on a phone.** The map is squeezed
+    to the right: the tab's row puts a fixed `w-48 shrink-0` thumbnail strip beside the viewer, leaving it ~100px.
+    Below `md` the strip should go above the map (a horizontal row of thumbnails) and the viewer take the full width;
+    the viewer's `h-[calc(100vh-300px)]` also wants `dvh`.
 - guard: LocationDetail tests firing pointer events (pan, pin placement) + the sweep
 - done: on Robert's phone and on a tablet, the GM can pan, zoom and place a pin, and a player can explore the map
 
@@ -260,3 +267,19 @@ opened. 8,044 tap targets under 40px across 310 touch-width views (report.json l
   page-by-page review is the re-sweep after T2**, not this one.
 - Capture artifact, not a bug: the floating "Feedback" button shows mid-page in full-page shots (it is `fixed` to the
   viewport, and the capture unclips the page around it).
+
+### T2 re-sweep (2026-12-22, slot 0, phone + tablet, after the drawer)
+**Phone: 150 → 78 failing views; tablet unchanged at 39. No remaining failure is caused by the shell**: every culprit
+is a page's own header button row or tab bar. Drawer checked in a real 375px touch browser for GM and player: opens
+from the menu button, the same links as the desktop sidebar, a tap navigates and closes it, nothing overflows.
+What is left, by ticket:
+- **T3**, the character sheet (phone and tablet): the "Player View · GM Edit · Visibility · Move" row (586px wide) and
+  the tab bar ("Action Economy" / "Spells" run past the edge). All 39 tablet failures.
+- **T9**: the NPC list/detail and Locations headers ("Player View · New NPC/Location", "Explore Map"), and the NPC
+  detail tab list (Info · Backstory · Links · Player Relationships · Sharing · History, 512px). The timeline's
+  alternating two-column layout squeezes events to ~130px on a phone; it no longer overflows, but reads poorly.
+- **T8**: the Encyclopedia tab strip ("Feats" past the edge) and the spell/item edit page's Save button row.
+- **T5**: `/campaigns` ("Build World · Add Campaign · Delete World") and Campaign Settings (the ASI/feat choice row,
+  which also shows under the delete-confirm dialog).
+- **T6**: the rest dialog's "3 selected" label; and shadcn `Dialog`'s close button is 16px (8 views). The drawer's
+  `Sheet` close button was raised to 40px here; `dialog.jsx` was left to T6.
