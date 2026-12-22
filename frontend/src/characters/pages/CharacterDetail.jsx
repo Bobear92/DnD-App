@@ -695,6 +695,14 @@ export default function CharacterDetail() {
     />
   ) : null;
 
+  // The three passives the table uses (Stats → Abilities & Skills): 10 + the skill's own modifier.
+  const passiveScores = identity.draft ? computePassiveScores({
+    abilityScores: identity.draft,
+    pb,
+    classData: sheetCtx.characterData,
+    feats: sheetCtx.feats,
+  }) : [];
+
   // Class resources go FIRST. RacialResourceTracker renders its own "RACIAL FEATURES" heading
   // and the class tracker has no heading of its own, so anything placed after it reads as a
   // racial trait — Reclaim Potential is a subclass feature and sat under that label.
@@ -1439,13 +1447,9 @@ export default function CharacterDetail() {
                       expertise count. Only the three passives tables actually use. */}
                   <div>
                     <div className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">Passive Scores</div>
+                    {/* responsive-ok: three short tiles (label + one number) fit at 375px; the open breakdown drops below the row, full width */}
                     <div className="grid grid-cols-3 gap-2 text-center text-sm">
-                      {computePassiveScores({
-                        abilityScores: identity.draft,
-                        pb,
-                        classData: sheetCtx.characterData,
-                        feats: sheetCtx.feats,
-                      }).map((p) => (
+                      {passiveScores.map((p) => (
                         <div key={p.key} className="rounded-md border py-2 px-2" data-testid={`passive-${p.key}`}>
                           <div className="text-[10px] text-muted-foreground uppercase">{p.label}</div>
                           <BreakdownValue
@@ -1462,18 +1466,20 @@ export default function CharacterDetail() {
                               {p.featSources.map((s) => `+${s.amount} ${s.source}`).join(', ')}
                             </div>
                           )}
-                          {openStat === `passive:${p.key}` && (
-                            <BreakdownPanel testId={`passive-${p.key}-breakdown`} breakdown={p.breakdown} signed={false} />
-                          )}
                         </div>
                       ))}
                     </div>
+                    {/* Below the row rather than inside its tile: a tile is a third of a phone's
+                        width, too narrow for "Proficiency bonus … +6" (T7). */}
+                    {passiveScores.filter((p) => openStat === `passive:${p.key}`).map((p) => (
+                      <BreakdownPanel key={p.key} testId={`passive-${p.key}-breakdown`} breakdown={p.breakdown} signed={false} />
+                    ))}
                   </div>
 
                   {/* Saving Throws */}
                   <div>
                     <div className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">Saving Throws</div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                       {ABILITY_LABELS.map(({ key, abbrev, save }) => {
                         // WHERE the proficiency comes from — the class's own saves, a feat
                         // (Resilient), a feature (Samurai Elegant Courtier → WIS; derived, never

@@ -41,6 +41,8 @@ export default function BreakdownValue({
       data-testid={testId}
       className={cn(
         'tabular-nums rounded px-0.5 hover:bg-muted hover:text-foreground',
+        // A bigger finger target on a touchscreen; the negative margin keeps the row's height.
+        'pointer-coarse:px-1.5 pointer-coarse:py-1 pointer-coarse:-my-1',
         expanded && 'bg-muted text-foreground',
         className,
       )}

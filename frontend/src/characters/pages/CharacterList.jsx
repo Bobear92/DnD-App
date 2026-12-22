@@ -205,14 +205,14 @@ const CharacterList = () => {
     <MainLayout>
       <div className="p-6 max-w-6xl mx-auto space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h1 className="text-2xl font-bold">{isGm ? 'All Characters' : 'Characters'}</h1>
             <p className="text-muted-foreground text-sm mt-1">
               {isGm ? 'Manage all player characters in your campaign' : 'Create and manage your adventurers'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isGm && (
               <Button
                 variant="outline"
@@ -232,7 +232,7 @@ const CharacterList = () => {
 
         {/* Rest controls — GM only, not in player view */}
         {isGm && !playerView && visibleCharacters.length > 0 && (
-          <div className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3">
             <span className="text-sm font-medium text-muted-foreground">Rest:</span>
             <Button
               variant="outline"
@@ -412,6 +412,7 @@ const CharacterList = () => {
 };
 
 export function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showCheckbox, isSelected, onToggleSelect, onView, onOpenSharing, onDelete }) {
+  const gmControls = isGm && !displayAsPlayer;
   return (
     <div
       className={cn(
@@ -420,70 +421,70 @@ export function CharacterCard({ character, isGm, isOwner, displayAsPlayer, showC
       )}
       onClick={onView}
     >
-      {/* Selection checkbox */}
-      {showCheckbox && (
-        <div
-          className="absolute top-3 left-3 z-10"
-          onClick={e => { e.stopPropagation(); onToggleSelect(); }}
-        >
-          <input
-            type="checkbox"
-            checked={isSelected}
-            onChange={onToggleSelect}
-            data-testid={`char-checkbox-${character.id}`}
-            className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
-            onClick={e => e.stopPropagation()}
-          />
-        </div>
-      )}
-
-      {/* GM controls */}
-      {isGm && !displayAsPlayer && (
-        <div className={cn('absolute top-3 right-3 flex gap-1', HOVER_REVEAL)} onClick={e => e.stopPropagation()}>
-          <VisibilityButton onClick={onOpenSharing} shared={character.is_shared} name={character.name} size="xs" />
-          <button
-            className="p-1 rounded hover:bg-muted"
-            title="Delete character"
-            onClick={onDelete}
-          >
-            <Trash2 className="h-4 w-4 text-destructive" />
-          </button>
+      {/* Top bar: the selection checkbox and the GM controls, in flow above the name. They used to
+          sit absolutely in the card's corners with the name padded clear of them, which left the
+          name ~50px on a tablet ("Kest…") once touch made the controls always visible (T7). */}
+      {(showCheckbox || gmControls) && (
+        <div className="flex items-center justify-between gap-2">
+          {showCheckbox ? (
+            <div onClick={e => { e.stopPropagation(); onToggleSelect(); }}>
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={onToggleSelect}
+                data-testid={`char-checkbox-${character.id}`}
+                className="h-4 w-4 pointer-coarse:h-6 pointer-coarse:w-6 rounded border-border accent-primary cursor-pointer"
+                onClick={e => e.stopPropagation()}
+              />
+            </div>
+          ) : <span />}
+          {gmControls && (
+            <div className={cn('flex gap-1', HOVER_REVEAL)} onClick={e => e.stopPropagation()}>
+              <VisibilityButton onClick={onOpenSharing} shared={character.is_shared} name={character.name} size="xs" />
+              <button
+                className="p-1 pointer-coarse:p-2 rounded hover:bg-muted"
+                title="Delete character"
+                onClick={onDelete}
+              >
+                <Trash2 className="h-4 w-4 text-destructive" />
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {/* Header */}
-      <div className={cn('flex items-start gap-2', isGm && !displayAsPlayer ? 'pr-32' : 'pr-14', showCheckbox && 'pl-7')}>
-        <div className="flex-1 min-w-0">
-          <h3 className="font-semibold truncate">{character.name}</h3>
-          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-            <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', classBadgeClass(character.char_class))}>
-              {character.char_class}
-            </span>
-            <span className="text-xs text-muted-foreground">Level {character.level}</span>
-            {character.superseded_by_id && (
-              <Badge variant="outline" className="text-xs">Older version</Badge>
-            )}
-            {character.is_frozen && <Badge variant="outline" className="text-xs">Frozen</Badge>}
-            {isGm && !displayAsPlayer && character.is_shared === false && (
-              <Badge variant="secondary" className="text-xs">Not shared</Badge>
-            )}
-          </div>
+      <div>
+        <h3 className="font-semibold break-words">{character.name}</h3>
+        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+          <span className={cn('text-xs font-medium px-2 py-0.5 rounded-full', classBadgeClass(character.char_class))}>
+            {character.char_class}
+          </span>
+          <span className="text-xs text-muted-foreground">Level {character.level}</span>
+          {character.superseded_by_id && (
+            <Badge variant="outline" className="text-xs">Older version</Badge>
+          )}
+          {character.is_frozen && <Badge variant="outline" className="text-xs">Frozen</Badge>}
+          {isGm && !displayAsPlayer && character.is_shared === false && (
+            <Badge variant="secondary" className="text-xs">Not shared</Badge>
+          )}
         </div>
       </div>
 
       {/* Race + background */}
-      <div className={cn('text-sm text-muted-foreground', showCheckbox && 'pl-7')}>
+      <div className="text-sm text-muted-foreground">
         {character.race}{character.background ? ` · ${character.background}` : ''}
       </div>
 
       {/* Who plays it — on every card that isn't your own (T3: the GM couldn't tell whose character was whose) */}
       {!isOwner && character.owner_username && (
-        <div className={cn('text-xs text-muted-foreground', showCheckbox && 'pl-7')} data-testid={`char-owner-${character.id}`}>
+        <div className="text-xs text-muted-foreground" data-testid={`char-owner-${character.id}`}>
           Played by <span className="font-medium text-foreground">{character.owner_username}</span>
         </div>
       )}
 
       {/* Ability scores */}
+      {/* responsive-ok: six two-character stat tiles fit a 300px card at 375px (checked in the sweep) */}
       <div className="grid grid-cols-6 gap-1">
         {ABILITY_KEYS.map((key, i) => (
           <div key={key} className="flex flex-col items-center rounded bg-muted/50 px-1 py-1.5">

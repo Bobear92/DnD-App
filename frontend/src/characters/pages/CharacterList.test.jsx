@@ -559,3 +559,30 @@ describe('CharacterList — rest buttons hidden in player/non-GM view', () => {
     expect(screen.queryByTestId('char-checkbox-1')).toBeNull();
   });
 });
+
+// Responsive T7: the header and the cards at phone/tablet widths.
+describe('CharacterList — phone and tablet layout', () => {
+  it('stacks the title over the Player View / Create Character buttons until lg', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
+    renderList();
+    await screen.findByText('Arathorn');
+    const header = screen.getByText('All Characters').parentElement.parentElement;
+    expect(header).toHaveClass('flex-col', 'lg:flex-row');
+    expect(screen.getByRole('button', { name: /Create Character/ }).parentElement).toHaveClass('flex-wrap');
+  });
+
+  it('puts the checkbox and GM controls in a bar above the name, so the name is never truncated beside them', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    characterService.getCharactersByCampaign.mockResolvedValue({ success: true, data: CHARACTERS });
+    renderList();
+    const name = await screen.findByText('Arathorn');
+    expect(name).not.toHaveClass('truncate');
+    expect(name).toHaveClass('break-words');
+    const controls = screen.getByRole('button', { name: 'Visibility: Arathorn' }).parentElement;
+    expect(controls).not.toHaveClass('absolute');
+    const bar = controls.parentElement;
+    expect(within(bar).getByTestId('char-checkbox-1')).toBeInTheDocument();
+    expect(bar).not.toContainElement(name);
+  });
+});

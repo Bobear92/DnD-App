@@ -23,7 +23,7 @@ import {
 } from '@/characters/components/combat/actionEconomyData';
 import { getClassConfig } from '@/characters/components/sheets/classSheet/configs';
 import { useRestResource } from '@/characters/components/sheets/classSheet/hooks/useRestResource';
-import { RestResourceControl } from '@/characters/components/sheets/classSheet/RestResourceTracker';
+import { RestResourceControl, USE_ROW, USE_ROW_BODY } from '@/characters/components/sheets/classSheet/RestResourceTracker';
 import BreakdownValue, { BreakdownPanel } from '@/characters/components/skills/BreakdownValue';
 import { formatSigned } from '@/characters/components/shared/abilityMath';
 
@@ -56,7 +56,7 @@ function AttackNumber({ value, breakdown, testId, breakdownTestId }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="font-medium text-foreground underline decoration-dotted underline-offset-2 hover:text-primary"
+        className="font-medium text-foreground underline decoration-dotted underline-offset-2 hover:text-primary pointer-coarse:px-1 pointer-coarse:-mx-1 pointer-coarse:py-1 pointer-coarse:-my-1"
         aria-expanded={open}
         title="How this number is calculated"
         data-testid={testId}
@@ -111,8 +111,8 @@ function AttachedFeatureBlock({ feature, entryKey, resource, onChange, readOnly,
       className="mt-2 rounded-md border border-dashed bg-muted/20 px-2.5 py-2"
       data-testid={`ae-attached-${slug}-${entryKey}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      <div className={USE_ROW}>
+        <div className={USE_ROW_BODY}>
           <div className="text-xs font-semibold">{feature.name}</div>
           <p className="text-[11px] text-muted-foreground leading-relaxed mt-0.5">{feature.note}</p>
         </div>
@@ -341,13 +341,14 @@ function ItemRow({ entry, resource, onChange, readOnly, isGm, campaignId, invent
   return (
     <div
       className={cn(
-        'flex items-start justify-between gap-3 rounded-md border bg-card px-3',
+        // Wraps on a narrow screen: the Use control drops under the text instead of squeezing it.
+        USE_ROW, 'rounded-md border bg-card px-3',
         // A card carrying an attached feature block needs room to breathe.
         entry.arcaneShot ? 'py-3' : 'py-2'
       )}
       data-testid={topResource ? `ae-resource-${topResource.key}` : undefined}
     >
-      <div className="min-w-0 flex-1">
+      <div className={USE_ROW_BODY}>
         <div className="flex flex-wrap items-center gap-2">
           {/* A spell card links to that spell's own row in the Spells tab — this card answers
               "what does it cost me?", and the next question is always the spell's actual text,
