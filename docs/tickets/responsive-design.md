@@ -159,7 +159,7 @@ Rules for parallel sessions:
 - done: adding a bare `grid-cols-3` to any component fails `npm test`, and `/ship-it` on a UI branch shows phone
   screenshots.
 
-## T5 — Small pages: auth, campaign selection, dashboard, settings, members  ⬜
+## T5 — Small pages: auth, campaign selection, dashboard, settings, members  ✅ done 2026-12-22
 - deps: T4
 - scope: `auth/`, `campaigns/`, `dashboard/` and their old `.css` files (migrate to Tailwind and delete, per CLAUDE.md),
   campaign settings, members, invites, `/admin/feedback`
@@ -317,3 +317,26 @@ breakpoint; the guard and a raw grep agree on the 8 left. No fixed width above 3
   Save row, class table at 329/325px), T9 (Locations header, Explore Map); 0 at tablet, laptop, monitor.
 - For T7: on a tablet the character cards' names truncate ("Kest…") beside the now-visible Visibility + delete
   controls (2-column grid). The `truncate` is on main; the controls were there, just invisible.
+
+### T5 (2026-12-22, slot 1)
+**Before: 3 phone views overflowed** on the T5 routes (`/campaigns` GM: "Build World · Add Campaign · Delete World",
+470px; Campaign Settings GM and the delete-confirm dialog over it: the ASI/feat select, 393px); 0 at tablet, laptop,
+monitor. **After: 0 at all four widths** (56 views: login, forgot/reset password, `/campaigns`, dashboard, members,
+settings, `/admin/feedback`, the delete-confirm dialog).
+- Campaign Settings' `SettingRow` squeezed every label and description into a ~40px column beside its 240px select on a
+  phone (one word per line). It now stacks label over control below `sm`, side by side from `sm`.
+- `Login.css`, the last old `.css` file in `auth/` / `campaigns/` / `dashboard/`, is migrated to Tailwind and deleted. It
+  also carried a **global `html, body { overflow-x: hidden }`** (loaded app-wide, because App imports Login eagerly),
+  which hid sideways overflow on every page on a real phone. It's gone, so an overflowing page now scrolls on a device
+  instead of being silently clipped. The sweep never relied on it.
+- Invitations on `/campaigns`: the campaign name was truncated to "Sweep Ca…" beside Accept/Decline at 375px. It now
+  gets its own line and the buttons wrap under it.
+- **New-user flow on a 375px touch phone, checked end to end** against the slot-1 stack (a throwaway Playwright
+  script): register → the GM invites → Accept → Enter Campaign → dashboard, `scrollWidth` 375 at every step.
+- `/admin/feedback` has no reports in the e2e seed, so the sweep only shows its empty state. A report posted through
+  the API on slot 1 rendered fine at 375 (badges and status buttons wrap). Seeding one in `seed_e2e.py` is backend work,
+  left out of this ticket.
+- `e2e/sweep.mjs --only` gained an exact match (`=/campaigns`). Every route contains `/campaigns`, so the world list
+  could not be swept on its own before. In Git Bash it needs `MSYS_NO_PATHCONV=1`.
+- No static-guard hits in these files (baseline unchanged, 8 hits in 6 files). Tap targets under 40px remain warnings
+  (shadcn `size="sm"` buttons are 32px). That is app-wide and not a T5 decision.

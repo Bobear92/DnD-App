@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import authService, { PASSWORD_MIN_LENGTH } from '../authService';
 import { useAuth } from '../AuthContext';
-import './Login.css';
 
 function getPostLoginPath() {
   try {
@@ -16,6 +15,11 @@ function getPostLoginPath() {
   }
   return '/campaigns';
 }
+
+// The login form's own look (gold Cinzel labels, deep inputs). text-base on inputs: iOS zooms into anything smaller.
+const LABEL = "font-['Cinzel',serif] text-xs font-semibold uppercase tracking-widest text-secondary-foreground sm:text-sm";
+const INPUT =
+  'min-h-11 rounded-md border border-primary/20 bg-black/40 px-3 py-3 text-base text-foreground transition-all placeholder:italic placeholder:text-[#c9b998]/40 focus:border-primary focus:bg-black/50 focus:outline-none focus:ring-[3px] focus:ring-primary/10 sm:px-4';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -107,34 +111,41 @@ const Login = () => {
   };
 
   return (
-    <div className="login-page">
-      <div className="login-background">
-        <div className="background-overlay"></div>
-      </div>
+    // Phone-first (docs/systems/responsive.md): the card fills a phone and caps at max-w-xl from sm. Was Login.css.
+    <div className="relative flex min-h-dvh w-full items-center justify-center overflow-hidden bg-[#0a0a0a] font-['Lora',serif]">
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 bg-[linear-gradient(135deg,#0a0a0a_0%,#1a1410_50%,#0a0a0a_100%)] before:absolute before:inset-0 before:bg-[radial-gradient(circle_at_20%_30%,rgba(212,175,55,0.05)_0%,transparent_50%),radial-gradient(circle_at_80%_70%,rgba(255,140,66,0.03)_0%,transparent_50%)] before:content-['']"
+      />
 
-      <div className="login-container">
-        <div className="login-header">
-          <h1 className="login-title">The Adventurer's Codex</h1>
-          <p className="login-subtitle">Your digital companion for epic tales</p>
+      <div className="relative z-10 w-full max-w-xl p-4 sm:p-8 2xl:max-w-2xl">
+        <div className="mb-6 text-center sm:mb-10">
+          <h1 className="mb-2 font-['Cinzel',serif] text-[1.75rem] font-bold leading-tight tracking-wide text-primary [text-shadow:0_0_30px_rgba(212,175,55,0.15)] sm:text-[2.5rem] 2xl:text-5xl">
+            The Adventurer's Codex
+          </h1>
+          <p className="text-sm italic text-secondary-foreground sm:text-base">Your digital companion for epic tales</p>
         </div>
 
-        <div className="login-card">
-          <div className="mode-toggle">
-            <button
-              className={`mode-button ${isLogin ? 'active' : ''}`}
-              onClick={() => !isLogin && toggleMode()}
-            >
-              Login
-            </button>
-            <button
-              className={`mode-button ${!isLogin ? 'active' : ''}`}
-              onClick={() => isLogin && toggleMode()}
-            >
-              Register
-            </button>
+        <div className="relative overflow-hidden rounded-xl border border-primary/20 bg-[#1a1612] p-5 shadow-[0_10px_40px_rgba(0,0,0,0.5),0_0_0_1px_rgba(212,175,55,0.1)] before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[linear-gradient(90deg,transparent,#d4af37,transparent)] before:opacity-50 before:content-[''] sm:p-10">
+          <div className="mb-8 flex gap-2 rounded-lg border border-primary/10 bg-black/30 p-1">
+            {/* Not cn(): tailwind-merge reads font-['Cinzel'] as a font WEIGHT and drops it beside font-semibold. */}
+            {[['Login', true], ['Register', false]].map(([label, forLogin]) => (
+              <button
+                key={label}
+                type="button"
+                className={`min-h-11 flex-1 rounded-md px-4 py-2.5 font-['Cinzel',serif] text-sm font-semibold tracking-wide transition-all sm:px-6 sm:text-[0.95rem] ${
+                  isLogin === forLogin
+                    ? 'bg-gradient-to-br from-[#d4af37] to-[#ff8c42] text-[#0a0a0a] shadow-[0_4px_12px_rgba(212,175,55,0.3)]'
+                    : 'text-secondary-foreground hover:text-foreground'
+                }`}
+                onClick={() => isLogin !== forLogin && toggleMode()}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <form onSubmit={handleSubmit} className="login-form">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5 sm:gap-6">
             {sessionExpired && !error && (
               <div
                 role="status"
@@ -145,8 +156,8 @@ const Login = () => {
               </div>
             )}
             {error && (
-              <div className="error-message">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <div className="flex items-center gap-3 rounded-md border border-[#d64545]/30 bg-[#d64545]/10 p-4 text-sm text-[#d64545]">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
                   <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="2"/>
                   <path d="M8 4V9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                   <circle cx="8" cy="12" r="0.5" fill="currentColor"/>
@@ -155,8 +166,8 @@ const Login = () => {
               </div>
             )}
 
-            <div className="form-group">
-              <label htmlFor="email">Email</label>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="email" className={LABEL}>Email</label>
               <input
                 type="email"
                 id="email"
@@ -166,12 +177,13 @@ const Login = () => {
                 required
                 placeholder="adventurer@example.com"
                 autoComplete="email"
+                className={INPUT}
               />
             </div>
 
             {!isLogin && (
-              <div className="form-group">
-                <label htmlFor="username">Username</label>
+              <div className="flex flex-col gap-2">
+                <label htmlFor="username" className={LABEL}>Username</label>
                 <input
                   type="text"
                   id="username"
@@ -181,12 +193,13 @@ const Login = () => {
                   required
                   placeholder="Choose your adventurer name"
                   autoComplete="username"
+                  className={INPUT}
                 />
               </div>
             )}
 
-            <div className="form-group">
-              <label htmlFor="password">Password</label>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="password" className={LABEL}>Password</label>
               <input
                 type="password"
                 id="password"
@@ -198,6 +211,7 @@ const Login = () => {
                 autoComplete={isLogin ? 'current-password' : 'new-password'}
                 minLength={isLogin ? undefined : PASSWORD_MIN_LENGTH}
                 aria-describedby={isLogin ? undefined : 'password-hint'}
+                className={INPUT}
               />
               {!isLogin && (
                 <p id="password-hint" className="mt-1 text-xs text-muted-foreground">
@@ -213,23 +227,27 @@ const Login = () => {
               )}
             </div>
 
-            <button 
-              type="submit" 
-              className="submit-button"
+            <button
+              type="submit"
+              className="flex min-h-11 items-center justify-center rounded-lg bg-gradient-to-br from-[#d4af37] to-[#ff8c42] px-6 py-3.5 font-['Cinzel',serif] text-sm font-bold uppercase tracking-widest text-[#0a0a0a] shadow-[0_4px_16px_rgba(212,175,55,0.3)] transition-all hover:-translate-y-0.5 hover:shadow-[0_6px_24px_rgba(212,175,55,0.4)] active:translate-y-0 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 sm:px-8 sm:text-base"
               disabled={loading}
             >
               {loading ? (
-                <span className="loading-spinner"></span>
+                <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-[#0a0a0a]/30 border-t-[#0a0a0a]" />
               ) : (
                 isLogin ? 'Enter the Realm' : 'Begin Your Journey'
               )}
             </button>
           </form>
 
-          <div className="login-footer">
-            <p>
+          <div className="mt-8 border-t border-primary/10 pt-6 text-center">
+            <p className="text-sm text-secondary-foreground">
               {isLogin ? "New adventurer? " : "Already have an account? "}
-              <button onClick={toggleMode} className="toggle-link">
+              <button
+                type="button"
+                onClick={toggleMode}
+                className="min-h-11 font-medium text-primary underline underline-offset-[3px] hover:text-[#ff8c42]"
+              >
                 {isLogin ? "Create an account" : "Login here"}
               </button>
             </p>

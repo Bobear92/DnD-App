@@ -3,7 +3,8 @@ description: Run the responsive sweep — every page at phone/tablet/laptop/moni
 ---
 
 Check that pages work on every device (docs/tickets/responsive-design.md). Arguments: optional route filters
-(substrings of App.jsx paths, comma-separated, e.g. `characters,npcs`); none = every route.
+(substrings of App.jsx paths, comma-separated, e.g. `characters,npcs`; a leading `=` matches one whole path, e.g.
+`=/campaigns` for the world list alone, with `MSYS_NO_PATHCONV=1` in Git Bash); none = every route.
 
 The sweep runs against its OWN e2e stack (database `dnd_app_e2e[_N]`, backend :8001+10×slot, Vite :5174+10×slot),
 never the dev servers or the dev database (which holds Robert's demo data). `seed_e2e.py` refuses any other database.

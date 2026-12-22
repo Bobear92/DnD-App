@@ -454,7 +454,7 @@ export default function CampaignSettingsPage() {
 
   return (
     <MainLayout>
-      <div className="p-6 max-w-2xl mx-auto space-y-6">
+      <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Campaign Settings</h1>
           <p className="text-sm text-muted-foreground mt-1">{campaign?.name}</p>
@@ -508,12 +508,13 @@ function Section({ title, children }) {
 
 function SettingRow({ label, description, children }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="flex-1">
+    // Phone: the label and its description above the control. From sm: side by side, the control on the right.
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      <div className="min-w-0 sm:flex-1">
         <p className="text-sm font-medium">{label}</p>
         {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="min-w-0 sm:shrink-0">{children}</div>
     </div>
   );
 }
