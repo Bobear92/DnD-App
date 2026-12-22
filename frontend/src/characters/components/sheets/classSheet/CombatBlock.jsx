@@ -7,26 +7,17 @@
  */
 import React from 'react';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import HitDiceTracker from '@/characters/components/combat/HitDiceTracker';
 import { getFeatStatMods, getFeatStatModSources } from '@/characters/components/feats/featEffects';
 import { hasDurableFeat } from '@/characters/components/combat/combatBonuses';
 import { armorSpeedPenalty } from '@/characters/components/inventory/inventoryData';
 import { profBonus } from '@/characters/components/shared/abilityMath';
-
-function Field({ label, children }) {
-  return (
-    <div className="space-y-1">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 
 export default function CombatBlock({ hitDie, data = {}, set, readOnly = false, level = 1, creation = false, maxHpNode = null, afterHpNode = null, acExtra = null, conMod = 0, effectiveMaxHp, onHeal, scores = {} }) {
   return (
     <>
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Max HP">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
         </Field>
@@ -36,7 +27,7 @@ export default function CombatBlock({ hitDie, data = {}, set, readOnly = false, 
         <Field label="Temp HP">
           <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
         </Field>
-      </div>
+      </FieldGrid>
 
       {afterHpNode}
 
@@ -65,7 +56,7 @@ export default function CombatBlock({ hitDie, data = {}, set, readOnly = false, 
         const armorPenalty = armorSpeedPenalty(data.inventory, scores);
         const total = (data.speed ?? 30) + (data.speed_bonus ?? 0) + featSpeed - (armorPenalty?.penalty ?? 0);
         return (
-          <div className="grid grid-cols-3 gap-3">
+          <FieldGrid>
             <Field label="Speed (ft)">
               <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
             </Field>
@@ -85,7 +76,7 @@ export default function CombatBlock({ hitDie, data = {}, set, readOnly = false, 
                 </div>
               )}
             </Field>
-          </div>
+          </FieldGrid>
         );
       })()}
     </>

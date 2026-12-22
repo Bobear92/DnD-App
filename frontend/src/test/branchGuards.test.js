@@ -62,7 +62,9 @@ function runEditGuard(dir, tool = 'Edit') {
   return spawnSync(process.execPath, [EDIT_GUARD], { input: JSON.stringify(payload), encoding: 'utf8' });
 }
 
-describe('.githooks/pre-commit', () => {
+// Each test spawns ~8 git processes; on Windows under the full suite's load that overruns Vitest's 5s default
+// (it flaked twice on 2026-12-22 while passing alone in under 5s), so this block gets a longer timeout.
+describe('.githooks/pre-commit', { timeout: 30000 }, () => {
   it('refuses a commit on production and says how production moves', () => {
     const r = tryCommit(repoOn('production'));
     expect(r.status).not.toBe(0);

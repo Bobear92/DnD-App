@@ -19,6 +19,7 @@ import SpellSlotTracker from '@/characters/components/spells/SpellSlotTracker';
 import { useSlotCaster } from '@/characters/components/sheets/classSheet/hooks/useSlotCaster';
 import { cn } from '@/lib/utils';
 import { abilityMod } from '@/characters/components/shared/abilityMath';
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 
 // Half-caster spell slots starting at level 1 (same as 2024 Paladin)
 const ARTIFICER_SLOTS = {
@@ -49,15 +50,6 @@ function attunementForLevel(level) {
 
 const ASI_LEVELS = [4, 8, 12, 16, 19];
 
-
-function Field({ label, children }) {
-  return (
-    <div className="space-y-1">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}
 
 function CounterRow({ label, used, total, onDecrement, onIncrement, readOnly }) {
   return (
@@ -224,7 +216,7 @@ export default function ArtificerSheet({
     <div className="space-y-4">
       {/* ── Combat stats ── */}
       {showCombat && (
-        <div className="grid grid-cols-3 gap-3">
+        <FieldGrid>
           <Field label="Max HP">
             <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
           </Field>
@@ -234,7 +226,7 @@ export default function ArtificerSheet({
           <Field label="Temp HP">
             <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
           </Field>
-        </div>
+        </FieldGrid>
       )}
 
       {showCombat && (
@@ -244,7 +236,7 @@ export default function ArtificerSheet({
 
 
       {showCombat && (
-        <div className="grid grid-cols-3 gap-3">
+        <FieldGrid>
           <Field label="Speed (ft)">
             <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
           </Field>
@@ -254,7 +246,7 @@ export default function ArtificerSheet({
           <Field label="Total Speed (ft)">
             <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{(data.speed ?? 30) + (data.speed_bonus ?? 0)}</div>
           </Field>
-        </div>
+        </FieldGrid>
       )}
 
       {/* ── Infuse Item tracker ── */}

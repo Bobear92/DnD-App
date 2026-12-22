@@ -22,7 +22,7 @@ import HitDiceTracker from '@/characters/components/combat/HitDiceTracker';
 import DraconicAncestorPicker from '@/characters/components/subclass/DraconicAncestorPicker';
 import { isDraconicSorcerer } from '@/characters/components/combat/combatBonuses';
 import { METAMAGIC_OPTIONS as METAMAGIC_POOL, metamagicKnownAtLevel } from '@/characters/components/classData/levelChoicesData';
-import Field from '@/characters/components/sheets/Field';
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 
 // Names only — the canonical pool (with descriptions) and count live in levelChoicesData,
 // shared with the LevelUpWizard's Metamagic step so picks land in the same array.
@@ -191,7 +191,7 @@ export default function SorcererSheet({ data = {}, onChange, readOnly = false, l
   return (
     <div className="space-y-4">
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Max HP">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
         </Field>
@@ -201,7 +201,7 @@ export default function SorcererSheet({ data = {}, onChange, readOnly = false, l
         <Field label="Temp HP">
           <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Hit Dice */}
@@ -212,7 +212,7 @@ export default function SorcererSheet({ data = {}, onChange, readOnly = false, l
 
 
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
         </Field>
@@ -222,7 +222,7 @@ export default function SorcererSheet({ data = {}, onChange, readOnly = false, l
         <Field label="Total Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{(data.speed ?? 30) + (data.speed_bonus ?? 0)}</div>
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {showFeatures && (

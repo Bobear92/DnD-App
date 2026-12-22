@@ -2,6 +2,25 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, it, expect } from 'vitest';
 import BardSheet from '@/characters/components/sheets/BardSheet';
+import { FieldGrid } from '@/characters/components/sheets/Field';
+
+describe('FieldGrid', () => {
+  it('is one column on a phone, two from sm, three from md', () => {
+    render(<FieldGrid data-testid="fg"><span>a</span></FieldGrid>);
+    const el = screen.getByTestId('fg');
+    expect(el.className).toContain('grid-cols-1');
+    expect(el.className).toContain('sm:grid-cols-2');
+    expect(el.className).toContain('md:grid-cols-3');
+    // Never an unprefixed 3-column grid: that is the phone-squeezing layout it replaced.
+    expect(el.className.split(/\s+/)).not.toContain('grid-cols-3');
+    expect(el).toHaveTextContent('a');
+  });
+
+  it('merges an extra className', () => {
+    render(<FieldGrid data-testid="fg" className="mt-2" />);
+    expect(screen.getByTestId('fg').className).toContain('mt-2');
+  });
+});
 
 /**
  * Regression: local state inside a sheet must survive a parent re-render.
