@@ -357,6 +357,7 @@ Conventions every route follows:
 - Import path: `@/components/ui/<component>`
 - Config file: `components.json` (do not edit manually)
 - Icon library: `lucide-react` — import icons as `import { IconName } from "lucide-react"`
+- **Choosing one existing item from a list that can grow (link existing, add a member) uses `@/shared/components/SearchSelect`**, never a plain Select — those ran off the screen. Short fixed lists stay Select
 - **`<SelectItem value="">` is forbidden** — Radix UI reserves empty string to signal "clear the selection". Use a sentinel like `"__none__"` and convert back to `null`/`''` in `onValueChange`. Passing `value=""` crashes the entire React tree in React 19.
 
 ### Path Aliases

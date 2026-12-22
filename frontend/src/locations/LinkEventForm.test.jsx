@@ -12,6 +12,15 @@ vi.mock('@/components/ui/select', () => ({
   SelectContent: ({ children }) => <>{children}</>,
   SelectItem: ({ value, children }) => <option value={value}>{children}</option>,
 }));
+// The search picker likewise: a native <select> of its options (SearchSelect.test.jsx covers the real one).
+vi.mock('@/shared/components/SearchSelect', async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: ({ value, onValueChange, options }) => (
+    <select data-testid="pick" value={value} onChange={e => onValueChange(e.target.value)}>
+      <option value="">—</option>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  ),
+}));
 
 import settingsService from '@/settings/settingsService';
 import LinkEventForm from './LinkEventForm';

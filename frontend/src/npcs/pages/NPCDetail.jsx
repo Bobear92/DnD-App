@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect from '@/shared/components/SearchSelect';
 import {
   ArrowLeft, Eye, EyeOff, Upload, Plus, X, Loader2,
   UserCircle, Trash2, MapPin, Music, Heart, BookOpen,
@@ -96,7 +97,8 @@ const PERSONALITY_KEYS = ['voice', 'personality_traits', 'ideals', 'bonds', 'fla
 const NARRATIVE_KEYS = ['summary', 'description'];
 const BACKSTORY_KEYS = ['backstory'];
 const NOTES_KEYS = ['gm_notes'];
-const LOCATION_KEYS = ['last_known_location_id', 'last_seen_notes', 'theme_music_url'];
+const WHEREABOUTS_KEYS = ['last_known_location_id', 'last_seen_notes'];
+const MUSIC_KEYS = ['theme_music_url'];
 
 // How History names a field: the same labels this page uses.
 const FIELD_LABELS = {
@@ -482,7 +484,7 @@ export default function NPCDetail() {
           <TabsList className="mb-4">
             <TabsTrigger value="info">Info</TabsTrigger>
             {showBackstoryTab && <TabsTrigger value="backstory" data-testid="backstory-tab">Backstory</TabsTrigger>}
-            <TabsTrigger value="relationships">Relationships</TabsTrigger>
+            <TabsTrigger value="links" data-testid="links-tab">Links</TabsTrigger>
             {isGm && !isWorld && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
             {/* What players can see of this NPC — its own tab, since one row per campaign/player grows long */}
             {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
@@ -690,61 +692,43 @@ export default function NPCDetail() {
               </Card>
             )}
 
-            {/* Location & Media */}
-            {(viewOnly
-              ? (shows('whereabouts') && npc.last_known_location_id) || (shows('personality') && npc.theme_music_url)
-              : editsAny(LOCATION_KEYS)) && (
-              <Card>
+            {/* Whereabouts — where the NPC is now. Its own card: it used to share one with the theme music
+                ("Location & Media", Robert 2026-12-21: a weird thing to mix). */}
+            {(viewOnly ? shows('whereabouts') && npc.last_known_location_id : editsAny(WHEREABOUTS_KEYS)) && (
+              <Card data-testid="npc-whereabouts">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
-                    <MapPin className="w-4 h-4" /> Location & Media
+                    <MapPin className="w-4 h-4" /> Whereabouts
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {viewOnly ? (
-                    <div className="space-y-3">
-                      {shows('whereabouts') && npc.last_known_location_id && (() => {
-                        const loc = allLocations.find(l => l.id === npc.last_known_location_id);
-                        return loc ? (
-                          <div>
-                            <p className="text-xs font-medium text-muted-foreground mb-0.5">Last Known Location</p>
-                            <button
-                              className="text-sm text-primary hover:underline flex items-center gap-1"
-                              onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
-                            >
-                              <MapPin className="w-3.5 h-3.5" /> {loc.name}
-                            </button>
-                            {npc.last_seen_notes && <p className="text-xs text-muted-foreground mt-1">{npc.last_seen_notes}</p>}
-                          </div>
-                        ) : null;
-                      })()}
-                      {shows('personality') && npc.theme_music_url && (
-                        <div>
-                          <p className="text-xs font-medium text-muted-foreground mb-1 flex items-center gap-1">
-                            <Music className="w-3.5 h-3.5" /> Theme Music
-                          </p>
-                          <MusicPlayer src={npc.theme_music_url} />
-                        </div>
-                      )}
-                    </div>
-                  ) : (
+                  {viewOnly ? (() => {
+                    const loc = allLocations.find(l => l.id === npc.last_known_location_id);
+                    return loc ? (
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-0.5">Last Known Location</p>
+                        <button
+                          className="text-sm text-primary hover:underline flex items-center gap-1"
+                          onClick={() => navigate(`${scopeBasePath(scope)}/locations/${loc.id}`)}
+                        >
+                          <MapPin className="w-3.5 h-3.5" /> {loc.name}
+                        </button>
+                        {npc.last_seen_notes && <p className="text-xs text-muted-foreground mt-1">{npc.last_seen_notes}</p>}
+                      </div>
+                    ) : null;
+                  })() : (
                     <>
-                      {editsAny(['last_known_location_id', 'last_seen_notes']) && <><div className="space-y-1">
+                      <div className="space-y-1">
                         <Label>Last Known Location</Label>
-                        <Select
+                        <SearchSelect
                           value={String(editForm.last_known_location_id || '__none__')}
                           onValueChange={v => setField('last_known_location_id', v === '__none__' ? '' : v)}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="None set" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">None</SelectItem>
-                            {allLocations.map(loc => (
-                              <SelectItem key={loc.id} value={String(loc.id)}>{loc.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          aria-label="Last Known Location" placeholder="None set"
+                          noneOption={{ value: '__none__', label: 'None' }}
+                          options={allLocations.map(loc => ({
+                            value: String(loc.id), label: loc.name, hint: loc.location_type || undefined,
+                          }))}
+                        />
                       </div>
                       <div className="space-y-1">
                         <Label>Last Seen Notes</Label>
@@ -753,36 +737,54 @@ export default function NPCDetail() {
                           onChange={e => setField('last_seen_notes', e.target.value)}
                           placeholder="e.g. Spotted near the docks, heading east…"
                         />
-                      </div></>}
-                      {canEditField('theme_music_url') && <div className="space-y-2">
-                        <Label>Theme Music</Label>
-                        <Input
-                          value={editForm.theme_music_url || ''}
-                          onChange={e => setField('theme_music_url', e.target.value)}
-                          placeholder="Paste a Spotify, YouTube, or audio link…"
+                      </div>
+                      {renderSectionActions(WHEREABOUTS_KEYS)}
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Theme Music */}
+            {(viewOnly ? shows('personality') && npc.theme_music_url : canEditField('theme_music_url')) && (
+              <Card data-testid="npc-theme-music">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Music className="w-4 h-4" /> Theme Music
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {viewOnly ? (
+                    <MusicPlayer src={npc.theme_music_url} />
+                  ) : (
+                    <>
+                      <Input
+                        value={editForm.theme_music_url || ''}
+                        onChange={e => setField('theme_music_url', e.target.value)}
+                        placeholder="Paste a Spotify, YouTube, or audio link…"
+                        aria-label="Theme Music"
+                      />
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={musicInputRef}
+                          type="file"
+                          accept="audio/*,video/mp4,.mp3,.ogg,.wav,.m4a,.aac,.flac,.mp4,.webm"
+                          className="hidden"
+                          onChange={e => { handleMusicFile(e.target.files?.[0]); e.target.value = ''; }}
                         />
-                        <div className="flex items-center gap-2">
-                          <input
-                            ref={musicInputRef}
-                            type="file"
-                            accept="audio/*,video/mp4,.mp3,.ogg,.wav,.m4a,.aac,.flac,.mp4,.webm"
-                            className="hidden"
-                            onChange={e => { handleMusicFile(e.target.files?.[0]); e.target.value = ''; }}
-                          />
-                          <Button type="button" variant="outline" size="sm"
-                            onClick={() => musicInputRef.current?.click()} disabled={musicUploading}>
-                            <Upload className="w-4 h-4 mr-1" />
-                            {musicUploading ? 'Uploading…' : 'Upload audio'}
+                        <Button type="button" variant="outline" size="sm"
+                          onClick={() => musicInputRef.current?.click()} disabled={musicUploading}>
+                          <Upload className="w-4 h-4 mr-1" />
+                          {musicUploading ? 'Uploading…' : 'Upload audio'}
+                        </Button>
+                        {npc.theme_music_url && (
+                          <Button type="button" variant="ghost" size="sm" onClick={handleRemoveMusic}>
+                            <X className="w-4 h-4 mr-1" /> Remove
                           </Button>
-                          {npc.theme_music_url && (
-                            <Button type="button" variant="ghost" size="sm" onClick={handleRemoveMusic}>
-                              <X className="w-4 h-4 mr-1" /> Remove
-                            </Button>
-                          )}
-                        </div>
-                        {npc.theme_music_url && <MusicPlayer src={npc.theme_music_url} />}
-                      </div>}
-                      {renderSectionActions(LOCATION_KEYS)}
+                        )}
+                      </div>
+                      {npc.theme_music_url && <MusicPlayer src={npc.theme_music_url} />}
+                      {renderSectionActions(MUSIC_KEYS)}
                     </>
                   )}
                 </CardContent>
@@ -825,73 +827,70 @@ export default function NPCDetail() {
               </Card>
             )}
 
-            {/* Events in this NPC's story ("born, 12 AR") — the same block as on a character sheet
-                (backend gm/worlds/anchors.py): the GM links / creates; a player who can edit the legend does too. */}
-            <LinkedContentBlock key={`npc-${npc.id}-timeline_event`} anchorType="npc" anchorId={npc.id}
-              contentType="timeline_event" canManage={isGm ? !playerView : !!npc.can_edit} />
-
-            {/* Sessions — a campaign's; not shown when building the world on its own */}
-            {!isWorld && (viewOnly || !isGm ? sessions.length > 0 : true) && (
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <Scroll className="w-4 h-4" /> Sessions
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {sessions.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No session notes linked to this NPC.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {sessions.map(s => (
-                        <div key={s.id} className="text-sm space-y-0.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <button
-                              className="font-medium text-left hover:underline text-primary/90"
-                              onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
-                            >
-                              {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
-                            </button>
-                            {isGm && !playerView && s.is_shared === false && (
-                              <Badge variant="outline" className="text-xs gap-1 shrink-0">
-                                <EyeOff className="w-3 h-3" /> Not shared
-                              </Badge>
-                            )}
-                          </div>
-                          {s.real_world_date && (
-                            <p className="text-xs text-muted-foreground">{s.real_world_date}</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
           </TabsContent>
 
-          {/* ── Relationships Tab ── */}
-          <TabsContent value="relationships">
-            <div className="space-y-3">
-              {/* Other NPCs in this one's story ("my rival was <other legend>") — the same block as on a character
-                  sheet (backend gm/worlds/anchors.py): each link is a relationship, its label how they are linked.
-                  It goes both ways: the other NPC's page lists it too. A player who can edit this NPC makes and links
-                  them. */}
+          {/* ── Links Tab: everything linked to this NPC, in one place (Robert, 2026-12-21 — events, places, people
+              and organizations used to be spread over Info and Relationships) ── */}
+          <TabsContent value="links">
+            <div className="space-y-4">
+              {/* Events in this NPC's story ("born, 12 AR") — the same block as on a character sheet
+                  (backend gm/worlds/anchors.py): the GM links / creates; a player who can edit the legend does too. */}
+              <LinkedContentBlock key={`npc-${npc.id}-timeline_event`} anchorType="npc" anchorId={npc.id}
+                contentType="timeline_event" canManage={isGm ? !playerView : !!npc.can_edit} />
+
+              {/* Places in this NPC's story — born here, their hideout — each with how it is linked. A player who can
+                  edit the NPC (their legend) creates and links them; what they make is shared like it. */}
+              <LinkedContentBlock key={`npc-${npc.id}-location`} anchorType="npc" anchorId={npc.id}
+                contentType="location" canManage={isGm ? !playerView : !!npc.can_edit}
+                linkPlaceholder="e.g. Born here, hideout, homeland" />
+
+              {/* Other NPCs in this one's story ("my rival was <other legend>"): each link is a relationship, its label
+                  how they are linked. It goes both ways: the other NPC's page lists it too. */}
               <LinkedContentBlock key={`npc-${npc.id}-npc`} anchorType="npc" anchorId={npc.id}
                 contentType="npc" canManage={isGm ? !playerView : !!npc.can_edit} />
 
-              {/* Places in this NPC's story — made or linked from here (backend gm/worlds/anchors.py). A player who can
-                  edit the NPC (their legend) creates and links them; what they make is shared like the NPC. */}
-              <div className="pt-3">
-                <LinkedContentBlock key={`npc-${npc.id}-location`} anchorType="npc" anchorId={npc.id}
-                  contentType="location" canManage={isGm ? !playerView : !!npc.can_edit} />
-              </div>
-
               {/* The organizations it belongs to. Only the GM manages them, also when a player can edit the NPC. */}
-              <div className="pt-3">
-                <PersonOrganizations key={`npc-${npc.id}-organizations`} personType="npc" personId={npc.id}
-                  canManage={isGm && !playerView} preview={playerView} />
-              </div>
+              <PersonOrganizations key={`npc-${npc.id}-organizations`} personType="npc" personId={npc.id}
+                canManage={isGm && !playerView} preview={playerView} />
+
+              {/* Sessions — a campaign's; not shown when building the world on its own */}
+              {!isWorld && (viewOnly || !isGm ? sessions.length > 0 : true) && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Scroll className="w-4 h-4" /> Sessions
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {sessions.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No session notes linked to this NPC.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {sessions.map(s => (
+                          <div key={s.id} className="text-sm space-y-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                className="font-medium text-left hover:underline text-primary/90"
+                                onClick={() => navigate(`${scopeBasePath(scope)}/sessions/${s.id}`)}
+                              >
+                                {s.session_number != null ? `#${s.session_number} — ` : ''}{s.title}
+                              </button>
+                              {isGm && !playerView && s.is_shared === false && (
+                                <Badge variant="outline" className="text-xs gap-1 shrink-0">
+                                  <EyeOff className="w-3 h-3" /> Not shared
+                                </Badge>
+                              )}
+                            </div>
+                            {s.real_world_date && (
+                              <p className="text-xs text-muted-foreground">{s.real_world_date}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             </div>
           </TabsContent>
 

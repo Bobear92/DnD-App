@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { pinPlacedChildren } from '@/locations/locationHierarchy';
 import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
 import locationService, { mapImageUrl } from '../locationService';
@@ -1173,10 +1174,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                 {(() => {
                   const locMap = Object.fromEntries(allLocations.map(l => [l.id, l]));
                   const childrenByParent = allLocations.filter(l => l.parent_location_id === parseInt(locationId));
-                  const pinChildIds = locationListItem?.pin_child_ids ?? [];
-                  const childrenByPin = pinChildIds
-                    .map(id => locMap[id])
-                    .filter(l => l && !childrenByParent.find(c => c.id === l.id));
+                  const childrenByPin = locationListItem ? pinPlacedChildren(locationListItem, locMap) : [];
 
                   const setHierarchyField = (key, value, clearKeys = []) => {
                     setEditForm(f => {

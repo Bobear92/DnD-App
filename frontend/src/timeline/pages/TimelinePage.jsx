@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect from '@/shared/components/SearchSelect';
 import { Badge } from '@/components/ui/badge';
 import {
   Loader2, Plus, Trash2, Clock, EyeOff, ArrowUp, ArrowDown, ArrowUpDown,
@@ -604,15 +605,11 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations, onNotesSaved
           </div>
           {isGm && availableNpcs.length > 0 && (
             <div className="flex gap-2 mt-2">
-              <Select value={addNpcId} onValueChange={setAddNpcId}>
-                <SelectTrigger className="h-7 text-xs flex-1">
-                  <SelectValue placeholder="Add NPC…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Select NPC…</SelectItem>
-                  {availableNpcs.map(n => <SelectItem key={n.id} value={String(n.id)}>{n.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <div className="flex-1 min-w-0">
+                <SearchSelect value={addNpcId} onValueChange={setAddNpcId} className="h-7 text-xs" placeholder="Add NPC…"
+                  aria-label="NPC to add"
+                  options={availableNpcs.map(n => ({ value: String(n.id), label: n.name, hint: n.occupation || undefined }))} />
+              </div>
               <Input className="h-7 text-xs w-28" placeholder="Role / note"
                 value={addNpcDesc} onChange={e => setAddNpcDesc(e.target.value)} />
               <Button size="sm" className="h-7" onClick={handleAddNpc} disabled={savingNpc || addNpcId === '__none__'}>
@@ -647,15 +644,11 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations, onNotesSaved
           </div>
           {isGm && availableLocs.length > 0 && (
             <div className="flex gap-2 mt-2">
-              <Select value={addLocId} onValueChange={setAddLocId}>
-                <SelectTrigger className="h-7 text-xs flex-1">
-                  <SelectValue placeholder="Add location…" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">Select location…</SelectItem>
-                  {availableLocs.map(l => <SelectItem key={l.id} value={String(l.id)}>{l.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <div className="flex-1 min-w-0">
+                <SearchSelect value={addLocId} onValueChange={setAddLocId} className="h-7 text-xs" placeholder="Add location…"
+                  aria-label="Location to add"
+                  options={availableLocs.map(l => ({ value: String(l.id), label: l.name, hint: l.location_type || undefined }))} />
+              </div>
               <Input className="h-7 text-xs w-28" placeholder="Note"
                 value={addLocDesc} onChange={e => setAddLocDesc(e.target.value)} />
               <Button size="sm" className="h-7" onClick={handleAddLocation} disabled={savingLoc || addLocId === '__none__'}>

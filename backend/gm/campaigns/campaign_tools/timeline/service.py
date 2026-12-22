@@ -142,6 +142,17 @@ def link_summary(db: Session, event: TimelineEvent, user_id: int, role: str) -> 
 
 _START_DATE = ("era_id", "year", "month_order", "day", "date_qualifier")
 
+
+def link_sort_key(event: TimelineEvent, view) -> tuple:
+    """Where an event sits in a starting point's list: timeline order, as on the Timeline page (Robert, 2026-12-21 —
+    not the order they were linked or their names). An undated event, or one whose beginning this reader may not see,
+    comes after the dated ones by title, so its place never gives the hidden date away."""
+    if event.absolute_year is None or "start" not in view.sections(event.id):
+        return (1, event.title.lower(), event.id)
+    rank = {"before": 0, "after": 2}.get(event.date_qualifier, 1)
+    return (0, event.absolute_year, rank, event.month_order or 0, event.day or 0, event.position or 0, event.id)
+
+
 # "Before 30,000 BBF" sorts ahead of every other event in 30,000 BBF, "After" behind them; "c." with "on".
 _QUALIFIER_RANK = case((TimelineEvent.date_qualifier == "before", 0),
                        (TimelineEvent.date_qualifier == "after", 2), else_=1)

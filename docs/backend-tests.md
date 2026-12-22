@@ -68,7 +68,7 @@ backend/tests/
                                     #   TestLeakLocationEdit (player legends T3): no can_edit 403; hidden section, gm_notes,
                                     #   is_top_level / is_unknown 403; a save sending the blanked hidden section keeps its text;
                                     #   delete of a GM location 403 even with can_edit; another world's location 404
-├── test_anchors.py                 # gm/worlds/anchors.py (player legends T3, events T4, NPCs T5) — TestRegistry (every ANCHORS row links every (each LinkSpec records its creator, each type has a delete); TestOrganizationFromTheSheet (create-only: member, sharing, delete rule, no listing / joining)
+├── test_anchors.py                 # gm/worlds/anchors.py (player legends T3, events T4, NPCs T5) — TestRegistry (every ANCHORS row links every (each LinkSpec records its creator, each type has a delete); TestEventLinkOrder (timeline order, undated last, a hidden beginning listed last for the player); TestOrganizationFromTheSheet (create-only: member, sharing, delete rule, no listing / joining)
                                     #   CREATABLE type; each is player-editable with created_by_user_id); TestCreateMatrix over
                                     #   every starting point × type — location, timeline_event and npc; the world has a shared
                                     #   and a hidden era (no right 403; creator gets can_edit + can_delete; shared like

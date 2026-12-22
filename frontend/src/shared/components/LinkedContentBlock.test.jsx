@@ -21,6 +21,15 @@ vi.mock('@/components/ui/select', () => ({
   SelectContent: ({ children }) => <>{children}</>,
   SelectItem: ({ value, children }) => <option value={value}>{children}</option>,
 }));
+// The search picker likewise: a native <select> of its options (SearchSelect.test.jsx covers the real one).
+vi.mock('@/shared/components/SearchSelect', async (importOriginal) => ({
+  ...(await importOriginal()),
+  default: ({ value, onValueChange, options }) => (
+    <select data-testid="native-select" value={value} onChange={e => onValueChange(e.target.value)}>
+      <option value="">—</option>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  ),
+}));
 
 import anchorService from '@/shared/anchorService';
 import locationService from '@/locations/locationService';
@@ -234,6 +243,21 @@ describe('LinkedContentBlock — timeline events (player legends T4)', () => {
     expect(settingsService.getCalendar).not.toHaveBeenCalled();
     expect(screen.queryByTestId('create-blocked-timeline_event')).toBeNull();
   });
+
+  it('keeps the server\'s timeline order after linking one — never re-sorted by name', async () => {
+    const LATER = { ...EVENT_LINK, id: 6, content_id: 32, name: 'Aardvark war', summary: '40 AR' };
+    anchorService.list.mockResolvedValueOnce([EVENT_LINK]).mockResolvedValueOnce([EVENT_LINK, LATER]);
+    anchorService.linkExisting.mockResolvedValue(LATER);
+    settingsService.getEvents.mockResolvedValue([{ id: 32, title: 'Aardvark war' }]);
+    renderEvents();
+    await screen.findByRole('link', { name: 'Born' });
+    fireEvent.click(screen.getByTestId('link-existing-timeline_event'));
+    fireEvent.change(await screen.findByTestId('native-select'), { target: { value: '32' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Link' }));
+    await screen.findByRole('link', { name: 'Aardvark war' });
+    await waitFor(() => expect(anchorService.list).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('link').map(l => l.textContent)).toEqual(['Born', 'Aardvark war']);
+  });
 });
 
 
@@ -283,5 +307,14 @@ describe('LinkedContentBlock — NPCs (player legends T5)', () => {
     expect(screen.getByRole('option', { name: 'Rival' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Legend' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Old Mira' })).toBeNull(); // already linked
+  });
+});
+
+describe('LINKED_TYPES hints — the dimmed text beside each choice in Link existing', () => {
+  it('an event shows its date, a location its type, an NPC its occupation', () => {
+    expect(LINKED_TYPES.timeline_event.hint({ era_dates: [{ year: 20, abbreviation: 'ABF' }] })).toBe('20 ABF');
+    expect(LINKED_TYPES.location.hint({ location_type: 'City' })).toBe('City');
+    expect(LINKED_TYPES.npc.hint({ occupation: 'Smith' })).toBe('Smith');
+    expect(LINKED_TYPES.npc.hint({})).toBeUndefined();
   });
 });

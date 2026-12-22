@@ -114,6 +114,13 @@ beforeEach(() => {
   sessionService.listSessions.mockResolvedValue([]);
 });
 
+// Every link of an NPC (events, places, NPCs, organizations, sessions) is on its Links tab (Robert, 2026-12-21).
+async function openLinks() {
+  const tab = await screen.findByRole('tab', { name: 'Links' });
+  fireEvent.mouseDown(tab, { button: 0 });
+  fireEvent.click(tab);
+}
+
 describe('NPCDetail — render', () => {
   it('renders NPC name after loading (GM view)', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
@@ -165,6 +172,7 @@ describe('NPCDetail — Sessions card', () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     sessionService.listSessions.mockResolvedValue([]);
     renderDetail();
+    await openLinks();
     await waitFor(() => expect(screen.getByText('Sessions')).toBeTruthy());
     expect(screen.getByText('No session notes linked to this NPC.')).toBeTruthy();
   });
@@ -175,6 +183,7 @@ describe('NPCDetail — Sessions card', () => {
       { id: 10, session_number: 18, title: 'Orc Princeling', is_shared: true, real_world_date: '2024-01-21' },
     ]);
     renderDetail();
+    await openLinks();
     await waitFor(() => expect(screen.getByText(/Orc Princeling/)).toBeTruthy());
     expect(screen.getByText(/#18/)).toBeTruthy();
   });
@@ -185,6 +194,7 @@ describe('NPCDetail — Sessions card', () => {
       { id: 11, session_number: null, title: 'Hidden Session', is_shared: false, real_world_date: null },
     ]);
     renderDetail();
+    await openLinks();
     await waitFor(() => expect(screen.getByText('Hidden Session')).toBeTruthy());
     expect(within(screen.getByText('Hidden Session').closest('div')).getByText('Not shared')).toBeTruthy();
   });
@@ -193,6 +203,7 @@ describe('NPCDetail — Sessions card', () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     sessionService.listSessions.mockResolvedValue([]);
     renderDetail();
+    await openLinks();
     await waitFor(() => expect(screen.getByText('Prince Thep')).toBeTruthy());
     expect(screen.queryByText('Sessions')).toBeNull();
   });
@@ -203,6 +214,7 @@ describe('NPCDetail — Sessions card', () => {
       { id: 10, session_number: 18, title: 'Orc Princeling', is_shared: true, real_world_date: null },
     ]);
     renderDetail();
+    await openLinks();
     await waitFor(() => expect(screen.getByText(/Orc Princeling/)).toBeTruthy());
   });
 });
@@ -211,6 +223,7 @@ describe('NPCDetail — events of the NPC\'s story (player legends T4)', () => {
   it('the GM manages them through the shared block — no event form of the page\'s own', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
+    await openLinks();
     const block = await screen.findByTestId('linked-block-npc-timeline_event');
     expect(block).toHaveAttribute('data-anchor', '1');
     expect(block).toHaveAttribute('data-manage', 'true');
@@ -221,10 +234,12 @@ describe('NPCDetail — events of the NPC\'s story (player legends T4)', () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: false, editable_fields: [] });
     const { unmount } = renderDetail();
+    await openLinks();
     expect(await screen.findByTestId('linked-block-npc-timeline_event')).toHaveAttribute('data-manage', 'false');
     unmount();
     npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, editable_fields: ['name'] });
     renderDetail();
+    await openLinks();
     expect(await screen.findByTestId('linked-block-npc-timeline_event')).toHaveAttribute('data-manage', 'true');
   });
 });
@@ -242,7 +257,7 @@ describe('NPCDetail — campaign mode', () => {
     renderDetail();
     await screen.findByText('Prince Thep');
     expect(screen.queryByText('Combat Stats')).not.toBeInTheDocument();
-    expect(screen.getByTestId('linked-block-npc-timeline_event')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Links' })).toBeInTheDocument();
   });
 });
 
@@ -466,25 +481,42 @@ describe('NPCDetail — Backstory tab (rich text)', () => {
 
 
 describe('NPCDetail — places and people of the NPC\'s story (player legends T3, T5)', () => {
-  const openRelationships = async () => {
-    const tab = await screen.findByRole('tab', { name: 'Relationships' });
-    fireEvent.mouseDown(tab, { button: 0 });
-    fireEvent.click(tab);
-  };
-
-  it.each(['npc', 'location'])('the GM manages the NPC\'s %s links on the Relationships tab', async (contentType) => {
+  it('one Links tab holds every link: events, places, NPCs, organizations and sessions', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
-    await openRelationships();
-    const block = await screen.findByTestId(`linked-block-npc-${contentType}`);
-    expect(block).toHaveAttribute('data-anchor', '1');
-    expect(block).toHaveAttribute('data-manage', 'true');
+    await openLinks();
+    for (const contentType of ['timeline_event', 'location', 'npc']) {
+      const block = await screen.findByTestId(`linked-block-npc-${contentType}`);
+      expect(block).toHaveAttribute('data-anchor', '1');
+      expect(block).toHaveAttribute('data-manage', 'true');
+    }
+    expect(screen.getByTestId('person-organizations')).toBeInTheDocument();
+    expect(screen.getByText('Sessions')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Relationships' })).toBeNull();
+  });
+
+  it('none of them clutter the Info tab', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    await screen.findByTestId('npc-whereabouts');
+    expect(screen.queryByTestId('linked-block-npc-timeline_event')).toBeNull();
+    expect(screen.queryByTestId('linked-block-npc-location')).toBeNull();
+  });
+
+  it('whereabouts and theme music are separate cards, not one "Location & Media"', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    expect(await screen.findByTestId('npc-whereabouts')).toHaveTextContent('Last Known Location');
+    const music = screen.getByTestId('npc-theme-music');
+    expect(music).toHaveTextContent('Upload audio');
+    expect(music).not.toHaveTextContent('Last Known Location');
+    expect(screen.queryByText('Location & Media')).toBeNull();
   });
 
   it('the NPC relationships are the block — no relationship dialog of its own (T5)', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     renderDetail();
-    await openRelationships();
+    await openLinks();
     await screen.findByTestId('linked-block-npc-npc');
     expect(screen.queryByRole('button', { name: /Add Relationship/ })).toBeNull();
   });
@@ -492,13 +524,13 @@ describe('NPCDetail — places and people of the NPC\'s story (player legends T3
   it('lists its organizations, which only the GM manages', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     const { unmount } = renderDetail();
-    await openRelationships();
+    await openLinks();
     expect(await screen.findByTestId('person-organizations')).toHaveTextContent('npc/1/true/false');
     unmount();
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, editable_fields: ['name'] });
     renderDetail();
-    await openRelationships();
+    await openLinks();
     expect(await screen.findByTestId('person-organizations')).toHaveTextContent('npc/1/false/false');
   });
 
@@ -506,12 +538,12 @@ describe('NPCDetail — places and people of the NPC\'s story (player legends T3
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: false, editable_fields: [] });
     const { unmount } = renderDetail();
-    await openRelationships();
+    await openLinks();
     expect(await screen.findByTestId('linked-block-npc-location')).toHaveAttribute('data-manage', 'false');
     unmount();
     npcService.getNpc.mockResolvedValue({ ...NPC, gm_notes: null, can_edit: true, editable_fields: ['name'] });
     renderDetail();
-    await openRelationships();
+    await openLinks();
     expect(await screen.findByTestId('linked-block-npc-location')).toHaveAttribute('data-manage', 'true');
     expect(screen.getByTestId('linked-block-npc-npc')).toHaveAttribute('data-manage', 'true');
   });

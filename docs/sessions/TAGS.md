@@ -77,6 +77,7 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `session-logs` — the session-log system itself
 - `theme` — app theming / Tailwind colours (index.css, the `dark` class, palette choices)
 - `campaign-settings` — the Campaign Settings page and sidebar/nav structure
+- `search-select` — the shared `SearchSelect` picker (choose one existing item from a list that can grow)
 
 ## Risk and backend
 

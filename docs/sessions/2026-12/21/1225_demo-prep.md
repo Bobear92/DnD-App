@@ -1,19 +1,19 @@
 ---
 session_id: a28ef448-e55b-4410-aa89-a833f2aabb4a
-title: Timeline demo prep — long events, era breaks, shared dates
+title: Timeline demo prep, search picker, NPC links
 date: 2026-12-21
 started: 12:25
-branch: feature/demo-prep-2
+branch: feature/searchable-link-picker
 area: campaign-tools
-tags: [build, qa, campaign-tools, campaign-settings, visibility, migration, worldbuilding-demo]
+tags: [build, qa, campaign-tools, campaign-settings, visibility, migration, worldbuilding-demo, search-select, starting-points, organizations]
 issues: [rework, presentation]
-summary: Timeline layout rebuilt from Robert's QA; event start and end shared apart; GM notes on events and months
-turns: 15
+summary: Timeline rebuilt from QA (2d34e79); search picker, linked events in date order, NPC Links tab, org filter
+turns: 22
 stepped_in: true
-last_uuid: f2feea24-236a-4b72-bce6-285e32d7f1e1
+last_uuid: 29d0d254-ce06-4ad6-8b2e-0b8e6328a5eb
 ---
 
-# Timeline demo prep — long events, era breaks, shared dates
+# Timeline demo prep, search picker, NPC links
 
 <!-- Claude fills the sections below with /log. area is one of: character-system, campaign-tools, encyclopedia, backend, tooling -->
 
@@ -24,7 +24,13 @@ last_uuid: f2feea24-236a-4b72-bce6-285e32d7f1e1
 - Cards show the whole description with its line breaks.
 - An event's beginning and end are their own shareable sections (`start`, `end`); Player View cuts them too.
 - Months have a description (players read it) and GM notes.
-- Four migrations: 179942a65702, f236ceb5481f, 7b6296ea5560, 72c7762da20c. Live-checked as GM and player in a throwaway world.
+- Four migrations: 179942a65702, f236ceb5481f, 7b6296ea5560, 72c7762da20c. Live-checked as GM and player in a throwaway world. Shipped as 2d34e79.
+- Second ship (`feature/searchable-link-picker`):
+  - `SearchSelect`: one searchable picker replaces every long "link existing / add" dropdown (linked content, organizations, members, location events, four session cards, timeline NPC/location adders, NPC last known location); hint on a second line.
+  - Linked events list in timeline order (`CreatableType.sort_key`, `timeline.link_sort_key`); an undated or start-hidden event goes last by title.
+  - Locations tree: a location's own parent wins over a map pin (`locations/locationHierarchy.js`), which fixed Erdalond drawn under Yaara instead of Yuula.
+  - NPC page: "Location & Media" split into Whereabouts and Theme Music; one Links tab (events, locations, NPCs, organizations, sessions) replaces Relationships.
+  - NPC list: organization filter (members of the chosen organization; Player View drops secret ones).
 
 ## Where Claude struggled / where Robert stepped in
 
@@ -33,6 +39,11 @@ last_uuid: f2feea24-236a-4b72-bce6-285e32d7f1e1
 - The same-date arrows pointed the wrong way at first (seen in Robert's screenshot): a pair took its sides from the zigzag, not from its order.
 - Tests caught two older problems: notes saved on a card were lost to the edit form, and any refused action blanked the whole timeline page.
 - The backend suite takes over 12 minutes in one run; nine parts on nine temporary databases took about 8.
+- Second part:
+  - The first search picker put the hint beside the name, and a narrow panel squeezed NPC names to "A…" (Robert's screenshot). The hint now goes under the name. Rendering it in a narrow container before handing over would have caught this.
+  - Robert redirected the NPC layout halfway: Claude moved linked locations onto the Info tab, then Robert asked for one Links tab instead.
+  - The uvicorn `--reload` server never picked up the anchors / timeline service changes. The ship check found the event order still wrong live, and a restart fixed it. Robert had tested the event order against stale code. Lesson again: restart with `scripts/restart-backend.sh` after every backend edit; don't trust `--reload`.
+  - The Erdalond hierarchy bug (a pin child drawn before its real parent was visited) was an old bug in the tree builder, not data.
 
 ## Decisions
 
@@ -41,6 +52,10 @@ last_uuid: f2feea24-236a-4b72-bce6-285e32d7f1e1
 - `end_description` is shared with the end date, not with "What happened".
 - Existing shared events got both new sections, so nobody's view changed until the GM unticks one.
 - Month descriptions are readable by every player, like the month names.
+- Short fixed lists (era, month, status, sort) stay a plain Select; anything that grows uses `SearchSelect` (a CLAUDE.md rule).
+- The link list's order is decided once, on the server; the block reloads it after an add instead of sorting by name.
+- A pin places a location in the tree only when it has no parent the reader can see, so a player still finds a pinned place whose parent is hidden.
+- Sessions moved into the NPC Links tab with the rest; Player Relationships stays its own GM tab (feelings, not links).
 
 ## Open threads
 
@@ -49,6 +64,8 @@ last_uuid: f2feea24-236a-4b72-bce6-285e32d7f1e1
 - A "major event" card style for big years (offered, not decided).
 - Organizations pages still wait for Robert's demo findings (`docs/tickets/organizations.md` T4).
 - Running the backend suite in parts was a scratch script; worth adding to `scripts/` if the wait keeps hurting.
+- Offered, not decided: one Links tab on organization pages and character sheets too, like the NPC page.
+- The Yaara map pin for Erdalond is labelled "Erdalong" (a typo, Robert to fix).
 
 ## Turn log
 
@@ -340,3 +357,136 @@ last_uuid: f2feea24-236a-4b72-bce6-285e32d7f1e1
 > **Still for you to do:** turn **When it began** back on for the Second War of the Cosmo …
 
 **Commands run:** 3
+
+### 16. 2026-12-21 15:16
+
+**Robert:**
+> Things are looking good. Lets /ship-it
+
+**Claude:**
+> Shipped: `main` is now at `2d34e79` and pushed. The feature branch is deleted.
+> 
+> **Checks before the merge**
+> - **Tests:** all 4,382 frontend tests pass and the production build works. In the full backend run, one outdated test failed; I fixed it and it passes now.
+> - **In the real app:** I ran the new timeline as both a GM and a player in a throwaway world, and all 10 checks passed. That included confirming the server never sends a hidden end date to a player. The test world and accounts are deleted.
+> - **GitHub's own checks (CI)** start on the push, and I haven't seen their result yet.
+> 
+> **Not live yet:** this is only on `main`. Your players won't see it until you run `/release`, which also applies the four database changes to production.
+> 
+> **If you ever roll that release back:** the older version doesn't know an end date can be hidden, so players would see those dates again until you move f …
+
+**Commands run:** 7
+
+### 17. 2026-12-21 18:03
+
+**Robert:**
+> In organizations. This drop down, which we use alot other places, gets too long when there are a lot of items. We need a better way to link existing things.
+
+**Claude:**
+> I replaced the long dropdown with a searchable picker. It's now used everywhere you pick an existing item from a list that can grow. Vite is still running, so it's already on your screen after a refresh.
+> 
+> **How it works**
+> - Click the box and it opens a search field above the list. Typing narrows the list as you go.
+> - The list now stops at about 8 rows and scrolls, so it no longer runs off the screen.
+> - Each choice shows a short hint beside it:
+>   - **Events:** the date (e.g. "20 ABF"). You can search by it, so typing "20 ABF" finds everything in that year.
+>   - **Locations:** the location type.
+>   - **NPCs:** the occupation.
+>   - **Organizations:** the organization type.
+> - Arrow keys and Enter pick a choice. Escape or clicking elsewhere closes the list.
+> 
+> **Where it's used**
+> - **Organizations:** the Locations and Timeline tabs, linking an organization, and adding members.
+> - **Character and NP …
+
+**Files edited:** `frontend/src/shared/components/SearchSelect.jsx`, `frontend/src/shared/components/SearchSelect.test.jsx` · **Commands run:** 31
+
+### 18. 2026-12-21 18:12
+
+**Robert:**
+> Lets put linked events in timeline order not the order we linked them
+
+**Claude:**
+> Linked events now list in timeline order, earliest first, matching the Timeline page. On the Templa Council, Citadel Construction (16,596 BBF) now comes before Aredhel becomes leader (507 BBF). Refresh the page to see it. The backend already picked up the change.
+> 
+> - **Undated events** go at the end, in title order.
+> - **Events whose beginning a player can't see** also go at the end for that player, so where an event sits never reveals its hidden date. You still see them in date order.
+> - **Newly linked or created events** go straight into date order; they used to be placed alphabetically.
+> - **Everywhere:** the same list is used on character, NPC and organization pages, so their linked events are in date order too. Locations and NPCs stay alphabetical.
+> 
+> All tests pass: 4,396 frontend and 1,760 backend, including new ones for this ordering. This change and the search picker are both on `feat …
+
+**Commands run:** 17
+
+### 19. 2026-12-21 18:29
+
+**Robert:**
+> NPC link is all messed up on the event card
+
+**Claude:**
+> I fixed the picker so NPC names aren't cut down to "A…" anymore. Each choice now shows the name on the first line and the occupation in smaller text underneath, and both get the full width of the panel. The fix is in the shared picker, so it applies everywhere it's used. Refresh to see it.
+> 
+> I also took the occupation off the closed box once you've picked someone, because it was squeezing the name there too. The box now shows just the name.
+> 
+> One entry in your screenshot had no visible name, only "Khila Representative on the Templa Co…". That should show its name now. If it still doesn't, that NPC is probably missing a name, which you'd fix on its own page.
+> 
+> The picker and Timeline tests pass, and the change is still on `feature/searchable-link-picker`.
+
+**Files edited:** `frontend/src/shared/components/SearchSelect.jsx` · **Commands run:** 2
+
+### 20. 2026-12-21 18:40
+
+**Robert:**
+> Take a look at my location Erdalond. I have a pin for it on the main Yaara map, but on the map it sits in Yuula. I was trying to change the hierarchy so its under Yuula, but its not working
+
+**Claude:**
+> Your change to Erdalond did save: in the database its parent has been Yuula since 6:39 PM today. The problem was in how the locations tree was drawn, and that's fixed now. Refresh to see it.
+> 
+> **What went wrong:** the tree counts two things as "this place is inside that one":
+> - the parent you set for it;
+> - being pinned on another place's map.
+> 
+> Erdalond is pinned on the Yaara map, so it counted as inside both Yaara and Yuula. The tree draws Yaara's direct children first and shows each place only once. Erdalond got drawn under Yaara and never appeared under Yuula. Yaara's own Hierarchy tab had the same problem.
+> 
+> **The fix:** a parent you set now always wins. A map pin only places a location in the tree if it has no parent, or its parent is hidden from the person viewing. In that second case a player still finds Erdalond under Yaara, where it's pinned. The tree and the Hierarchy tab now use …
+
+**Commands run:** 18
+
+### 21. 2026-12-21 18:44
+
+**Robert:**
+> For NPCs we have a location and media card. Weird thing to mix. Lets seperate that and give more ability to link locations like we do events. So we can link where they were born or places important to this npc with a tag for why its important. Like events.
+
+**Claude:**
+> The NPC page now has one **Links** tab that holds everything linked to the NPC. It replaces the Relationships tab. Refresh an NPC page to see it.
+> 
+> - **Links tab:** Timeline Events, Locations, NPCs, Organizations, and the Sessions list. I moved Sessions in too, since it's also a list of what the NPC is linked to.
+> - **Locations:** each place gets a "how it's linked" tag, the same way events do. The example text reads "e.g. Born here, hideout, homeland".
+> - **Info tab:** the old "Location & Media" card is now two cards, each with its own Save:
+>   - **Whereabouts:** last known location and last seen notes.
+>   - **Theme Music:** the link, upload and player.
+> - **Player Relationships:** the GM-only tab stays separate. It describes how each player feels about the NPC, which isn't a link to content.
+> 
+> All 4,402 frontend tests pass. This is on the same branch as the rest of today's changes.
+> 
+> Organizat …
+
+**Commands run:** 14
+
+### 22. 2026-12-21 18:51
+
+**Robert:**
+> For the npc list add a drop down for organizations
+
+**Claude:**
+> The NPC list now has an organizations dropdown between the location and status filters. Pick "The Templa Council" and you'll see only its members; "All organizations" clears it. Refresh the NPC list to see it.
+> 
+> - **Search:** like the other pickers, you can type to search, and each organization shows its type underneath.
+> - **Membership:** the filter goes by who you've added on the organization's Members tab, not by occupation text such as "Member of the Templa Council".
+> - **Secret memberships:** you see them as GM. Player View leaves them out, and players never see them, because the server doesn't send them.
+> - **No organizations:** the dropdown stays hidden in a world that has none.
+> - **Combining filters:** it works alongside search, location and status.
+> 
+> All 4,406 frontend tests pass. This is on `feature/searchable-link-picker` with the rest of today's changes. Run `/ship-it` when you're …
+
+**Commands run:** 9
