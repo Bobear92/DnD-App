@@ -1144,19 +1144,19 @@ export default function SessionDetail() {
 
   return (
     <MainLayout>
-      <div className="p-6 max-w-4xl mx-auto space-y-6">
-        {/* Back + header */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+      <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6">
+        {/* Back + header: the Player View button wraps under the title on a phone */}
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 items-start gap-3">
             <Button variant="ghost" size="sm" className="-ml-2 mt-0.5" onClick={() => navigate(`/campaigns/${campaignId}/sessions`)}>
               <ArrowLeft className="w-4 h-4" />
             </Button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 {session.session_number != null && (
                   <span className="text-sm text-muted-foreground">Session #{session.session_number}</span>
                 )}
-                <h1 className="text-xl font-bold">{session.title}</h1>
+                <h1 className="text-xl font-bold break-words">{session.title}</h1>
                 {isGm && !playerView && (
                   <VisibilityButton onClick={() => setSharingOpen(true)} shared={session.is_shared} />
                 )}
@@ -1267,7 +1267,7 @@ export default function SessionDetail() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <Label className="text-xs">Music URL</Label>
                   <Input
@@ -1276,7 +1276,7 @@ export default function SessionDetail() {
                     value={editMeta.music_url}
                     onChange={e => handleMetaChange('music_url', e.target.value)}
                   />
-                  <div className="flex items-center gap-2 mt-1.5">
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
                     <input
                       ref={musicInputRef}
                       type="file"
@@ -1328,7 +1328,7 @@ export default function SessionDetail() {
                     </Select>
                   </div>
                   <div>
-                    <div className="flex items-center justify-between mb-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 mb-0.5">
                       <Label className="text-xs">Year</Label>
                       {calendarCurrentYear != null && (
                         <button
@@ -1385,7 +1385,7 @@ export default function SessionDetail() {
                 <Label className="text-xs text-muted-foreground uppercase tracking-wide">
                   In-World End Date <span className="normal-case font-normal">(optional — for multi-day sessions)</span>
                 </Label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <div>
                     <Label className="text-xs">Month</Label>
                     <Select

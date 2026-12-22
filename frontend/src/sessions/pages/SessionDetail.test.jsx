@@ -315,6 +315,14 @@ describe('SessionDetail — Player View toggle (GM)', () => {
     });
   });
 
+  // Responsive T12: on a phone the button wraps under the title rather than squeezing it.
+  it('lets the Player View button wrap under the title', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    renderDetail();
+    const button = (await screen.findByText('Player View')).closest('button');
+    expect(button.parentElement).toHaveClass('flex-wrap');
+  });
+
   it('does not show Player View button for actual player', async () => {
     useCampaign.mockReturnValue({ campaign: PLAYER_CAMPAIGN });
     renderDetail();

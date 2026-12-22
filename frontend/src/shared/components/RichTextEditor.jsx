@@ -21,7 +21,8 @@ function ToolbarBtn({ onClick, active, disabled, title, children }) {
       disabled={disabled}
       title={title}
       className={cn(
-        'p-1.5 rounded transition-colors select-none',
+        // Bigger on a touchscreen so each button is a real tap target; the toolbar wraps, never scrolls the page.
+        'p-1.5 pointer-coarse:p-2.5 rounded transition-colors select-none',
         active
           ? 'bg-primary/20 text-primary'
           : 'text-muted-foreground hover:text-foreground hover:bg-muted',
@@ -119,7 +120,7 @@ export default function RichTextEditor({
   if (readOnly) {
     return (
       <div
-        className="rich-content min-h-[100px]"
+        className="rich-content min-h-[100px] break-words"
         dangerouslySetInnerHTML={{
           __html: sanitizeHtml(content) || '<p class="empty-hint">No content yet.</p>',
         }}
@@ -129,7 +130,7 @@ export default function RichTextEditor({
 
   return (
     <div className="border border-border rounded-md overflow-hidden">
-      <div className="flex items-center flex-wrap gap-0.5 px-1.5 py-1 border-b border-border bg-muted/30">
+      <div className="flex items-center flex-wrap gap-0.5 px-1.5 py-1 border-b border-border bg-muted/30" data-testid="rich-text-toolbar">
         <ToolbarBtn
           onClick={() => editor.chain().focus().toggleBold().run()}
           active={editor?.isActive('bold')}
@@ -234,7 +235,7 @@ export default function RichTextEditor({
 
       <EditorContent
         editor={editor}
-        className="[&_.ProseMirror]:min-h-[280px] [&_.ProseMirror]:p-3 [&_.ProseMirror]:outline-none [&_.ProseMirror]:max-h-[600px] [&_.ProseMirror]:overflow-y-auto"
+        className="break-words [&_.ProseMirror]:min-h-[280px] [&_.ProseMirror]:p-3 [&_.ProseMirror]:outline-none [&_.ProseMirror]:max-h-[600px] [&_.ProseMirror]:overflow-y-auto"
       />
     </div>
   );

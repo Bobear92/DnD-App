@@ -220,7 +220,7 @@ SessionList. One shared pattern: the control is always visible on touch devices 
 variant), and hover-reveal stays for a mouse. Done when the guard's hover rule has zero baseline hits and every one of
 those controls can be reached by tapping.
 
-## T12 — Sessions, encounters, music player  ⬜
+## T12 — Sessions, encounters, music player  ✅ done 2026-12-22
 - deps: T4
 - scope: session list and detail, `RichTextEditor` (the toolbar wraps or scrolls on a phone), encounters
   (initiative list), `MusicPlayer`
@@ -340,3 +340,29 @@ settings, `/admin/feedback`, the delete-confirm dialog).
   could not be swept on its own before. In Git Bash it needs `MSYS_NO_PATHCONV=1`.
 - No static-guard hits in these files (baseline unchanged, 8 hits in 6 files). Tap targets under 40px remain warnings
   (shadcn `size="sm"` buttons are 32px). That is app-wide and not a T5 decision.
+
+### T12 (2026-12-22, slot 3)
+**Sessions and encounters routes: 0 overflowing views at all four widths, before and after** (28 views: session list +
+detail for GM and player, encounters + an opened encounter for the GM, the sharing-picker dialog). Nothing scrolled
+sideways; the problems were squeezing, visible only in the screenshots. Guard baseline 8 → 7 hits (SessionDetail left).
+- **Encounters:** the encounter list was a fixed 256px column, leaving the initiative order ~100px on a phone (names
+  cut to "Gr…", "Barbarian · Level · 12" one word per line), and ~290px on a tablet, where the app sidebar is open from
+  `md`. Phone-first now: the list is a short strip (max-h-48) above the encounter, a side rail from `lg`.
+- **The sweep never saw an opened encounter:** a plain visit shows "Select an encounter". `e2e/routes.js` routes can now
+  carry `views: [{name, steps}]` (states reached by clicks, the same step shapes as DIALOGS, plus `{css}`); the
+  encounters route opens its first encounter. The e2e seed already has one ("Ambush at the Ford", 3 characters), so
+  no seed change was needed.
+- **Session detail:** the header put "Player View" beside the title, so on a phone the title wrapped to "Across the /
+  River" and the in-world date to "Day 14, / Harvest"; it now wraps under the title. Music URL/label stack on a phone
+  (the URL box was ~120px), the 3-column end-date row is 2 columns on a phone (the guard hit).
+- **RichTextEditor:** the toolbar already wrapped (2 rows at 375px, never the page). Its buttons were 28px; on a
+  touchscreen (`pointer-coarse:`) they are ~36px now. Read-only content and the editor `break-words`, so a pasted
+  long link cannot push the page sideways. A player reads notes on a phone with no squeezing.
+- **MusicPlayer:** audio / video / YouTube / Spotify were already `w-full`; the link fallback could run past the edge
+  on a long URL and is now `max-w-full` (truncates). The seed has no session music, so the player is not in any shot.
+- Not fixed, warnings only: 252 tap targets under 40px on these routes (the link cards' + / × buttons, size="sm"
+  buttons), the same app-wide pattern as every page; a decision for T13 rather than a per-page fix.
+- Process note for parallel sessions: **never `git stash` in a worktree**: `refs/stash` is shared by all worktrees, and
+  a T12 `stash pop` took T8's entry (and T8's took T12's). Restored with `git stash store` and an apply by hash. Use
+  a commit or `git diff > patch` instead.
+

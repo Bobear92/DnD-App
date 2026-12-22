@@ -292,7 +292,7 @@ export default function EncountersPage() {
   return (
     <MainLayout>
       <div className="flex flex-col h-full min-h-0" data-testid="encounters-page">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border shrink-0">
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2">
               <Swords className="h-5 w-5" />
@@ -309,7 +309,7 @@ export default function EncountersPage() {
         </div>
 
         {error && (
-          <div className="mx-6 mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="encounters-error">
+          <div className="mx-4 sm:mx-6 mt-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive" data-testid="encounters-error">
             {error}
           </div>
         )}
@@ -317,9 +317,9 @@ export default function EncountersPage() {
         {loading ? (
           <div className="flex-1 flex items-center justify-center text-muted-foreground">Loading encounters…</div>
         ) : (
-          <div className="flex-1 min-h-0 flex">
-            {/* Encounter list */}
-            <div className="w-64 shrink-0 border-r border-border overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+            {/* Encounter list: a short strip above the encounter on a phone/tablet, a side column from lg (at md the app sidebar already takes ~220px) */}
+            <div className="max-h-48 lg:max-h-none lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-border overflow-y-auto p-2 space-y-1" data-testid="encounter-list">
               {encounters.length === 0 ? (
                 <p className="p-3 text-sm text-muted-foreground" data-testid="encounters-empty">
                   No encounters yet.
@@ -331,7 +331,7 @@ export default function EncountersPage() {
                     onClick={() => openEncounter(enc.id)}
                     data-testid={`encounter-row-${enc.id}`}
                     className={cn(
-                      'flex-1 text-left px-3 py-2 rounded-md transition-colors',
+                      'flex-1 min-w-0 text-left px-3 py-2 rounded-md transition-colors',
                       active?.id === enc.id ? 'bg-muted ring-2 ring-primary' : 'hover:bg-muted/60'
                     )}
                   >
@@ -353,7 +353,7 @@ export default function EncountersPage() {
             </div>
 
             {/* Active encounter */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6">
               {!active ? (
                 <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
                   <Swords className="h-12 w-12 mb-4 opacity-30" />
@@ -369,7 +369,7 @@ export default function EncountersPage() {
                         {rolled} of {active.combatants.length} rolled
                       </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
                         onClick={handleRollAll}

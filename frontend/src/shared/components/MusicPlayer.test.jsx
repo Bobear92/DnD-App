@@ -91,3 +91,11 @@ describe('MusicPlayer rendering', () => {
     expect(link).toHaveAttribute('href', 'https://example.com/page');
   });
 });
+
+describe('MusicPlayer on a phone', () => {
+  // A long pasted URL truncates inside the card instead of running past the screen edge.
+  it('keeps the link fallback within its container', () => {
+    render(<MusicPlayer src={'https://example.com/' + 'x'.repeat(200)} />);
+    expect(screen.getByTestId('music-link')).toHaveClass('max-w-full', 'min-w-0');
+  });
+});

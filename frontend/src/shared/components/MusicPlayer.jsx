@@ -142,7 +142,7 @@ export default function MusicPlayer({ src, className }) {
       href={source.url}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn('inline-flex items-center gap-2 text-sm text-primary hover:underline', className)}
+      className={cn('inline-flex max-w-full min-w-0 items-center gap-2 text-sm text-primary hover:underline', className)}
       data-testid="music-link"
     >
       <Music className="h-4 w-4 flex-shrink-0" />
