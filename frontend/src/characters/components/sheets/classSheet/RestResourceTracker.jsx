@@ -33,6 +33,21 @@ export const shortResourceLabel = (label = '') =>
   String(label).split('—')[0].replace(/\s*\([^)]*\)\s*$/, '').trim();
 
 /**
+ * The layout of a row that carries a Use control beside a feature's text (an Action Economy
+ * card, an attached-feature block, a rest-tracker row). The row WRAPS: the control sits beside
+ * the text while the text keeps at least `basis-40` (10rem), and drops onto its own line,
+ * right-aligned, when it would not — a two-cost control ("Free use 1 / 1 · Psionic Energy Dice
+ * 9 / 12") beside a paragraph squeezed the paragraph into one word per line on a phone (T7).
+ * `USE_ROW` on the row, `USE_ROW_BODY` on the text column, the control as the last child.
+ */
+export const USE_ROW = 'flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5';
+export const USE_ROW_BODY = 'min-w-0 flex-1 basis-40';
+
+/** Touch sizing for the small count buttons (Use / End / − / +): 24px for a mouse, 36px on a touchscreen. */
+const TOUCH_SQUARE = 'pointer-coarse:h-9 pointer-coarse:w-9';
+const TOUCH_BUTTON = 'pointer-coarse:h-9 pointer-coarse:px-3';
+
+/**
  * RestUseSteppers — the compact − / + stepper the hand-written class sheets use inline for a
  * rest-rechargeable count (rage, ki/focus, channel divinity, wild shape, bardic inspiration,
  * pact slots, divine sense…). Same spend/recover rule as RestResourceControl but without the
@@ -49,7 +64,7 @@ export function RestUseSteppers({ usedKey, used = 0, total = 0, onChange, readOn
       {isGm && (
         <button
           type="button"
-          className="h-6 w-6 rounded border text-xs hover:bg-muted disabled:opacity-40"
+          className={`h-6 w-6 rounded border text-xs hover:bg-muted disabled:opacity-40 ${TOUCH_SQUARE}`}
           onClick={() => set(Math.max(0, used - 1))}
           disabled={used <= 0}
           aria-label={`Recover ${label}`}
@@ -59,7 +74,7 @@ export function RestUseSteppers({ usedKey, used = 0, total = 0, onChange, readOn
       )}
       <button
         type="button"
-        className="h-6 w-6 rounded border text-xs hover:bg-muted disabled:opacity-40"
+        className={`h-6 w-6 rounded border text-xs hover:bg-muted disabled:opacity-40 ${TOUCH_SQUARE}`}
         onClick={() => set(Math.min(total, used + 1))}
         disabled={used >= total}
         aria-label={`Use ${label}`}
@@ -134,7 +149,7 @@ export function RestResourceControl({
   const fallbackName = fallbackRow ? shortResourceLabel(fallbackRow.label) : '';
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="ml-auto flex items-center gap-2">
       {effectRunning && (
         <span className="text-xs font-medium text-indigo-400" data-testid={`${idPrefix}-effect-active-${activeEffect.key}`}>
           Active now
@@ -147,11 +162,14 @@ export function RestResourceControl({
                beside a feature that also spends a shared pool reads as "you can do this once",
                which is exactly the misreading this spells out. */
             <>
-              {row.remaining > 0
-                ? `Free use ${row.remaining} / ${row.total}`
-                : 'Free use spent'}
+              {/* Each cost kept whole, so a narrow screen breaks the line between them. */}
+              <span className="whitespace-nowrap">
+                {row.remaining > 0
+                  ? `Free use ${row.remaining} / ${row.total}`
+                  : 'Free use spent'}
+              </span>
               {' · '}
-              {fallbackName} {fallbackRow.remaining} / {fallbackRow.total}
+              <span className="whitespace-nowrap">{fallbackName} {fallbackRow.remaining} / {fallbackRow.total}</span>
             </>
           ) : (
             <>{row.remaining} / {row.total} remaining</>
@@ -163,7 +181,7 @@ export function RestResourceControl({
           {isGm && (
             <button
               type="button"
-              className="h-6 w-6 rounded border text-xs hover:bg-muted disabled:opacity-40"
+              className={`h-6 w-6 rounded border text-xs hover:bg-muted disabled:opacity-40 ${TOUCH_SQUARE}`}
               disabled={row.used <= 0}
               onClick={() => onChange?.({ [row.key]: row.used - 1 })}
               aria-label={`Recover ${row.label}`}
@@ -176,7 +194,7 @@ export function RestResourceControl({
               type="button"
               size="sm"
               variant="outline"
-              className="h-6 px-2 text-xs"
+              className={`h-6 px-2 text-xs ${TOUCH_BUTTON}`}
               onClick={endEffect}
               data-testid={`${idPrefix}-effect-end-${activeEffect.key}`}
               aria-label={`End ${row.label}`}
@@ -188,7 +206,7 @@ export function RestResourceControl({
               type="button"
               size="sm"
               variant="outline"
-              className="h-6 px-2 text-xs"
+              className={`h-6 px-2 text-xs ${TOUCH_BUTTON}`}
               disabled={exhausted}
               onClick={() => setConfirm(true)}
               aria-label={`Use ${row.label}`}
@@ -245,10 +263,10 @@ export default function RestResourceTracker({ resources = [], level = 1, data = 
       {rows.map((r) => (
         <div
           key={r.key}
-          className="flex items-center justify-between gap-3 rounded-md border px-3 py-2"
+          className={`${USE_ROW} rounded-md border px-3 py-2`}
           data-testid={`rest-resource-${r.key}`}
         >
-          <div className="min-w-0">
+          <div className={USE_ROW_BODY}>
             <div className="text-sm font-medium">{r.label}</div>
             {r.description && (
               <div className="text-xs text-muted-foreground leading-snug" data-testid={`rest-resource-desc-${r.key}`}>

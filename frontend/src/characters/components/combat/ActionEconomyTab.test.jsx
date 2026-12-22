@@ -1291,6 +1291,15 @@ describe('ActionEconomyTab — Unleash Incarnation on the melee attack card', ()
     expect(screen.queryByText('Unleash Incarnation')).not.toBeInTheDocument();
   });
 
+  it('wraps on a phone: the Use control drops under the text instead of squeezing it (T7)', () => {
+    echoKnight();
+    const block = screen.getByTestId(/^ae-attached-unleash-incarnation-weapon:w1/);
+    expect(block.firstElementChild).toHaveClass('flex-wrap');
+    expect(block.firstElementChild.firstElementChild).toHaveClass('basis-40');
+    // The card that holds it wraps the same way.
+    expect(block.closest('.rounded-md.border.bg-card')).toHaveClass('flex-wrap');
+  });
+
   it('shows the remaining uses inside the block', () => {
     // CON 16 → +3 uses per long rest, one already spent.
     echoKnight({ characterData: { subclass: 'Echo Knight', unleash_incarnation_used: 1 } });

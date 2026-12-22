@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import RestResourceTracker, {
-  RestUseSteppers, RestResourceControl, shortResourceLabel,
+  RestUseSteppers, RestResourceControl, shortResourceLabel, USE_ROW, USE_ROW_BODY,
 } from '@/characters/components/sheets/classSheet/RestResourceTracker';
 
 // RestUseSteppers is the inline − / + stepper the hand-written sheets use for a
@@ -322,5 +322,43 @@ describe('RestResourceTracker — Samurai Fighting Spirit writes its temp HP', (
     fireEvent.click(screen.getByLabelText('Use Fighting Spirit (Long Rest)'));
     fireEvent.click(screen.getByTestId('rest-use-confirm-button'));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ temp_hp: 9 }));
+  });
+});
+
+// Phone layout (responsive T7): the count buttons grow on a touchscreen, and a row carrying a Use
+// control wraps so a wide control drops under the text instead of squeezing it to one word a line.
+describe('Use controls on a phone', () => {
+  const row = { key: 'second_wind_used', label: 'Second Wind', recharge: 'short', total: 1, used: 0, remaining: 1 };
+
+  it('the Use button and the GM − are 36px on a touchscreen', () => {
+    render(<RestResourceControl row={{ ...row, used: 1, remaining: 0 }} onChange={vi.fn()} isGm />);
+    expect(screen.getByLabelText('Use Second Wind')).toHaveClass('pointer-coarse:h-9');
+    expect(screen.getByLabelText('Recover Second Wind')).toHaveClass('pointer-coarse:h-9', 'pointer-coarse:w-9');
+  });
+
+  it('the stepper buttons are 36px on a touchscreen', () => {
+    render(<RestUseSteppers usedKey="rages_used" used={1} total={3} label="Rage" onChange={vi.fn()} isGm />);
+    expect(screen.getByLabelText('Use Rage')).toHaveClass('pointer-coarse:h-9', 'pointer-coarse:w-9');
+    expect(screen.getByLabelText('Recover Rage')).toHaveClass('pointer-coarse:h-9', 'pointer-coarse:w-9');
+  });
+
+  it('USE_ROW wraps and keeps the text column at least 10rem', () => {
+    expect(USE_ROW).toContain('flex-wrap');
+    expect(USE_ROW_BODY).toContain('basis-40');
+    expect(USE_ROW_BODY).toContain('flex-1');
+  });
+
+  it('a tracker row uses the wrapping layout', () => {
+    render(<RestResourceTracker resources={[{ key: 'second_wind_used', label: 'Second Wind', recharge: 'short', total: () => 1 }]} level={1} data={{}} onChange={vi.fn()} />);
+    const r = screen.getByTestId('rest-resource-second_wind_used');
+    expect(r).toHaveClass('flex-wrap');
+    expect(r.firstElementChild).toHaveClass('basis-40');
+  });
+
+  it('a two-cost count keeps each cost whole, so a narrow screen breaks between them', () => {
+    const pool = { key: 'psionic_energy_used', label: 'Psionic Energy Dice — d8 (Long Rest)', recharge: 'long', total: 4, used: 0, remaining: 4 };
+    render(<RestResourceControl row={row} fallbackRow={pool} onChange={vi.fn()} />);
+    expect(screen.getByText('Free use 1 / 1')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('Psionic Energy Dice 4 / 4')).toHaveClass('whitespace-nowrap');
   });
 });

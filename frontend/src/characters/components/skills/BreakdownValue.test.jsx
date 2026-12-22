@@ -34,6 +34,11 @@ describe('BreakdownValue', () => {
     expect(screen.getByTestId('v')).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('gets a bigger finger target on a touchscreen without changing the row height (T7)', () => {
+    render(<BreakdownValue testId="v" breakdown={BREAKDOWN} />);
+    expect(screen.getByTestId('v')).toHaveClass('pointer-coarse:px-1.5', 'pointer-coarse:py-1', 'pointer-coarse:-my-1');
+  });
+
   it('names what it explains in the tooltip', () => {
     render(<BreakdownValue testId="v" label="Perception" breakdown={BREAKDOWN} />);
     expect(screen.getByTestId('v')).toHaveAttribute('title', 'How Perception is calculated');

@@ -2248,6 +2248,26 @@ describe('CharacterDetail', () => {
       expect(breakdown).toHaveTextContent('WIS modifier');
     });
 
+    it('drops an open passive breakdown below the row, not inside its third-width tile (phone, T7)', async () => {
+      renderDetail();
+      await openStatsSubTab('abilities');
+      await waitFor(() => expect(screen.getByTestId('passive-insight-value')).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId('passive-insight-value'));
+      const breakdown = screen.getByTestId('passive-insight-breakdown');
+      expect(screen.getByTestId('passive-insight')).not.toContainElement(breakdown);
+      // Tapping the number again closes it.
+      fireEvent.click(screen.getByTestId('passive-insight-value'));
+      expect(screen.queryByTestId('passive-insight-breakdown')).not.toBeInTheDocument();
+    });
+
+    it('lays the saving throws out two to a row on a phone, three from sm (T7)', async () => {
+      renderDetail();
+      await openStatsSubTab('abilities');
+      await waitFor(() => expect(screen.getByTestId('save-strength')).toBeInTheDocument());
+      const grid = screen.getByTestId('save-strength').parentElement;
+      expect(grid).toHaveClass('grid-cols-2', 'sm:grid-cols-3');
+    });
+
     it('expands an initiative breakdown from the DEX modifier', async () => {
       renderDetail();
       await openStatsSubTab('abilities');

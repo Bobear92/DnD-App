@@ -19,6 +19,7 @@ phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 |---|---|---|
 | `FieldGrid` | `characters/components/sheets/Field.jsx` | rows of labelled fields: 1 column on a phone → 2 at `sm` → 3 at `md`. Never a bare `grid grid-cols-3` |
 | `HOVER_REVEAL` | `shared/hoverReveal.js` | controls shown on hover (delete / edit / sharing buttons on a card): hover and keyboard focus reveal them for a mouse; `pointer-coarse:` keeps them always visible on a touchscreen. `cn('absolute top-2 right-2 flex gap-1', HOVER_REVEAL)` inside a `group` |
+| `USE_ROW` / `USE_ROW_BODY` | `characters/components/sheets/classSheet/RestResourceTracker.jsx` | a row with a Use control beside a feature's text (Action Economy cards, rest-tracker rows): wraps so the control drops under the text instead of squeezing it to one word a line. The count buttons themselves are 36px on touch (`pointer-coarse:h-9`) |
 | The app shell | `shared/components/layout/MainLayout.jsx`, `Sidebar.jsx` | below `md` the sidebar is a drawer behind the header's menu button; the shell uses `h-dvh` (iPhone Safari's address bar covers `h-screen`) |
 | Character-sheet tab bar | `CharacterDetail.jsx` | wraps into rows below `lg`, an equal-width grid from `lg`. A page-wide sideways-scrolling strip counts as overflow, so wrap instead |
 

@@ -174,7 +174,7 @@ Rules for parallel sessions:
 - guard: the sweep's dialog list; shrink the baseline
 - done: a player creates a character and levels it up from start to finish on a phone; the GM runs a rest on a phone
 
-## T7 — The rest of the character sheet  ⬜
+## T7 — The rest of the character sheet  ✅ done 2026-12-22
 - deps: T3, T4
 - scope: Action Economy (cards, combos, riders, Use controls), Items (hands, ammunition, wallet), Spells (level strip,
   source toggle), Features (sub-tabs, Feats), Narrative (portrait, music, rich text); and the Characters list page
@@ -366,3 +366,32 @@ sideways; the problems were squeezing, visible only in the screenshots. Guard ba
   a T12 `stash pop` took T8's entry (and T8's took T12's). Restored with `git stash store` and an apply by hash. Use
   a commit or `git diff > patch` instead.
 
+### T7 (2026-12-22, slot 3)
+**Character routes: 0 overflowing views at all four widths, before and after** (216 views with the rest/level-up
+dialogs). The before-sweep had 1: the Characters list header at 375px (GM). T2/T3 had already removed the rest, so
+T7's real defects were ones the sweep cannot measure. A throwaway deep sweep (every top tab × every button sub-tab —
+Action Economy buckets, Features, Stats, Narrative, Items categories, spell levels — with every collapsed group
+expanded, phone + tablet, player + GM, 315 states) also found 0 overflow; the screenshots found:
+- **Action Economy cards with a two-cost Use control** (Psi Warrior Telekinetic Movement, Psi-Powered Leap, Bulwark of
+  Force) squeezed the rules text to ONE WORD PER LINE on a phone, with the control overlapping the title. Fixed in the
+  shared row layout: `USE_ROW` / `USE_ROW_BODY` (exported beside `RestResourceControl`) wrap the row so the control
+  drops under the text, right-aligned, when the text would get under 10rem. Used by the AE card, the attached-feature
+  block (Psionic Strike) and the Features tab's rest-tracker rows (same squeeze, milder).
+- Use / End / − and the hand-written sheets' `RestUseSteppers` were 24px: now 36px on touch (`pointer-coarse:h-9`),
+  measured 47×36 in a touch browser; `button.jsx` untouched (T13).
+- **BreakdownValue on touch:** checked in a touch-emulated (iPhone 13) Playwright browser: passive score, save, skill,
+  initiative and an AE to-hit number each open on a tap and close on the next. Hit area grown on touch only (≈20px →
+  30×28, negative margin keeps rows level). Found on the way: an open save or passive breakdown sat inside a tile a
+  third of the phone wide, "+6" poking out of its border. Saves are now 2 to a row below `sm`; the open passive
+  breakdown drops below the row, full width (the passive row stays 3 short tiles, a `responsive-ok` escape).
+- Characters list: header stacks below `lg`; the card's checkbox + Visibility/delete moved out of the corners into a
+  bar above the name, which wraps instead of truncating (tablet "Kest…" gone, WorldCharacters shares the card). The
+  6-column stat row is a `responsive-ok` escape (fits a 300px card).
+- Guard baseline: 8 hits in 6 files → 5 in 4 (CharacterDetail ×2 and CharacterList gone).
+- Not covered by the e2e data, so not seen: the Spells source toggle (no character has feat/racial spells), ammunition
+  controls (no ammo weapon), Arcane Shot. The deep sweep's click-into states (expanded AE groups) are not in
+  `routes.js`; worth a `views` entry once T12's option lands.
+- Seen, not layout (left alone): the Fighter's Items tab says "Attacks: No weapons equipped" and "Unarmored" while the
+  Hands card holds a Longsword and a Shield — probably the e2e seed setting hands without `equipped`; worth a look.
+- For T6: the sheet components' props are unchanged (`RestResourceControl`, `BreakdownValue`, `CharacterCard`); the
+  creation wizard gets the 36px Use/stepper buttons and BreakdownValue touch padding for free.
