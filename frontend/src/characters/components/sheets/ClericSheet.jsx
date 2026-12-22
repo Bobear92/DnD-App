@@ -17,7 +17,7 @@ import HitDiceTracker from '@/characters/components/combat/HitDiceTracker';
 import { RestUseSteppers } from '@/characters/components/sheets/classSheet/RestResourceTracker';
 import CasterSpellBlock from '@/characters/components/sheets/classSheet/CasterSpellBlock';
 import { getCasterDescriptor } from '@/characters/components/classData/casterDescriptors';
-import Field from '@/characters/components/sheets/Field';
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 
 // The full-caster slot table + prepare limit now live in the shared descriptor (which reads the
 // same progression table the class overview renders), so this sheet no longer carries its own copy.
@@ -111,7 +111,7 @@ export default function ClericSheet({ data = {}, onChange, readOnly = false, lev
 
       {/* HP */}
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Max HP">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
         </Field>
@@ -121,7 +121,7 @@ export default function ClericSheet({ data = {}, onChange, readOnly = false, lev
         <Field label="Temp HP">
           <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Hit Dice */}
@@ -133,7 +133,7 @@ export default function ClericSheet({ data = {}, onChange, readOnly = false, lev
 
       {/* Speed */}
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
         </Field>
@@ -143,7 +143,7 @@ export default function ClericSheet({ data = {}, onChange, readOnly = false, lev
         <Field label="Total Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{(data.speed ?? 30) + (data.speed_bonus ?? 0)}</div>
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Channel Divinity tracker */}

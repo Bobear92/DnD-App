@@ -11,7 +11,7 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 2/13 done (T11 folded into T4). **Start here:** T3 (the character sheet); T4 can run alongside it in a second worktree.
+**Status:** 3/13 done (T11 folded into T4). **Start here:** T4 (if not already running in its worktree), then wave 3.
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -118,7 +118,7 @@ Rules for parallel sessions:
   allowing it); the phone opens `http://<PC's IP>:5174` and logs in with the e2e accounts. E2e data only, never Yaara.
   The Wi-Fi must be a Private network in Windows (Node and Python are allowed there). T13 reuses it.
 
-## T3 — Vertical slice: the character sheet  ⬜
+## T3 — Vertical slice: the character sheet  ✅ done 2026-12-22 (Robert checked it on his phone)
 - deps: T2
 - scope:
   - `characters/pages/CharacterDetail.jsx`: the tab bar becomes a horizontally scrollable row, or a picker, on a phone
@@ -283,3 +283,15 @@ What is left, by ticket:
   which also shows under the delete-confirm dialog).
 - **T6**: the rest dialog's "3 selected" label; and shadcn `Dialog`'s close button is 16px (8 views). The drawer's
   `Sheet` close button was raised to 40px here; `dialog.jsx` was left to T6.
+
+### T3 (2026-12-22, slot 0, after the sheet fixes)
+**Character sheet routes: 0 overflowing views at all four widths** (was all 39 tablet failures + the phone ones), all
+three characters, every tab, and every Stats sub-tab checked at 375 and 768 with a touch browser.
+- Header: the GM buttons wrap under the name. Tab bar: wraps into rows (every tab visible, triggers grow to fill) below
+  `lg`, the equal-width grid from `lg`. A full-width scrolling strip was rejected because the sweep (rightly) counts
+  a page-wide sideways scroller as overflow, and wrapping keeps every tab one tap away.
+- `FieldGrid` in all 22 hand-written sheets + CombatBlock (one codemod, 45 grids). Artificer and CombatBlock had their
+  own module-level `Field` copies; both now import the shared one. LevelUpWizard's 3-column roll options left to T6.
+- Found on the way: the **Defenses** row (HP & Movement) overlapped its source label on a phone ("Barbarian / Rage /
+  while raging" over "Resistance"); it now wraps.
+- Still failing, owned by T7: the Characters list page's "Player View · Create Character" row at 375px.

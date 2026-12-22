@@ -17,7 +17,7 @@ import SubclassPickerWithDetail from '@/characters/components/subclass/SubclassP
 import SubclassDetails from '@/characters/components/subclass/SubclassDetails';
 import { RANGER_FIGHTING_STYLES_5E, RANGER_SUBCLASSES_5E } from '@/characters/components/classData/classChoicesData';
 import HitDiceTracker from '@/characters/components/combat/HitDiceTracker';
-import Field from '@/characters/components/sheets/Field';
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 
 const FAVORED_ENEMY_OPTIONS = [
   'Aberrations', 'Beasts', 'Celestials', 'Constructs', 'Dragons',
@@ -197,7 +197,7 @@ export default function RangerSheet({ data = {}, onChange, readOnly = false, lev
       )}
 
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Max HP">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
         </Field>
@@ -207,7 +207,7 @@ export default function RangerSheet({ data = {}, onChange, readOnly = false, lev
         <Field label="Temp HP">
           <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Hit Dice */}
@@ -218,7 +218,7 @@ export default function RangerSheet({ data = {}, onChange, readOnly = false, lev
 
 
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
         </Field>
@@ -228,7 +228,7 @@ export default function RangerSheet({ data = {}, onChange, readOnly = false, lev
         <Field label="Total Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{(data.speed ?? 30) + (data.speed_bonus ?? 0)}</div>
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {showFeatures && (

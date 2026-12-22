@@ -17,7 +17,7 @@ import { RestUseSteppers } from '@/characters/components/sheets/classSheet/RestR
 import { CLASS_FEATURES_2024 } from '@/characters/components/classData/classFeatures2024';
 import ClassSpellBrowser, { maxCastableLevel } from '@/characters/components/spells/ClassSpellBrowser';
 import { cn } from '@/lib/utils';
-import Field from '@/characters/components/sheets/Field';
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 import { abilityMod } from '@/characters/components/shared/abilityMath';
 
 // Paladin is half-caster; in 2024 slots start at L1
@@ -159,7 +159,7 @@ export default function PaladinSheet({ data = {}, onChange, readOnly = false, le
       )}
 
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Max HP">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
         </Field>
@@ -169,7 +169,7 @@ export default function PaladinSheet({ data = {}, onChange, readOnly = false, le
         <Field label="Temp HP">
           <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Hit Dice */}
@@ -180,7 +180,7 @@ export default function PaladinSheet({ data = {}, onChange, readOnly = false, le
 
 
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
         </Field>
@@ -190,7 +190,7 @@ export default function PaladinSheet({ data = {}, onChange, readOnly = false, le
         <Field label="Total Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{(data.speed ?? 30) + (data.speed_bonus ?? 0)}</div>
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Lay on Hands */}

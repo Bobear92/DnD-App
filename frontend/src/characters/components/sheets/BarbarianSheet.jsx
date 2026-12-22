@@ -13,7 +13,7 @@ import SubclassDetails from '@/characters/components/subclass/SubclassDetails';
 import { BARBARIAN_SUBCLASSES_5E } from '@/characters/components/classData/classChoicesData';
 import HitDiceTracker from '@/characters/components/combat/HitDiceTracker';
 import { RestUseSteppers } from '@/characters/components/sheets/classSheet/RestResourceTracker';
-import Field from '@/characters/components/sheets/Field';
+import Field, { FieldGrid } from '@/characters/components/sheets/Field';
 import { abilityMod } from '@/characters/components/shared/abilityMath';
 
 // Rage count by level
@@ -131,7 +131,7 @@ export default function BarbarianSheet({ data = {}, onChange, readOnly = false, 
 
       {/* HP */}
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Max HP">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{maxHpNode ?? (data.hp_max ?? '—')}</div>
         </Field>
@@ -141,7 +141,7 @@ export default function BarbarianSheet({ data = {}, onChange, readOnly = false, 
         <Field label="Temp HP">
           <Input type="number" value={data.temp_hp ?? 0} onChange={e => set('temp_hp', parseInt(e.target.value) || 0)} readOnly={readOnly} className="text-center" />
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Hit Dice */}
@@ -153,7 +153,7 @@ export default function BarbarianSheet({ data = {}, onChange, readOnly = false, 
 
       {/* Speed */}
       {showCombat && (
-      <div className="grid grid-cols-3 gap-3">
+      <FieldGrid>
         <Field label="Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{data.speed ?? 30}</div>
         </Field>
@@ -163,7 +163,7 @@ export default function BarbarianSheet({ data = {}, onChange, readOnly = false, 
         <Field label="Total Speed (ft)">
           <div className="rounded-md border bg-muted/30 px-3 py-2 text-center font-medium">{(data.speed ?? 30) + (data.speed_bonus ?? 0)}</div>
         </Field>
-      </div>
+      </FieldGrid>
       )}
 
       {/* Rage tracker */}

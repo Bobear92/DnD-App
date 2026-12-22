@@ -707,15 +707,15 @@ export default function CharacterDetail() {
 
   return (
     <MainLayout>
-      <div className="p-6 max-w-3xl mx-auto space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
+        {/* Header: the GM buttons wrap under the name on a phone instead of running off the edge. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => navigate(listPath)} className="p-2 rounded hover:bg-muted" aria-label="Back to characters">
               <ChevronLeft className="h-5 w-5" />
             </button>
-            <div>
-              <h1 className="text-2xl font-bold">{character.name}</h1>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold break-words">{character.name}</h1>
               <p className="text-sm text-muted-foreground">
                 Level {character.level} {character.char_class}
                 {character.race ? ` · ${character.race}` : ''}
@@ -723,7 +723,7 @@ export default function CharacterDetail() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isGm && (
               <Button variant="outline" size="sm" onClick={() => setPlayerView(v => !v)}>
                 {playerView ? <Eye className="h-4 w-4 mr-1" /> : <EyeOff className="h-4 w-4 mr-1" />}
@@ -753,7 +753,7 @@ export default function CharacterDetail() {
                   {frozen ? <Unlock className="h-4 w-4 mr-1" /> : <Lock className="h-4 w-4 mr-1" />}
                   {frozen ? 'Unfreeze' : 'Freeze'}
                 </Button>
-                <button onClick={() => setDeleteOpen(true)} className="p-2 rounded hover:bg-muted">
+                <button onClick={() => setDeleteOpen(true)} className="p-2 rounded hover:bg-muted" aria-label="Delete character">
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </button>
               </>
@@ -812,24 +812,30 @@ export default function CharacterDetail() {
         {identity.draft && (
           <SpellFocusProvider value={spellFocus}>
           <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-            <TabsList className="grid w-full" style={{ gridTemplateColumns: `repeat(${tabCount},1fr)` }}>
-              <TabsTrigger value="narrative" className="flex items-center gap-1.5">
+            {/* Phone and tablet: the tabs wrap onto a second row (every tab stays visible, none cut off).
+                From lg the row is wide enough for one equal-width column per tab. */}
+            <TabsList
+              className="flex h-auto w-full flex-wrap justify-start gap-1 lg:grid"
+              style={{ gridTemplateColumns: `repeat(${tabCount},1fr)` }}
+              data-testid="sheet-tabs"
+            >
+              <TabsTrigger value="narrative" className="flex grow items-center gap-1.5 py-2 lg:py-1.5">
                 <BookOpen className="h-3.5 w-3.5" /> Narrative
               </TabsTrigger>
-              <TabsTrigger value="stats" className="flex items-center gap-1.5">
+              <TabsTrigger value="stats" className="flex grow items-center gap-1.5 py-2 lg:py-1.5">
                 <Shield className="h-3.5 w-3.5" /> Stats
               </TabsTrigger>
-              <TabsTrigger value="features" className="flex items-center gap-1.5">
+              <TabsTrigger value="features" className="flex grow items-center gap-1.5 py-2 lg:py-1.5">
                 <Zap className="h-3.5 w-3.5" /> Features
               </TabsTrigger>
-              <TabsTrigger value="items" className="flex items-center gap-1.5">
+              <TabsTrigger value="items" className="flex grow items-center gap-1.5 py-2 lg:py-1.5">
                 <Sword className="h-3.5 w-3.5" /> Items
               </TabsTrigger>
-              <TabsTrigger value="actions" className="flex items-center gap-1.5">
+              <TabsTrigger value="actions" className="flex grow items-center gap-1.5 py-2 lg:py-1.5">
                 <Swords className="h-3.5 w-3.5" /> Action Economy
               </TabsTrigger>
               {hasSpells && (
-                <TabsTrigger value="spells" className="flex items-center gap-1.5">
+                <TabsTrigger value="spells" className="flex grow items-center gap-1.5 py-2 lg:py-1.5">
                   <Wand2 className="h-3.5 w-3.5" /> Spells
                 </TabsTrigger>
               )}
@@ -839,7 +845,7 @@ export default function CharacterDetail() {
             <TabsContent value="narrative" className="space-y-4">
 
               {/* Appearance / Backstory / Notes sub-tab toggle (same pattern as the Stats tab). */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"
                   variant={narrativeSubTab === 'appearance' ? 'default' : 'outline'}
@@ -1179,7 +1185,7 @@ export default function CharacterDetail() {
             <TabsContent value="stats" className="space-y-4">
               {/* Identity / Abilities / HP & Movement sub-tab toggle (same pattern as the
                   Features tab) — the Stats tab was one long column; these split it. */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"
                   variant={statsSubTab === 'identity' ? 'default' : 'outline'}
@@ -1219,7 +1225,7 @@ export default function CharacterDetail() {
               >
                 <div className="space-y-4">
                   {showEditable ? (
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1">
                         <Label className="text-xs">Name</Label>
                         <Input value={identity.draft.name} onChange={e => identity.setDraft(d => ({ ...d, name: e.target.value }))} />
@@ -1245,7 +1251,7 @@ export default function CharacterDetail() {
                         <Input value={identity.draft.background} onChange={e => identity.setDraft(d => ({ ...d, background: e.target.value }))} />
                       </div>
                       {campaign?.use_alignment !== false && (
-                        <div className="col-span-2 space-y-1">
+                        <div className="sm:col-span-2 space-y-1">
                           <Label className="text-xs">Alignment</Label>
                           <select
                             className="w-full rounded-md border bg-background px-3 py-2 text-sm"
@@ -1369,7 +1375,7 @@ export default function CharacterDetail() {
                   {/* Ability scores */}
                   <div>
                     <div className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">Ability Scores</div>
-                    <div className="grid grid-cols-6 gap-2">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                       {ABILITY_LABELS.map(({ key, abbrev }) => (
                         <div key={key} className="flex flex-col items-center">
                           <span className="text-[10px] font-medium text-muted-foreground uppercase">{abbrev}</span>
@@ -1827,7 +1833,7 @@ export default function CharacterDetail() {
             <TabsContent value="features" className="space-y-4">
               {/* Class Features / Feats sub-tab toggle — feats apply to every class, so the
                   toggle lives here (not inside any one class sheet). */}
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"
                   variant={featuresSubTab === 'class' ? 'default' : 'outline'}

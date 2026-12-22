@@ -66,10 +66,10 @@ function DefenseGroup({ label, testId, rows }) {
           <div
             key={row.key}
             data-testid={`defense-${row.key}`}
-            className="flex items-start gap-2 rounded border px-2 py-1.5"
+            className="flex flex-wrap items-start gap-x-2 gap-y-0.5 rounded border px-2 py-1.5 sm:flex-nowrap"
           >
             <span
-              className="text-xs font-medium w-40 sm:w-56 shrink-0"
+              className="text-xs font-medium min-w-0 flex-1 sm:flex-none sm:w-56 sm:shrink-0"
               data-testid={`defense-${row.key}-types`}
             >
               {row.typeLabel}
@@ -80,7 +80,8 @@ function DefenseGroup({ label, testId, rows }) {
             >
               {row.valueLabel}
             </span>
-            <div className="flex-1 min-w-0">
+            {/* Phone: the note and source wrap to their own line under types + value. */}
+            <div className="basis-full min-w-0 sm:basis-auto sm:flex-1">
               <FeatureNote
                 name={row.name}
                 text={row.description}
@@ -103,7 +104,7 @@ function DefenseGroup({ label, testId, rows }) {
                 </div>
               )}
             </div>
-            <span className="text-[10px] text-muted-foreground shrink-0">{row.source}</span>
+            <span className="ml-auto text-[10px] text-muted-foreground shrink-0 sm:ml-0">{row.source}</span>
           </div>
         ))}
       </div>
