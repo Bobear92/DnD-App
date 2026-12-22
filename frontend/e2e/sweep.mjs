@@ -10,6 +10,7 @@
 //
 //   node e2e/sweep.mjs                         # everything, slot $E2E_SLOT (default 0)
 //   node e2e/sweep.mjs --only characters,npcs  # routes whose path contains any of these
+//   node e2e/sweep.mjs --only =/campaigns      # a leading = matches the whole path exactly (/campaigns alone)
 //   node e2e/sweep.mjs --widths phone,tablet --as player --no-dialogs
 //
 // Exit code 1 when anything overflows, so it can gate (/ship-it, and CI in T14). A report is written beside the
@@ -47,7 +48,8 @@ const fx = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 const SHOTS = path.join(HERE, 'screenshots', `slot-${slot}`);
 
 const slug = (s) => s.replace(/^\//, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'root';
-const wanted = (route) => !only || only.some((o) => route.path.includes(o));
+const matches = (p, o) => (o.startsWith('=') ? p === o.slice(1) : p.includes(o));
+const wanted = (route) => !only || only.some((o) => matches(route.path, o));
 const roles = (as) => as.filter((r) => !whoFilter || whoFilter.includes(r));
 
 // ── Measuring a page ────────────────────────────────────────────────────────
@@ -293,7 +295,7 @@ await Promise.all(widths.map(async (width) => {
     if (withDialogs && who !== 'anon') {
       // Last: some dialogs start flows, and nothing after them should see their side effects.
       for (const dialog of DIALOGS) {
-        if (dialog.as !== who || (only && !only.some((o) => dialog.path.includes(o) || dialog.name.includes(o)))) continue;
+        if (dialog.as !== who || (only && !only.some((o) => matches(dialog.path, o) || dialog.name.includes(o)))) continue;
         await openDialog(page, { who, width, dialog }).catch((e) => problems.warnings.push(`${width.name} ${who} dialog ${dialog.name}: ${e.message}`));
       }
     }

@@ -48,8 +48,9 @@ export default function PendingInvitations({ onAccepted }) {
       <div className="divide-y divide-border">
         {invites.map((inv) => (
           <div key={inv.id} className="flex flex-wrap items-center gap-3 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-foreground truncate">{inv.campaign.name}</p>
+            {/* basis-48: on a phone the name takes its own line and Accept/Decline wrap under it, not a 6-letter stub */}
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="text-sm font-medium text-foreground break-words">{inv.campaign.name}</p>
               <p className="text-xs text-muted-foreground">Invited by {inv.inviter.username}</p>
             </div>
             <Button

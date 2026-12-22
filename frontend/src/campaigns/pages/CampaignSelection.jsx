@@ -183,7 +183,7 @@ function WorldSection({ world, isGm, onEnter, onAddCampaign, onBuild, onDelete }
           </h2>
           {world.description && <p className="text-sm text-muted-foreground">{world.description}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {/* The world's own pages (/worlds/:worldId/...) — no campaign needed. The GM builds it; a player explores
               it (T7: a player sees the world, and their campaigns only decide what they may see of it). */}
           {isGm ? (
@@ -289,7 +289,7 @@ const CampaignSelection = () => {
       <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
           <h1 className="text-3xl font-bold text-foreground">Your Worlds</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm text-muted-foreground">{user?.username}</span>
             {/* The site admin (is_admin — not a GM role) reaches the feedback inbox from here (feedback T3). */}
             {user?.is_admin && (
