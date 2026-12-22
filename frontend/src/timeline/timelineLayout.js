@@ -140,8 +140,10 @@ export function groupByDate(events) {
  *   { type: 'era', begins, ends, bars }              an era break, between two rows on either side of it
  * `bars`: the long events running through the row — { event, side, lane, thin, part: 'start' | 'through' | 'end' }.
  * `indent`: how many lanes a card (or label) on that side must clear.
+ * `oneSide` (a phone): every event on the right of the line, the line at the left edge; long events still hold their
+ * lane, so what happens meanwhile moves one lane further right. Never an `also` row.
  */
-export function layoutTimeline(events, eras = []) {
+export function layoutTimeline(events, eras = [], { oneSide = false } = {}) {
   const rows = [];
   let active = []; // the running long events, oldest first
   let side = 'right';
@@ -163,6 +165,7 @@ export function layoutTimeline(events, eras = []) {
   const through = () => active.map(b => bar(b, 'through'));
   // `opensRow`: the first of a row of same-date events, which read left to right (the GM's arrows rely on it)
   const pickSide = (opensRow) => {
+    if (oneSide) return 'right';
     if (active.length === 0) return opensRow ? 'left' : OPPOSITE[side];
     // The freer side; when both are held equally, beside the long event that started last
     const left = active.filter(b => b.side === 'left').length;

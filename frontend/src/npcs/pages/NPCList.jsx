@@ -214,7 +214,7 @@ export default function NPCList() {
       <div className="p-6 max-w-6xl mx-auto">
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <Drama className="w-6 h-6" />
@@ -224,7 +224,7 @@ export default function NPCList() {
               {scopeName} — {playerView ? 'showing player view' : 'manage NPCs'}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {isGm && (
               <Button
                 variant={playerView ? 'default' : 'outline'}

@@ -217,7 +217,7 @@ export default function LinkedContentBlock({
 
   return (
     <div className="rounded-lg border bg-card" data-testid={`linked-${contentType}`}>
-      <div className="flex items-center justify-between px-4 py-3 border-b">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b">
         <div>
           <h2 className="font-semibold text-sm">{config.title}</h2>
           {links.length > 0 && <span className="text-xs text-muted-foreground">{links.length} linked</span>}

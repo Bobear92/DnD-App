@@ -192,7 +192,7 @@ Rules for parallel sessions:
 - guard: sweep; shrink the baseline
 - done: no overflow anywhere, and on a 1920px monitor text lines stop at a readable width
 
-## T9 — World content: NPCs, locations (without the map), organizations, timeline, calendar  ⬜
+## T9 — World content: NPCs, locations (without the map), organizations, timeline, calendar  ✅ done 2026-12-22
 - deps: T4
 - scope:
   - NPC, location and organization list and detail pages
@@ -395,3 +395,28 @@ expanded, phone + tablet, player + GM, 315 states) also found 0 overflow; the sc
   Hands card holds a Longsword and a Shield — probably the e2e seed setting hands without `equipped`; worth a look.
 - For T6: the sheet components' props are unchanged (`RestResourceControl`, `BreakdownValue`, `CharacterCard`); the
   creation wizard gets the 36px Use/stepper buttons and BreakdownValue touch padding for free.
+
+### T9 (2026-12-22, slot 1)
+**World-content routes (NPCs, organizations, locations, timeline, campaign-time; both addresses, GM and player, every
+NPC/organization tab): 18 → 8 overflowing views, all 8 at phone width and all the location map viewer (T10).** 0 at
+tablet, laptop, monitor. Guard baseline 8 hits in 6 files → 7 in 5 (TimelinePage left it).
+- **Timeline on a phone: one side of the line.** Below `sm` every card sits right of a line down the left edge
+  (`layoutTimeline(…, { oneSide })` fed by the new `shared/useMediaQuery.js`, and `ROW_GRID` drops its left column at the
+  same 640px). Cards are ~280px instead of ~130px. Long events still hold a lane (what happens meanwhile moves one lane
+  right); two long events of one date take a row each. Date pills start at the line. Alternating from `sm` up (tablet:
+  ~220px cards, reads fine). Layout data following a breakpoint is the one place a class could not do it; the hook
+  answers "wide" in jsdom so no existing test moved.
+- Headers wrap (plain `flex flex-wrap`, no shared component): NPC and Location lists, NPC detail (back link above the
+  name on a phone, as on the organization page). NPC detail tabs wrap like the organization/location ones; the portrait
+  stacks above the core fields on a phone (they were squeezed to "Half-E").
+- `LinkedContentBlock` / `MembershipBlock` headers wrap their buttons under the title; membership and linked-organization
+  rows wrap their controls under the name (a `basis-40` on the name, or `flex-1 min-w-0` never wraps).
+- Calendar (campaign-time): General fields stack on a phone; a month row wraps its season select + Notes + delete under
+  the name (was a 25px name box); the "Season" column heading only from `lg`. The event form's date fields are a 2:1
+  grid (`grid-cols-[2fr_1fr]`) rather than `grid-cols-3` + `col-span-2`, which was the guard hit.
+- LocationDetail: only the header row wraps (two class edits) so T10 rebases cleanly. **Left for T10:** "Explore Map"
+  past the edge on every location page at 375px (the map toolbar beside the `w-48` thumbnail strip).
+- Not swept: a child location's own page (the fixture's location is the top-level one, shown embedded in the list), the
+  create/link forms opened (click-into states, T12's `views`), and a player with `can_edit` (Edit/Delete in the headers).
+- Seed oddity (backend, not fixed): the e2e calendar has 24 months, 1–12 twice (the calendar POST makes 12 default
+  months and `seed_e2e.py` adds 12 named ones with the same `order_index`).

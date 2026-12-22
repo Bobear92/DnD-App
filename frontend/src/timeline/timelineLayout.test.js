@@ -96,6 +96,25 @@ describe('events of the same date', () => {
   });
 });
 
+describe('oneSide (a phone): every card right of the line', () => {
+  it("Robert's case: the war still holds a lane, and what happens meanwhile moves one lane out", () => {
+    const rows = layoutTimeline([
+      ev('first', -20000), ev('war', -12365, -10157), ev('scholars', -11079, -11048), ev('belthil', -10310), ev('aglarond', -653),
+    ], [], { oneSide: true });
+    expect(summary(rows)).toEqual(
+      ['first:right', 'war:right', 'scholars:right', 'end scholars:right', 'belthil:right', 'end war:right', 'aglarond:right']);
+    expect(rows.map(r => r.indent)).toEqual([0, 0, 1, 1, 1, 0, 0]);
+    expect(barsOf(rows, 3)).toEqual(['war:right:0:through', 'scholars:right:1:end:thin']);
+  });
+
+  it('two long events of one date take a row each, never an `also` across the line', () => {
+    const rows = layoutTimeline([ev('war', 20, 421), ev('chaos', 20, 551)], [], { oneSide: true });
+    const same = rows.filter(r => r.sameDate);
+    expect(same.map(r => `${r.event.id}:${r.side}:${r.indent}`)).toEqual(['war:right:0', 'chaos:right:1']);
+    expect(same.every(r => !r.also)).toBe(true);
+  });
+});
+
 describe('a beginning or an end that is not shared', () => {
   const age = { ...ev('age', 20, 551), description: 'Horror.', end_description: 'Dawn.', date_qualifier: 'after', era_dates: [{}] };
 

@@ -57,13 +57,13 @@ export function OrganizationLinks({ contentType, contentId, rows, onChange, canM
     <div className="space-y-2" data-testid="linked-organizations">
       {rows.length === 0 && <p className="text-xs text-muted-foreground">No organizations linked.</p>}
       {rows.map(({ id, description: how, is_shared, organization: org }) => (
-        <div key={id} className="flex items-center gap-3 rounded-md border bg-muted/20 p-3">
+        <div key={id} className="flex flex-wrap items-center gap-3 rounded-md border bg-muted/20 p-3">
           {org.image_path
             ? <img src={mapEmblemUrl(org.image_path)} alt="" className="h-10 w-10 rounded object-cover shrink-0" />
             : <span className="h-10 w-10 rounded bg-muted flex items-center justify-center shrink-0">
                 <Landmark className="h-5 w-5 text-muted-foreground" />
               </span>}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 basis-40 min-w-0">
             <Link to={`${basePath}/organizations/${org.id}`} className="font-medium text-sm hover:underline break-words">
               {org.name}
             </Link>

@@ -372,14 +372,14 @@ export default function NPCDetail() {
       <div className="p-6 max-w-4xl mx-auto">
 
         {/* Page header */}
-        <div className="flex items-start justify-between mb-6">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+          <div className="flex flex-col items-start gap-1 min-w-0 sm:flex-row sm:items-center sm:gap-3">
             <Button variant="ghost" size="sm" onClick={() => navigate(`${scopeBasePath(scope)}/npcs`)}>
               <ArrowLeft className="w-4 h-4 mr-1" /> NPCs
             </Button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold">{npc?.name}</h1>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold break-words">{npc?.name}</h1>
                 <StatusBadge status={npc?.status} />
               </div>
               {(npc?.race || npc?.occupation) && (
@@ -423,7 +423,7 @@ export default function NPCDetail() {
         )}
 
         {/* Portrait row */}
-        <div className="flex gap-6 mb-6">
+        <div className="flex flex-col sm:flex-row gap-6 mb-6">
           <EditableImage src={imgUrl} name={npc.name} noun="portrait" icon={UserCircle} canChange={canChangePortrait}
             onUpload={handlePortraitFile} onRemove={handleRemovePortrait} testId="npc-portrait" />
 
@@ -481,7 +481,7 @@ export default function NPCDetail() {
 
         {/* Tabs */}
         <Tabs defaultValue="info">
-          <TabsList className="mb-4">
+          <TabsList className="mb-4 h-auto flex-wrap justify-start">
             <TabsTrigger value="info">Info</TabsTrigger>
             {showBackstoryTab && <TabsTrigger value="backstory" data-testid="backstory-tab">Backstory</TabsTrigger>}
             <TabsTrigger value="links" data-testid="links-tab">Links</TabsTrigger>
