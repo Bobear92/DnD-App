@@ -3,6 +3,5 @@
   "characters/pages/CharacterCreate.jsx": {"grid":2},
   "characters/pages/CharacterDetail.jsx": {"grid":2},
   "characters/pages/CharacterList.jsx": {"grid":1},
-  "sessions/pages/SessionDetail.jsx": {"grid":1},
   "timeline/pages/TimelinePage.jsx": {"grid":1}
 }

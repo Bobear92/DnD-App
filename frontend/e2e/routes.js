@@ -5,7 +5,9 @@
 //
 // `as`: who visits it ('anon' = logged out). `params` fill the `:name` segments from the fixture that
 // backend/seed_e2e.py writes (frontend/e2e/fixture.slot-N.json). A param given as an ARRAY visits the route once per
-// value (the three characters). `tabs: true` also clicks through every tab on the page.
+// value (the three characters). `tabs: true` also clicks through every tab on the page. `views` are states a plain
+// visit never reaches: each is { name, steps, as? } — the sweep reloads the page, clicks the steps (the same step
+// shapes as DIALOGS) and checks it again as `<page>__view-<name>`.
 
 const BOTH = ['gm', 'player'];
 const GM = ['gm'];
@@ -34,7 +36,11 @@ export const ROUTES = [
   { path: '/campaigns/:campaignId/sessions/:sessionId', as: BOTH },
   { path: '/campaigns/:campaignId/members', as: BOTH },
   { path: '/campaigns/:campaignId/settings', as: GM },
-  { path: '/campaigns/:campaignId/encounters', as: GM },
+  {
+    path: '/campaigns/:campaignId/encounters', as: GM,
+    // The initiative list shows only once an encounter is opened (the seed has one with the three characters).
+    views: [{ name: 'open-encounter', steps: [{ css: '[data-testid^="encounter-row-"]' }] }],
+  },
   { path: '/campaigns/:campaignId/encyclopedia', as: BOTH, tabs: true },
   { path: '/campaigns/:campaignId/encyclopedia/maneuvers', as: BOTH },
   { path: '/campaigns/:campaignId/encyclopedia/classes/:className', as: BOTH },

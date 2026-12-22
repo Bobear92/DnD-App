@@ -120,3 +120,18 @@ describe('RichTextEditor — read-only mode', () => {
     expect(window.__pwned).toBeUndefined();
   });
 });
+
+// Responsive T12: on a phone the toolbar must wrap inside itself (never push the page sideways), and on a
+// touchscreen each button grows to a real tap target.
+describe('RichTextEditor — phone and touch', () => {
+  it('wraps the toolbar and enlarges its buttons on a coarse pointer', () => {
+    render(<RichTextEditor content="" onChange={vi.fn()} />);
+    expect(screen.getByTestId('rich-text-toolbar')).toHaveClass('flex-wrap');
+    expect(screen.getByTitle('Bold')).toHaveClass('p-1.5', 'pointer-coarse:p-2.5');
+  });
+
+  it('breaks long words in the read-only view instead of overflowing', () => {
+    render(<RichTextEditor readOnly content="<p>https://example.com/a-very-long-unbroken-link</p>" />);
+    expect(document.querySelector('.rich-content')).toHaveClass('break-words');
+  });
+});

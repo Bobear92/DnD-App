@@ -208,6 +208,18 @@ async function check(page, { who, width, name, url }) {
   return row;
 }
 
+/** Click each step: { testId } or { role, name } or { text } or { css } (a selector, e.g. a testid prefix). */
+async function clickSteps(page, steps) {
+  for (const step of steps) {
+    const loc = step.testId ? page.getByTestId(step.testId)
+      : step.role ? page.getByRole(step.role, { name: step.name })
+      : step.css ? page.locator(step.css)
+      : page.getByText(step.text);
+    await loc.first().click({ timeout: 5000 });
+    await settle(page);
+  }
+}
+
 async function visitRoute(page, { who, width, route, visit }) {
   const name = slug(route.path) + (visit.label ? `__${visit.label}` : '');
   if (!visit.url) {
@@ -231,6 +243,19 @@ async function visitRoute(page, { who, width, route, visit }) {
       await check(page, { who, width, name: `${name}__tab-${i}-${label}`, url: visit.url });
     }
   }
+  // States a plain visit never reaches (an encounter opened, the editor shown): click the steps, check again.
+  for (const view of route.views ?? []) {
+    if (view.as && !view.as.includes(who)) continue;
+    await page.goto(BASE + visit.url);
+    await settle(page);
+    try {
+      await clickSteps(page, view.steps);
+    } catch (e) {
+      problems.warnings.push(`${width.name} ${who} ${name} view ${view.name}: could not open (${String(e.message).split('\n')[0]})`);
+      continue;
+    }
+    await check(page, { who, width, name: `${name}__view-${view.name}`, url: visit.url });
+  }
   page.off('pageerror', onError);
   for (const e of new Set(errors)) problems.warnings.push(`${width.name} ${who} ${name}: page error: ${e}`);
 }
@@ -241,13 +266,7 @@ async function openDialog(page, { who, width, dialog }) {
   await page.goto(BASE + url);
   await settle(page);
   try {
-    for (const step of dialog.steps) {
-      const loc = step.testId ? page.getByTestId(step.testId)
-        : step.role ? page.getByRole(step.role, { name: step.name })
-        : page.getByText(step.text);
-      await loc.first().click({ timeout: 5000 });
-      await settle(page);
-    }
+    await clickSteps(page, dialog.steps);
     await page.locator('[role=dialog], [role=alertdialog]').first().waitFor({ timeout: 5000 });
   } catch (e) {
     problems.warnings.push(`${width.name} ${who} dialog ${dialog.name}: could not open (${String(e.message).split('\n')[0]})`);

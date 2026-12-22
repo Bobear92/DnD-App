@@ -392,3 +392,16 @@ describe('EncountersPage — opt-in features', () => {
     expect(screen.queryByTestId('opt-in-section')).not.toBeInTheDocument();
   });
 });
+
+// Responsive T12: phone-first, the encounter list is a short strip above the open encounter and only
+// becomes the side column from lg, since at md the app sidebar is already open (it used to be a fixed 256px column, leaving a phone ~100px for the order).
+describe('EncountersPage — layout', () => {
+  it('stacks the encounter list above the encounter below lg', async () => {
+    renderPage();
+    await screen.findByTestId('encounter-row-7');
+    const list = screen.getByTestId('encounter-list');
+    expect(list).toHaveClass('lg:w-64', 'max-h-48');
+    expect(list).not.toHaveClass('w-64');
+    expect(list.parentElement).toHaveClass('flex-col', 'lg:flex-row');
+  });
+});
