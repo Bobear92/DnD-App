@@ -179,9 +179,9 @@ export default function ItemEditPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
+    <div className="max-w-3xl mx-auto px-4 py-5 sm:p-6 space-y-6">
+      {/* Header — on a phone Delete/Save drop under the back button (right-aligned) when the row is too narrow */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <Button
           variant="ghost"
           size="sm"
@@ -190,28 +190,29 @@ export default function ItemEditPage() {
           <ArrowLeft className="h-4 w-4 mr-1" />
           Encyclopedia
         </Button>
-        <div className="flex-1" />
-        {!isNew && (
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          {!isNew && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={handleDelete}
+              data-testid="delete-item-page-btn"
+            >
+              <Trash2 className="h-4 w-4 mr-1" />
+              Delete
+            </Button>
+          )}
           <Button
-            variant="ghost"
             size="sm"
-            className="text-destructive hover:text-destructive"
-            onClick={handleDelete}
-            data-testid="delete-item-page-btn"
+            onClick={handleSave}
+            disabled={saving || (!isDirty && !isNew)}
+            data-testid="save-item-btn"
           >
-            <Trash2 className="h-4 w-4 mr-1" />
-            Delete
+            <Save className="h-4 w-4 mr-1" />
+            {saving ? 'Saving…' : isNew ? `Create ${category.singular}` : 'Save Changes'}
           </Button>
-        )}
-        <Button
-          size="sm"
-          onClick={handleSave}
-          disabled={saving || (!isDirty && !isNew)}
-          data-testid="save-item-btn"
-        >
-          <Save className="h-4 w-4 mr-1" />
-          {saving ? 'Saving…' : isNew ? `Create ${category.singular}` : 'Save Changes'}
-        </Button>
+        </div>
       </div>
 
       <div>

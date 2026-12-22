@@ -215,8 +215,9 @@ export default function SpellsTab({ isGm, campaignId, edition = '5e' }) {
     <div className="flex flex-col h-full min-h-0">
       {/* Filter bar */}
       <div className="shrink-0 p-4 border-b border-border space-y-3">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
+        {/* Phone: the search takes its own row and the two filters share the next; one row from sm */}
+        <div className="flex flex-wrap gap-2">
+          <div className="relative basis-full sm:basis-auto sm:flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
               placeholder="Search spells…"
@@ -229,7 +230,7 @@ export default function SpellsTab({ isGm, campaignId, edition = '5e' }) {
           <select
             value={levelFilter}
             onChange={(e) => setLevelFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 flex-1 sm:flex-none rounded-md border border-input bg-background px-3 text-sm"
             data-testid="level-filter"
           >
             <option value="All">All Levels</option>
@@ -241,7 +242,7 @@ export default function SpellsTab({ isGm, campaignId, edition = '5e' }) {
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-9 flex-1 sm:flex-none rounded-md border border-input bg-background px-3 text-sm"
             data-testid="class-filter"
           >
             <option value="All">All Classes</option>

@@ -124,9 +124,9 @@ export default function SpellEditPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center gap-3">
+    <div className="max-w-3xl mx-auto px-4 py-5 sm:p-6 space-y-6">
+      {/* Header — on a phone Delete/Save drop under the back button (right-aligned) when the row is too narrow */}
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <Button
           variant="ghost"
           size="sm"
@@ -135,28 +135,29 @@ export default function SpellEditPage() {
           <ArrowLeft className="h-4 w-4 mr-1" />
           Encyclopedia
         </Button>
-        <div className="flex-1" />
-        {!isNew && (
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          {!isNew && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              onClick={handleDelete}
+              data-testid="delete-spell-page-btn"
+            >
+              <Trash2 className="h-4 w-4 mr-1" />
+              Delete
+            </Button>
+          )}
           <Button
-            variant="ghost"
             size="sm"
-            className="text-destructive hover:text-destructive"
-            onClick={handleDelete}
-            data-testid="delete-spell-page-btn"
+            onClick={handleSave}
+            disabled={saving || (!isDirty && !isNew)}
+            data-testid="save-spell-btn"
           >
-            <Trash2 className="h-4 w-4 mr-1" />
-            Delete
+            <Save className="h-4 w-4 mr-1" />
+            {saving ? 'Saving…' : isNew ? 'Create Spell' : 'Save Changes'}
           </Button>
-        )}
-        <Button
-          size="sm"
-          onClick={handleSave}
-          disabled={saving || (!isDirty && !isNew)}
-          data-testid="save-spell-btn"
-        >
-          <Save className="h-4 w-4 mr-1" />
-          {saving ? 'Saving…' : isNew ? 'Create Spell' : 'Save Changes'}
-        </Button>
+        </div>
       </div>
 
       <div>
@@ -241,7 +242,7 @@ export default function SpellEditPage() {
         {/* Casting */}
         <section className="rounded-lg border p-4 space-y-4">
           <h2 className="font-semibold text-sm">Casting</h2>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="casting_time">Casting Time</Label>
               <Input

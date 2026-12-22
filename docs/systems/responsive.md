@@ -22,7 +22,13 @@ phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 | `USE_ROW` / `USE_ROW_BODY` | `characters/components/sheets/classSheet/RestResourceTracker.jsx` | a row with a Use control beside a feature's text (Action Economy cards, rest-tracker rows): wraps so the control drops under the text instead of squeezing it to one word a line. The count buttons themselves are 36px on touch (`pointer-coarse:h-9`) |
 | The app shell | `shared/components/layout/MainLayout.jsx`, `Sidebar.jsx` | below `md` the sidebar is a drawer behind the header's menu button; the shell uses `h-dvh` (iPhone Safari's address bar covers `h-screen`) |
 | `useMediaQuery` + `SM_UP` | `shared/useMediaQuery.js` | the rare layout DATA that must follow a breakpoint (the timeline puts every card right of its line below `sm`, `layoutTimeline(…, { oneSide })`). Only when layout CODE decides it and no class can reach it; styling (sizes, visibility, columns) always stays in `sm:`/`md:` classes. Switch at the same width as the classes it pairs with; never use it to render a second version of a component (Robert, 2026-12-22) |
+| Mechanics page shell | `encyclopedia/components/MechanicsPage.jsx` | every Encyclopedia mechanics page: `MechanicsPage` + `Section` + `EditionToggle`. Header and body share one centred `max-w-3xl` column (a readable line length on a monitor) with `px-4` on a phone, `px-6` from `sm`; header actions drop under the title on a phone. `ReferencePageHeader` is the header alone for the class / subclass / maneuvers pages |
 | Character-sheet tab bar | `CharacterDetail.jsx` | wraps into rows below `lg`, an equal-width grid from `lg`. A page-wide sideways-scrolling strip counts as overflow, so wrap instead |
+
+**Wide data tables** (the class progression table: a full caster has 9 slot columns) scroll inside their own
+`overflow-x-auto` box on a phone or tablet when they cannot fit; the page itself never scrolls sideways. The sweep
+currently counts any sideways scroller wider than half the screen as overflow, so such a table would fail it (the
+fixture's Fighter fits; Wizard, Bard, Sorcerer… do not on a phone). Open question for Robert (T8).
 
 ## The static guard (a ratchet)
 

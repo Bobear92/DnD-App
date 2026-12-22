@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { BookOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,7 @@ import MechanicsTab from './MechanicsTab';
 import ItemsTab from './ItemsTab';
 import CampaignItemsTab from './CampaignItemsTab';
 import { ITEM_CATEGORIES } from '../data/itemCategories';
+import { EditionToggle } from '@/encyclopedia/components/MechanicsPage';
 
 const CLASS_ACCENT_BG = {
   Barbarian: 'bg-orange-500', Bard: 'bg-pink-500', Cleric: 'bg-yellow-500',
@@ -73,6 +74,14 @@ export default function EncyclopediaPage() {
     return () => { cancelled = true; };
   }, [selectedClass, edition, campaignId, activeTab]);
 
+  // On a phone the class detail sits below the list, so bring it into view when a class is picked.
+  const classDetailRef = useRef(null);
+  useEffect(() => {
+    if (selectedClass && window.matchMedia?.('(max-width: 1023px)').matches) {
+      classDetailRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  }, [selectedClass]);
+
   const handleEditionChange = (ed) => {
     setEdition(ed);
     setClassData(null);
@@ -83,41 +92,30 @@ export default function EncyclopediaPage() {
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Page header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-        <div>
+      <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-border shrink-0">
+        <div className="min-w-0">
           <h1 className="text-xl font-bold">Encyclopedia</h1>
           <p className="text-sm text-muted-foreground">Reference material for rules, classes, and more</p>
         </div>
 
         {/* Edition toggle — relevant for edition-aware tabs (Classes, Feats, Spells) */}
         {EDITION_AWARE_TABS.includes(activeTab) && (
-          <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
-            {['5e', '5.5e'].map((ed) => (
-              <button
-                key={ed}
-                onClick={() => handleEditionChange(ed)}
-                className={cn(
-                  'px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                  edition === ed
-                    ? 'bg-card text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {ed === '5.5e' ? '2024' : '5e'}
-              </button>
-            ))}
+          <div className="shrink-0">
+            <EditionToggle edition={edition} onChange={handleEditionChange} />
           </div>
         )}
       </div>
 
-      {/* Tab bar */}
-      <div className="flex gap-0 border-b border-border px-6 shrink-0">
+      {/* Tab bar — wraps into a second row on a phone rather than running past the edge */}
+      <div role="tablist" aria-label="Encyclopedia sections" className="flex flex-wrap border-b border-border px-2 sm:px-6 shrink-0">
         {visibleTabs.map((tab) => (
           <button
             key={tab.id}
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={cn(
-              'px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
+              'px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors',
               activeTab === tab.id
                 ? 'border-primary text-primary'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
@@ -132,10 +130,12 @@ export default function EncyclopediaPage() {
       <div className="flex-1 min-h-0 overflow-hidden">
         {/* Classes tab */}
         {activeTab === 'classes' && (
-          <div className="flex h-full">
+          // Phone: the class list is a 2-column (3 from sm) grid above the detail, and the whole tab scrolls as one.
+          // From lg (the app sidebar takes ~220px of a tablet, too little for two panes): a list sidebar beside the detail, each scrolling on its own.
+          <div className="flex flex-col lg:flex-row h-full overflow-y-auto lg:overflow-hidden">
             {/* Class list sidebar */}
-            <div className="w-56 shrink-0 border-r border-border overflow-y-auto">
-              <div className="p-2 space-y-0.5">
+            <div className="shrink-0 border-b lg:border-b-0 lg:w-56 lg:border-r border-border lg:overflow-y-auto">
+              <div className="p-2 grid grid-cols-2 sm:grid-cols-3 gap-0.5 lg:block lg:space-y-0.5">
                 {CLASSES.map((cls) => {
                   const isSelected = selectedClass === cls;
                   const accentBg = CLASS_ACCENT_BG[cls] || 'bg-primary';
@@ -163,15 +163,15 @@ export default function EncyclopediaPage() {
             </div>
 
             {/* Detail panel */}
-            <div className="flex-1 overflow-y-auto">
+            <div ref={classDetailRef} className="lg:flex-1 lg:overflow-y-auto">
               {!selectedClass ? (
-                <div className="flex flex-col items-center justify-center h-full text-center p-12 text-muted-foreground">
+                <div className="flex flex-col items-center justify-center lg:h-full text-center px-6 py-10 lg:p-12 text-muted-foreground">
                   <BookOpen className="w-12 h-12 mb-4 opacity-30" />
                   <p className="text-lg font-medium">Select a class</p>
                   <p className="text-sm mt-1">Choose a class from the list to view its full overview, features, and subclasses.</p>
                 </div>
               ) : (
-                <div className="p-6">
+                <div className="px-4 py-5 sm:p-6">
                   <ClassOverview
                     classData={classData}
                     loading={loading}
@@ -192,7 +192,7 @@ export default function EncyclopediaPage() {
         {activeTab === 'spells' && (
           <div className="flex flex-col h-full min-h-0">
             {isGm && (
-              <div className="flex gap-1 border-b border-border px-4 py-2 shrink-0 bg-muted/30">
+              <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 shrink-0 bg-muted/30">
                 <button
                   onClick={() => setSpellsSubTab('system')}
                   className={cn(
@@ -257,7 +257,7 @@ export default function EncyclopediaPage() {
 
               {/* System / Campaign sub-tab (GM only) */}
               {isGm && (
-                <div className="flex gap-1 border-b border-border px-4 py-2 shrink-0 bg-muted/30">
+                <div className="flex flex-wrap gap-1 border-b border-border px-4 py-2 shrink-0 bg-muted/30">
                   <button
                     onClick={() => setItemsSubTab('system')}
                     className={cn(

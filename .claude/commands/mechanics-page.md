@@ -35,8 +35,11 @@ Action Economy. Suggested order: Armor Class → Hit Dice → Action Economy.
   (`JUMP_MULTIPLIER_SOURCES` is the model). **Flow B: reuse the existing helper** that already owns the
   math (`inventory/inventoryData.js` for AC, `combat/actionEconomyData.js` for action economy) — do not duplicate it.
 - **Static page** — `frontend/src/encyclopedia/pages/<Mechanic>Page.jsx` + `.test.jsx`. Template:
-  `JumpPage.jsx` / `ManeuversPage.jsx` — header with back-link to `…/encyclopedia`, prose `Section`s,
-  worked example, edge cases, an at-the-table example, and a registry-driven "What changes it" section.
+  `JumpPage.jsx`. Render inside the shared shell `@/encyclopedia/components/MechanicsPage` (`MechanicsPage` with
+  `backTestId`/`icon`/`title`/`subtitle`, its `Section`s, and `EditionToggle` as `actions` when the rules differ by
+  edition) — never a hand-rolled header/column; the shell owns the phone padding and the readable width
+  (docs/systems/responsive.md). Content: prose `Section`s, worked example, edge cases, an at-the-table example, and a
+  registry-driven "What changes it" section.
 - **Registry** — `frontend/src/encyclopedia/data/mechanicsRegistry.js`. Flip the entry to
   `available: true` (or add a new one). `MechanicsTab.jsx` renders it; no edit to the tab needed.
 - **Route** — `frontend/src/App.jsx`, beside the jump route:

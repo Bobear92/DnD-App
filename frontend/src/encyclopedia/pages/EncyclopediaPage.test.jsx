@@ -190,12 +190,12 @@ describe('EncyclopediaPage', () => {
 
   it('renders a Spells tab button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: 'Spells' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Spells' })).toBeInTheDocument();
   });
 
   it('clicking Spells tab shows SpellsTab component', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     await waitFor(() => expect(screen.getByTestId('spells-tab')).toBeInTheDocument());
   });
 
@@ -203,32 +203,40 @@ describe('EncyclopediaPage', () => {
   // is edition-aware like Classes and Feats — the toggle stays available on it.
   it('shows the edition toggle when Spells tab is active', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     expect(screen.getByRole('button', { name: '5e' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2024' })).toBeInTheDocument();
   });
 
   it('passes the toggled edition to SpellsTab', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     expect(screen.getByTestId('spells-tab')).toHaveAttribute('data-edition', '5e');
 
     fireEvent.click(screen.getByRole('button', { name: '2024' }));
     expect(screen.getByTestId('spells-tab')).toHaveAttribute('data-edition', '5.5e');
   });
 
+  it('marks the top-level tabs as a tablist with the active tab selected (the sweep visits each one)', () => {
+    renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'player' });
+    expect(screen.getByRole('tablist', { name: 'Encyclopedia sections' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Classes' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: 'Feats' }));
+    expect(screen.getByRole('tab', { name: 'Feats' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Classes' })).toHaveAttribute('aria-selected', 'false');
+  });
+
   it('does NOT show Campaign Spells as a top-level tab', () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'gm' });
     // Campaign Spells is now a sub-tab inside Spells, not a top-level tab
-    const topTabs = screen.getAllByRole('button').filter((b) =>
-      ['Classes', 'Skills', 'Spells', 'Campaign Spells'].includes(b.textContent)
-    );
-    expect(topTabs.map((b) => b.textContent)).toEqual(['Classes', 'Skills', 'Spells']);
+    const topTabs = screen.getAllByRole('tab').map((t) => t.textContent);
+    expect(topTabs).toEqual(['Classes', 'Skills', 'Spells', 'Items', 'Feats', 'Mechanics']);
+    expect(topTabs).not.toContain('Campaign Spells');
   });
 
   it('shows System / Campaign sub-tabs inside Spells for GM', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'gm' });
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     await waitFor(() => expect(screen.getByTestId('spells-tab')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'System Spells' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Campaign Spells' })).toBeInTheDocument();
@@ -236,7 +244,7 @@ describe('EncyclopediaPage', () => {
 
   it('hides Spells sub-tabs for player and only shows SpellsTab', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'player' });
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     await waitFor(() => expect(screen.getByTestId('spells-tab')).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'System Spells' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Campaign Spells' })).not.toBeInTheDocument();
@@ -245,7 +253,7 @@ describe('EncyclopediaPage', () => {
 
   it('clicking Campaign Spells sub-tab swaps SpellsTab for CampaignSpellsTab', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'gm' });
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     await waitFor(() => expect(screen.getByTestId('spells-tab')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Campaign Spells' }));
     await waitFor(() => expect(screen.getByTestId('campaign-spells-tab')).toBeInTheDocument());
@@ -254,46 +262,46 @@ describe('EncyclopediaPage', () => {
 
   it('Spells sub-tab defaults to System Spells', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'gm' });
-    fireEvent.click(screen.getByRole('button', { name: 'Spells' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Spells' }));
     await waitFor(() => expect(screen.getByTestId('spells-tab')).toBeInTheDocument());
     expect(screen.queryByTestId('campaign-spells-tab')).not.toBeInTheDocument();
   });
 
   it('renders a Skills tab button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: 'Skills' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Skills' })).toBeInTheDocument();
   });
 
   it('shows Skills tab to players (not GM-only)', () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'player' });
-    expect(screen.getByRole('button', { name: 'Skills' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Skills' })).toBeInTheDocument();
   });
 
   it('clicking Skills tab shows SkillsTab component', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Skills' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Skills' }));
     await waitFor(() => expect(screen.getByTestId('skills-tab')).toBeInTheDocument());
   });
 
   it('hides edition toggle when Skills tab is active', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Skills' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Skills' }));
     expect(screen.queryByRole('button', { name: '5e' })).not.toBeInTheDocument();
   });
 
   it('renders a Feats tab button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: 'Feats' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Feats' })).toBeInTheDocument();
   });
 
   it('shows Feats tab to players (not GM-only)', () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'player' });
-    expect(screen.getByRole('button', { name: 'Feats' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Feats' })).toBeInTheDocument();
   });
 
   it('clicking Feats tab shows FeatsTab component with campaignId and edition', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Feats' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Feats' }));
     await waitFor(() => expect(screen.getByTestId('feats-tab')).toBeInTheDocument());
     expect(screen.getByTestId('feats-tab')).toHaveTextContent('campaign=1');
     expect(screen.getByTestId('feats-tab')).toHaveTextContent('edition=5e');
@@ -301,14 +309,14 @@ describe('EncyclopediaPage', () => {
 
   it('keeps the edition toggle visible on the Feats tab (edition-aware)', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Feats' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Feats' }));
     expect(screen.getByRole('button', { name: '5e' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '2024' })).toBeInTheDocument();
   });
 
   it('passes 2024 edition to FeatsTab when toggled', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Feats' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Feats' }));
     fireEvent.click(screen.getByRole('button', { name: '2024' }));
     await waitFor(() => expect(screen.getByTestId('feats-tab')).toHaveTextContent('edition=5.5e'));
   });
@@ -317,17 +325,17 @@ describe('EncyclopediaPage', () => {
 
   it('renders an Items tab button', () => {
     renderPage();
-    expect(screen.getByRole('button', { name: 'Items' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Items' })).toBeInTheDocument();
   });
 
   it('shows Items tab to players (not GM-only)', () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'player' });
-    expect(screen.getByRole('button', { name: 'Items' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Items' })).toBeInTheDocument();
   });
 
   it('clicking Items shows ItemsTab defaulting to the weapons category', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     await waitFor(() => expect(screen.getByTestId('items-tab')).toBeInTheDocument());
     expect(screen.getByTestId('items-tab')).toHaveTextContent('cat=weapons');
     expect(screen.getByTestId('items-tab')).toHaveTextContent('campaign=1');
@@ -335,13 +343,13 @@ describe('EncyclopediaPage', () => {
 
   it('hides the edition toggle on the Items tab', () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     expect(screen.queryByRole('button', { name: '5e' })).not.toBeInTheDocument();
   });
 
   it('renders all six category sub-tabs', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     await waitFor(() => screen.getByTestId('items-tab'));
     ['weapons', 'armor', 'adventuring-gear', 'potions', 'magic-items', 'food-drink'].forEach((id) =>
       expect(screen.getByTestId(`item-category-${id}`)).toBeInTheDocument()
@@ -350,7 +358,7 @@ describe('EncyclopediaPage', () => {
 
   it('switching category updates the rendered ItemsTab', async () => {
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     await waitFor(() => screen.getByTestId('items-tab'));
     fireEvent.click(screen.getByTestId('item-category-armor'));
     await waitFor(() => expect(screen.getByTestId('items-tab')).toHaveTextContent('cat=armor'));
@@ -358,7 +366,7 @@ describe('EncyclopediaPage', () => {
 
   it('shows System / Campaign sub-tabs inside Items for GM', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'gm' });
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     await waitFor(() => screen.getByTestId('items-tab'));
     expect(screen.getByRole('button', { name: 'System Weapons' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Campaign Weapons' })).toBeInTheDocument();
@@ -366,7 +374,7 @@ describe('EncyclopediaPage', () => {
 
   it('hides Items sub-tabs for players and only shows ItemsTab', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'player' });
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     await waitFor(() => screen.getByTestId('items-tab'));
     expect(screen.queryByRole('button', { name: 'System Weapons' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('campaign-items-tab')).not.toBeInTheDocument();
@@ -374,7 +382,7 @@ describe('EncyclopediaPage', () => {
 
   it('clicking Campaign sub-tab swaps ItemsTab for CampaignItemsTab', async () => {
     renderPage({ id: 1, name: 'Test', edition: '5e', userRole: 'gm' });
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Items' }));
     await waitFor(() => screen.getByTestId('items-tab'));
     fireEvent.click(screen.getByRole('button', { name: 'Campaign Weapons' }));
     await waitFor(() => expect(screen.getByTestId('campaign-items-tab')).toBeInTheDocument());
