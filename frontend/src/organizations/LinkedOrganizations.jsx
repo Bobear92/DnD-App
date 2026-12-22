@@ -4,7 +4,7 @@ import { EyeOff, Landmark, Plus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect from '@/shared/components/SearchSelect';
 import anchorService from '@/shared/anchorService';
 import { useContentScope } from '@/shared/contentScope';
 import organizationService, { mapEmblemUrl } from './organizationService';
@@ -84,14 +84,11 @@ export function OrganizationLinks({ contentType, contentId, rows, onChange, canM
       ))}
       {canManage && free.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          <Select value={organizationId} onValueChange={setOrganizationId}>
-            <SelectTrigger className="h-8 text-xs flex-1 min-w-40" aria-label="Organization">
-              <SelectValue placeholder="Link an organization…" />
-            </SelectTrigger>
-            <SelectContent>
-              {free.map(o => <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <div className="flex-1 min-w-40">
+            <SearchSelect value={organizationId} onValueChange={setOrganizationId} className="h-8 text-xs"
+              aria-label="Organization" placeholder="Link an organization…"
+              options={free.map(o => ({ value: String(o.id), label: o.name, hint: o.org_type || undefined }))} />
+          </div>
           <Input className="h-8 text-xs w-40" placeholder="How it is linked" aria-label="How the organization is linked"
             value={description} onChange={e => setDescription(e.target.value)} />
           <Button size="sm" className="h-8" disabled={busy || !organizationId} aria-label="Link organization"

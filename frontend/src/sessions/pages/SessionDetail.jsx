@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect, { eventDateHint } from '@/shared/components/SearchSelect';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import RevealControl from '@/shared/components/RevealControl';
 import VisibilityButton from '@/shared/components/VisibilityButton';
@@ -224,16 +225,8 @@ function EventLinkCard({ items, isGm, allOptions, onAdd, onRemove, onCreate, cal
 
             {addMode === 'link' ? (
               <div className="space-y-2">
-                <Select value={selectedId} onValueChange={setSelectedId}>
-                  <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="Select event…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {available.map(o => (
-                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchSelect value={selectedId} onValueChange={setSelectedId} className="h-8 text-sm" placeholder="Select event…"
+                  options={available.map(o => ({ value: String(o.id), label: o.name, hint: o.hint }))} />
                 <Input
                   placeholder="Description (optional)"
                   className="h-8 text-sm"
@@ -524,16 +517,8 @@ function NpcLinkCard({ items, isGm, allOptions, onAdd, onRemove, onCreate, campa
 
             {addMode === 'link' ? (
               <div className="space-y-2">
-                <Select value={selectedId} onValueChange={setSelectedId}>
-                  <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="Select NPC…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {available.map(o => (
-                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchSelect value={selectedId} onValueChange={setSelectedId} className="h-8 text-sm" placeholder="Select NPC…"
+                  options={available.map(o => ({ value: String(o.id), label: o.name, hint: o.hint }))} />
                 <Input
                   placeholder="Description (optional)"
                   className="h-8 text-sm"
@@ -739,16 +724,8 @@ function LocationLinkCard({ items, isGm, allOptions, onAdd, onRemove, onCreate, 
 
             {addMode === 'link' ? (
               <div className="space-y-2">
-                <Select value={selectedId} onValueChange={setSelectedId}>
-                  <SelectTrigger className="h-8 text-sm">
-                    <SelectValue placeholder="Select location…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {available.map(o => (
-                      <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchSelect value={selectedId} onValueChange={setSelectedId} className="h-8 text-sm" placeholder="Select location…"
+                  options={available.map(o => ({ value: String(o.id), label: o.name, hint: o.hint }))} />
                 <Input
                   placeholder="Description (optional)"
                   className="h-8 text-sm"
@@ -863,16 +840,8 @@ function LinkCard({ title, icon: Icon, items, isGm, allOptions, optionLabel, onA
         ))}
         {isGm && adding && (
           <div className="pt-2 space-y-2 border-t border-border">
-            <Select value={selectedId} onValueChange={setSelectedId}>
-              <SelectTrigger className="h-8 text-sm">
-                <SelectValue placeholder={`Select ${optionLabel}…`} />
-              </SelectTrigger>
-              <SelectContent>
-                {available.map(o => (
-                  <SelectItem key={o.id} value={String(o.id)}>{o.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <SearchSelect value={selectedId} onValueChange={setSelectedId} className="h-8 text-sm" placeholder={`Select ${optionLabel}…`}
+              options={available.map(o => ({ value: String(o.id), label: o.name, hint: o.hint }))} />
             <Input
               placeholder="Description (optional)"
               className="h-8 text-sm"
@@ -970,7 +939,7 @@ export default function SessionDetail() {
     if (!isGm || !campaignId) return;
     npcService.getNpcs(campaignId).then(data => setAllNpcs(Array.isArray(data) ? data : [])).catch(() => {});
     locationService.getLocations(campaignId).then(data => setAllLocations(Array.isArray(data) ? data : [])).catch(() => {});
-    settingsService.getEvents(campaignId).then(data => setAllEvents(Array.isArray(data) ? data.map(e => ({ id: e.id, name: e.title })) : [])).catch(() => {});
+    settingsService.getEvents(campaignId).then(data => setAllEvents(Array.isArray(data) ? data.map(e => ({ id: e.id, name: e.title, hint: eventDateHint(e) })) : [])).catch(() => {});
     if (showCharacters) characterService.getCharactersByCampaign(campaignId).then(res => setAllCharacters(res?.data || [])).catch(() => {});
   }, [isGm, campaignId, showCharacters]);
 

@@ -96,6 +96,9 @@ class CreatableType:
     prepare: Callable[[Session, int, dict, int, bool], dict] = lambda db, world_id, values, user_id, is_gm: values
     # A line under the name in a list, as this reader may see it (an event: its date). (db, piece, user_id, role).
     summary: Callable[[Session, object, int, str], Optional[str]] = lambda db, piece, user_id, role: None
+    # How a starting point's list orders the pieces; by name unless the type says otherwise (events: timeline order).
+    # (piece, view — this reader's content_view of the type) -> a sort key.
+    sort_key: Optional[Callable[[object, object], tuple]] = None
 
 
 def _forbidden(detail: str) -> HTTPException:
@@ -180,6 +183,7 @@ CREATABLE: Dict[str, CreatableType] = {
         prepare=lambda db, world_id, values, user_id, is_gm: _timeline_service().quick_create_values(
             db, world_id, values, user_id, is_gm),
         summary=lambda db, piece, user_id, role: _timeline_service().link_summary(db, piece, user_id, role),
+        sort_key=lambda piece, view: _timeline_service().link_sort_key(piece, view),
     ),
     # "My old mentor": made from its name; race, occupation and the rest are filled in on its page.
     "npc": CreatableType(
@@ -320,9 +324,12 @@ def list_links(db: Session, anchor_type: str, anchor_id: int, content_type: str,
         rows += (db.query(link.model, spec.model)
                  .join(spec.model, spec.model.id == getattr(link.model, there))
                  .filter(getattr(link.model, here) == anchor_id).all())
-    rows.sort(key=lambda pair: getattr(pair[1], creatable.name_field).lower())
-    return [_item(link, row, piece, creatable, content_type, view, access, user_id)
-            for row, piece in rows if view.can_see(piece.id)]
+    rows = [(row, piece) for row, piece in rows if view.can_see(piece.id)]
+    if creatable.sort_key:
+        rows.sort(key=lambda pair: creatable.sort_key(pair[1], view))
+    else:
+        rows.sort(key=lambda pair: getattr(pair[1], creatable.name_field).lower())
+    return [_item(link, row, piece, creatable, content_type, view, access, user_id) for row, piece in rows]
 
 
 def create_from_anchor(db: Session, anchor_type: str, anchor_id: int, content_type: str, fields: dict,

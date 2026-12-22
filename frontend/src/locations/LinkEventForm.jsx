@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect, { eventDateHint } from '@/shared/components/SearchSelect';
 import settingsService from '@/settings/settingsService';
 
 /** GM only: link an existing event to a location from its Timeline tab — the same link the Timeline page makes. */
@@ -43,14 +43,11 @@ export default function LinkEventForm({ scope, locationId, linkedIds, onLinked }
     <div className="mt-4 space-y-2">
       {free.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          <Select value={eventId} onValueChange={setEventId}>
-            <SelectTrigger className="h-8 text-xs flex-1 min-w-40" aria-label="Event">
-              <SelectValue placeholder="Link an event…" />
-            </SelectTrigger>
-            <SelectContent>
-              {free.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.title}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <div className="flex-1 min-w-40">
+            <SearchSelect value={eventId} onValueChange={setEventId} className="h-8 text-xs" aria-label="Event"
+              placeholder="Link an event…"
+              options={free.map(e => ({ value: String(e.id), label: e.title, hint: eventDateHint(e) }))} />
+          </div>
           <Input className="h-8 text-xs w-40" placeholder="Note" aria-label="Event note" value={note}
             onChange={e => setNote(e.target.value)} />
           <Button size="sm" className="h-8" onClick={link} disabled={busy || !eventId}>

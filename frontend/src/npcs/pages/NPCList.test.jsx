@@ -18,10 +18,14 @@ vi.mock('../npcService', () => ({
 vi.mock('../../locations/locationService', () => ({
   default: { getLocations: vi.fn() },
 }));
+vi.mock('@/organizations/organizationService', () => ({
+  default: { getOrganizations: vi.fn(), getMembers: vi.fn() },
+}));
 
 import { useCampaign } from '../../campaigns/CampaignContext';
 import npcService from '../npcService';
 import locationService from '../../locations/locationService';
+import organizationService from '@/organizations/organizationService';
 import NPCList from './NPCList';
 
 const GM_CAMPAIGN = { id: 1, name: 'Test Campaign', userRole: 'gm', created_by: 1 };
@@ -43,6 +47,8 @@ beforeEach(() => {
   useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
   npcService.getNpcs.mockResolvedValue([]);
   locationService.getLocations.mockResolvedValue([]);
+  organizationService.getOrganizations.mockResolvedValue([]);
+  organizationService.getMembers.mockResolvedValue([]);
 });
 
 describe('NPCList — render', () => {
@@ -231,5 +237,63 @@ describe('NPCList — shared marker (grants)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /new npc/i })[0]);
     expect(screen.queryByLabelText('Visible to players')).toBeNull();
     expect(screen.getByText(/New NPCs are shared with no one/)).toBeTruthy();
+  });
+});
+
+describe('NPCList — filter by organization (Robert, 2026-12-21)', () => {
+  const COUNCIL = { id: 7, name: 'The Templa Council', org_type: 'Governing Body' };
+  const member = (id, extra = {}) => ({ id: id * 10, is_secret: false, organization: COUNCIL,
+    person: { type: 'npc', id, name: `npc ${id}` }, ...extra });
+
+  beforeEach(() => {
+    npcService.getNpcs.mockResolvedValue([
+      makeNpc({ id: 1, name: 'Aredhel' }), makeNpc({ id: 2, name: 'Feanor' }), makeNpc({ id: 3, name: 'Carak' }),
+    ]);
+    organizationService.getOrganizations.mockResolvedValue([COUNCIL]);
+    organizationService.getMembers.mockResolvedValue([
+      member(1), member(2, { is_secret: true }), { ...member(3), person: { type: 'character', id: 3, name: 'PC' } },
+    ]);
+  });
+
+  const choose = async () => {
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Organization' }));
+    fireEvent.click(screen.getByRole('option', { name: /The Templa Council/ }));
+  };
+
+  it('shows only the chosen organization\'s NPC members — never a character with the same id', async () => {
+    renderList();
+    await screen.findByText('Carak');
+    await choose();
+    expect(organizationService.getMembers).toHaveBeenCalledWith('1', 7);
+    await waitFor(() => expect(screen.queryByText('Carak')).toBeNull());
+    expect(screen.getByText('Aredhel')).toBeInTheDocument();
+    expect(screen.getByText('Feanor')).toBeInTheDocument(); // the GM sees a secret membership
+  });
+
+  it('All organizations clears it', async () => {
+    renderList();
+    await screen.findByText('Carak');
+    await choose();
+    await waitFor(() => expect(screen.queryByText('Carak')).toBeNull());
+    fireEvent.click(screen.getByRole('combobox', { name: 'Organization' }));
+    fireEvent.click(screen.getByRole('option', { name: 'All organizations' }));
+    expect(await screen.findByText('Carak')).toBeInTheDocument();
+  });
+
+  it('the GM\'s Player View leaves out a secret membership', async () => {
+    renderList();
+    await screen.findByText('Carak');
+    fireEvent.click(screen.getByRole('button', { name: /Player View/ }));
+    await choose();
+    await waitFor(() => expect(screen.queryByText('Carak')).toBeNull());
+    expect(screen.getByText('Aredhel')).toBeInTheDocument();
+    expect(screen.queryByText('Feanor')).toBeNull();
+  });
+
+  it('no dropdown when the world has no organizations', async () => {
+    organizationService.getOrganizations.mockResolvedValue([]);
+    renderList();
+    await screen.findByText('Carak');
+    expect(screen.queryByRole('combobox', { name: 'Organization' })).toBeNull();
   });
 });

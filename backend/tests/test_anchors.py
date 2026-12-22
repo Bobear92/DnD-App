@@ -566,6 +566,43 @@ class TestEventDating:
         assert (theirs[cid]["can_edit"], theirs[cid]["can_delete"]) == (False, False)
 
 
+class TestEventLinkOrder:
+    """Linked events list in timeline order, not by name or when linked (Robert, 2026-12-21)."""
+
+    def _gm_event(self, world, title, **date):
+        r = world.client.post(_create_url(world.wid, "timeline_event"), json={"title": title, **date}, headers=world.h_gm)
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def _link(self, world, org, event_id):
+        r = world.client.post(f"/api/anchors/organization/{org}/timeline_event/existing",
+                              json={"content_id": event_id}, headers=world.h_gm)
+        assert r.status_code == 201, r.text
+
+    def test_earliest_first_and_undated_last(self, world):
+        org = world.starting_point("organization")
+        for title, date in (("Alpha", {"era_id": world.era, "year": 50}), ("Aardvark", {}),
+                            ("Zeta", {"era_id": world.era, "year": 1}),
+                            ("Middle", {"era_id": world.era, "year": 10})):
+            self._link(world, org, self._gm_event(world, title, **date))
+        names = [link["name"] for link in world.links(world.h_gm, "organization", org, "timeline_event").json()]
+        assert names == ["Zeta", "Middle", "Alpha", "Aardvark"]
+
+    def test_an_event_whose_beginning_is_hidden_goes_last_so_its_place_never_gives_the_date_away(self, world):
+        org = world.starting_point("organization")
+        early = self._gm_event(world, "Early secret", era_id=world.era, year=1)
+        later = self._gm_event(world, "Later", era_id=world.era, year=40)
+        for event_id in (early, later):
+            self._link(world, org, event_id)
+        share(world.client, world.h_gm, world.wid, "timeline_event", early, campaign_id=world.c1,
+              sections=["description"])
+        share(world.client, world.h_gm, world.wid, "timeline_event", later, campaign_id=world.c1)
+        names = [link["name"] for link in world.links(world.h1, "organization", org, "timeline_event").json()]
+        assert names == ["Later", "Early secret"]
+        gm = [link["name"] for link in world.links(world.h_gm, "organization", org, "timeline_event").json()]
+        assert gm == ["Early secret", "Later"]
+
+
 class TestNpcs:
     """T5: NPCs on the shared path — "my old mentor" from a sheet, "my rival was <other legend>" from a legend."""
 

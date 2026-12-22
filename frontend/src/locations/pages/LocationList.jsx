@@ -16,20 +16,18 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath } from '@/shared/contentScope';
+import { pinPlacedChildren } from '@/locations/locationHierarchy';
 
 // ── Tree builder ─────────────────────────────────────────────────────────────
 
 // One tree per root; a location already placed under an earlier root is not repeated.
-function buildHierarchyForest(roots, locMap, locs) {
+export function buildHierarchyForest(roots, locMap, locs) {
   const rendered = new Set();
 
   function buildNode(loc) {
     rendered.add(loc.id);
     const byParent = locs.filter(l => l.parent_location_id === loc.id);
-    const parentSet = new Set(byParent.map(l => l.id));
-    const byPin = loc.pin_child_ids
-      .map(id => locMap[id])
-      .filter(l => l && !parentSet.has(l.id));
+    const byPin = pinPlacedChildren(loc, locMap);
     const all = [
       ...byParent.map(l => ({ loc: l, isFromPin: false })),
       ...byPin.map(l => ({ loc: l, isFromPin: true })),

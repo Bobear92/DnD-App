@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect from '@/shared/components/SearchSelect';
+import organizationService from '@/organizations/organizationService';
 import { Drama, Plus, Eye, EyeOff, Search, Trash2, Users, UserCircle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody } from '@/shared/contentScope';
@@ -79,6 +81,10 @@ export default function NPCList() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('__all__');
   const [locationFilter, setLocationFilter] = useState('__all__');
+  const [organizations, setOrganizations] = useState([]);
+  const [orgFilter, setOrgFilter] = useState('__all__');
+  // The chosen organization's members — null while none is chosen or they are loading.
+  const [orgMembers, setOrgMembers] = useState(null);
   const [sortBy, setSortBy] = useState('name_asc');
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -100,12 +106,26 @@ export default function NPCList() {
       ]);
       setNpcs(npcData);
       setLocations(locData);
+      // The organization filter is extra: without the organizations the list still works.
+      organizationService.getOrganizations(scope).then(setOrganizations).catch(() => setOrganizations([]));
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to load NPCs');
     } finally {
       setLoading(false);
     }
   };
+
+  // An organization's members come from its own page's list (one request when it is chosen), so a secret
+  // membership is never offered to a player — the server leaves it out for them.
+  useEffect(() => {
+    if (orgFilter === '__all__') { setOrgMembers(null); return undefined; }
+    let cancelled = false;
+    setOrgMembers(null);
+    organizationService.getMembers(scope, Number(orgFilter))
+      .then(members => { if (!cancelled) setOrgMembers(members); })
+      .catch(() => { if (!cancelled) setOrgMembers([]); });
+    return () => { cancelled = true; };
+  }, [orgFilter, scope]);
 
   const handleCreate = async () => {
     if (!form.name.trim()) return;
@@ -149,6 +169,14 @@ export default function NPCList() {
       base = base.filter(n => n.last_known_location_id && subtree.has(n.last_known_location_id));
     }
 
+    if (orgFilter !== '__all__') {
+      // The GM's Player View leaves out secret memberships, as a player would see them.
+      const ids = new Set((orgMembers ?? [])
+        .filter(m => m.person.type === 'npc' && !(playerView && m.is_secret))
+        .map(m => m.person.id));
+      base = base.filter(n => ids.has(n.id));
+    }
+
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       base = base.filter(n =>
@@ -166,7 +194,7 @@ export default function NPCList() {
     else if (sortBy === 'status') sorted.sort((a, b) => (STATUS_SORT_ORDER[a.status] ?? 99) - (STATUS_SORT_ORDER[b.status] ?? 99));
 
     return sorted;
-  }, [npcs, locations, playerView, statusFilter, locationFilter, sortBy, searchQuery]);
+  }, [npcs, locations, playerView, statusFilter, locationFilter, orgFilter, orgMembers, sortBy, searchQuery]);
 
   if (loading) {
     return (
@@ -178,7 +206,8 @@ export default function NPCList() {
     );
   }
 
-  const isFiltered = searchQuery.trim().length > 0 || statusFilter !== '__all__' || locationFilter !== '__all__';
+  const isFiltered = searchQuery.trim().length > 0 || statusFilter !== '__all__' || locationFilter !== '__all__'
+    || orgFilter !== '__all__';
 
   return (
     <MainLayout>
@@ -249,6 +278,13 @@ export default function NPCList() {
               ))}
             </SelectContent>
           </Select>
+          {organizations.length > 0 && (
+            <div className="w-48 shrink-0">
+              <SearchSelect value={orgFilter} onValueChange={setOrgFilter} aria-label="Organization"
+                noneOption={{ value: '__all__', label: 'All organizations' }}
+                options={organizations.map(o => ({ value: String(o.id), label: o.name, hint: o.org_type || undefined }))} />
+            </div>
+          )}
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-36 shrink-0">
               <SelectValue />

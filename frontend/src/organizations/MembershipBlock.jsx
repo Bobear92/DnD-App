@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import SearchSelect from '@/shared/components/SearchSelect';
 import { Textarea } from '@/components/ui/textarea';
 import { useCampaign } from '@/campaigns/CampaignContext';
 import { campaignFeatures } from '@/campaigns/campaignFeatures';
@@ -199,14 +199,8 @@ export default function MembershipBlock({
             <>
               <div className="space-y-1">
                 <Label className="text-xs">{config.pickLabel}</Label>
-                <Select value={form.target} onValueChange={v => setForm(f => ({ ...f, target: v }))}>
-                  <SelectTrigger className="h-8 text-sm" aria-label={config.pickLabel}>
-                    <SelectValue placeholder="Choose…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {free.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchSelect value={form.target} onValueChange={v => setForm(f => ({ ...f, target: v }))}
+                  className="h-8 text-sm" aria-label={config.pickLabel} options={free} />
               </div>
               <RoleAndNoteFields idPrefix={`add-${side}`} form={form} rolePlaceholder={config.rolePlaceholder}
                 setField={(k, v) => setForm(f => ({ ...f, [k]: v }))} />

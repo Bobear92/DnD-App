@@ -10,6 +10,7 @@ import { useContentScope } from '@/shared/contentScope';
 import locationService from '@/locations/locationService';
 import npcService from '@/npcs/npcService';
 import settingsService from '@/settings/settingsService';
+import SearchSelect, { eventDateHint } from '@/shared/components/SearchSelect';
 
 /**
  * What each content type needs from the block — DATA, so a type (locations, events, NPCs) is a row here
@@ -20,6 +21,7 @@ import settingsService from '@/settings/settingsService';
  *   loadOptions(scope, isGm): optional — { [fieldKey]: [{ value, label }] } for the select fields.
  *   blockedReason(options, isGm): optional — why nothing can be created right now (shown instead of Create new).
  *   article: optional — 'an' where 'a' reads wrong ("Choose an NPC").
+ *   hint(candidate): optional — the dimmed text beside it in the Link existing search (an event's date).
  */
 export const LINKED_TYPES = {
   location: {
@@ -28,6 +30,7 @@ export const LINKED_TYPES = {
     icon: MapPin,
     quickFields: [{ key: 'name', label: 'Name', placeholder: 'e.g. Millhaven' }],
     nameField: 'name',
+    hint: (c) => c.location_type || undefined,
     linkPlaceholder: 'e.g. Born here',
     pagePath: (basePath, id) => `${basePath}/locations/${id}`,
     loadCandidates: (scope) => locationService.getLocations(scope),
@@ -44,6 +47,7 @@ export const LINKED_TYPES = {
       { key: 'year', label: 'Year', type: 'number', placeholder: 'e.g. 12' },
     ],
     nameField: 'title',
+    hint: eventDateHint,
     linkPlaceholder: "e.g. Character's birth",
     pagePath: (basePath, id) => `${basePath}/timeline?event=${id}`,
     loadCandidates: (scope) => settingsService.getEvents(scope),
@@ -64,6 +68,7 @@ export const LINKED_TYPES = {
     icon: User,
     quickFields: [{ key: 'name', label: 'Name', placeholder: 'e.g. Old Mira' }],
     nameField: 'name',
+    hint: (c) => c.occupation || undefined,
     linkPlaceholder: 'e.g. Childhood mentor, rival',
     pagePath: (basePath, id) => `${basePath}/npcs/${id}`,
     loadCandidates: (scope) => npcService.getNpcs(scope),
@@ -155,10 +160,15 @@ export default function LinkedContentBlock({
   const matches = unlinked.filter(c => nameMatches(c[config.nameField])).slice(0, 5);
   const alreadyLinked = links.filter(l => nameMatches(l.name)).slice(0, 5);
 
+  // The server orders the list (events in timeline order, the rest by name — anchors.list_links), so after an add the
+  // new link shows at once at the end, then the list is reloaded in the server's order.
   const added = (link) => {
-    setLinks(ls => [...ls, link].sort((a, b) => a.name.localeCompare(b.name)));
+    setLinks(ls => [...ls, link]);
     setMode(null);
     setForm(EMPTY_FORM);
+    anchorService.list(anchorType, anchorId, contentType)
+      .then(list => { if (list.some(l => l.id === link.id)) setLinks(list); })
+      .catch(() => {});
   };
 
   const run = async (call) => {
@@ -285,14 +295,11 @@ export default function LinkedContentBlock({
             ) : (
               <div className="space-y-1">
                 <Label className="text-xs">{config.singular[0].toUpperCase() + config.singular.slice(1)}</Label>
-                <Select value={form.existingId} onValueChange={v => setForm(s => ({ ...s, existingId: v }))}>
-                  <SelectTrigger className="h-8 text-sm" data-testid={`existing-${contentType}-select`}>
-                    <SelectValue placeholder={`Choose ${config.article ?? 'a'} ${config.singular}…`} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {unlinked.map(c => <SelectItem key={c.id} value={String(c.id)}>{c[config.nameField]}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchSelect value={form.existingId} onValueChange={v => setForm(s => ({ ...s, existingId: v }))}
+                  className="h-8 text-sm" data-testid={`existing-${contentType}-select`}
+                  aria-label={config.singular[0].toUpperCase() + config.singular.slice(1)}
+                  placeholder={`Choose ${config.article ?? 'a'} ${config.singular}…`}
+                  options={unlinked.map(c => ({ value: String(c.id), label: c[config.nameField], hint: config.hint?.(c) }))} />
               </div>
             )
           )}
