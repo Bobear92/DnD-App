@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { HOVER_REVEAL } from '@/shared/hoverReveal';
 import { useSpellFocus } from '@/characters/components/spells/SpellFocusContext';
 import { useCampaign } from '@/campaigns/CampaignContext';
 import { summarizeUpcast, summarizeCantrip } from '@/characters/components/spells/spellUpcast';
@@ -299,7 +300,7 @@ export default function SpellList({
                           type="button"
                           data-testid={`remove-spell-${name}`}
                           onClick={() => onRemove?.(name)}
-                          className="text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                          className={cn('text-muted-foreground hover:text-destructive', HOVER_REVEAL)}
                         >
                           <X className="h-3 w-3" />
                         </button>

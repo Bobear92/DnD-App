@@ -3,14 +3,14 @@ session_id: 8eadd4fa-28e9-456b-836b-56a609c9f54f
 title: Responsive T3 — the character sheet
 date: 2026-12-22
 started: 14:46
-branch: feature/responsive-t3
+branch: main
 area: character-system
 tags: [build, responsive, stats-tab, defenses]
 issues: []
 summary: Responsive T3 — character sheet fits a phone: wrapping header + tab bar, FieldGrid in 23 files, Defenses row fix
-turns: 3
+turns: 4
 stepped_in: false
-last_uuid: 6537a20e-7762-4e9e-8bdf-83168f9842e7
+last_uuid: 171fa1d4-988b-4a4c-a47e-63c935414278
 ---
 
 # Responsive T3 — the character sheet
@@ -107,3 +107,17 @@ last_uuid: 6537a20e-7762-4e9e-8bdf-83168f9842e7
 > With T2 and T3 both done, wave 3 (T5, T7, T8, T9, T12) can start once T4, the static guard, is in. That's the next ticket unless it's already running in another worktree. The test stack is still serving on your LAN; tell me if you want it stopped.
 
 **Commands run:** 1
+
+### 4. 2026-12-22 15:33
+
+**Robert:**
+> /ship-it
+
+**Claude:**
+> T3 is merged into `main` and pushed, at **`5f34107`**, and the feature branch is deleted.
+> 
+> - **Checks before shipping:** the production build succeeded and all 4,425 tests pass. On the character pages the sweep finds nothing cut off or scrolling sideways at any of the four widths, and you checked it on your phone. No backend code changed.
+> - **One extra change in the commit:** the git hook tests in `branchGuards.test.js` now have a 30-second time limit. Each one runs about 8 git commands, and under the load of the full test run they went past the default 5-second limit. They failed that way twice today, though each passed when run on its own. This changes only the test file.
+> - **Session log:** filled in. I noted that the Stats sub-tabs (Identity, Abilities & Skills, HP & Movement) needed a separate script because the sweep only clicks top-level tabs. Teaching the sweep to click sub-tabs w …
+
+**Commands run:** 12

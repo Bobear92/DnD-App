@@ -86,6 +86,17 @@ available driving method; the repo essentials it should cover:
 Observe behavior, don't just re-run tests. If verification fails, fix before committing — do not
 ship on green tests alone.
 
+**UI branches also run the responsive sweep** (docs/systems/responsive.md) — whenever the diff touches a
+non-test `frontend/src/**/*.jsx` (or a `.js` holding class strings, like `shared/hoverReveal.js`):
+1. Map the changed files to their routes in `frontend/e2e/routes.js` (a page → its route; a shared component →
+   the routes that render it; the app shell or a widely shared piece → no filter, sweep everything).
+2. Run `/responsive-check <those route filters>` (its own e2e stack and `E2E_SLOT`, never the dev servers/DB).
+3. **Any overflowing view blocks the ship** — fix it (or, if it is owned by a later responsive ticket and was
+   already failing on `main`, say so and list it), then re-sweep.
+4. **Show Robert the phone (375px) screenshots** of the touched routes — Read each PNG and give him the paths —
+   and get his OK before Step 6. Tablet shots: read them yourself, mention anything wrong.
+5. Stop the stack (`--down`). State "responsive: N views swept, 0 overflow, phone shots shown".
+
 ## Step 4 — Audit the docs
 
 CLAUDE.md is rules + compact reference only, size-capped by `src/test/claudeMdBudget.test.js`. Its "Docs index" says which file owns what.

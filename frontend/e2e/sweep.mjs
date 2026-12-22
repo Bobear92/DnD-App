@@ -186,12 +186,18 @@ async function settle(page) {
 const results = [];
 const problems = { overflow: [], warnings: [] };
 
+const touchCdp = new WeakMap(); // page → its CDP session, on touch widths only
+
 async function check(page, { who, width, name, url }) {
   const m = await page.evaluate(measure, { minTap: MIN_TAP, checkTaps: TOUCH_WIDTHS.has(width.name) });
   const shot = path.join(SHOTS, width.name, who, `${name}.png`);
   fs.mkdirSync(path.dirname(shot), { recursive: true });
   await page.evaluate(unclip).catch(() => {});
   await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
+  // A full-page shot of a page taller than the screen switches Chromium's touch emulation OFF for the rest of the
+  // run: `(pointer: coarse)` stops matching, so every later phone/tablet view was measured and shot as if with a
+  // mouse (touch-only controls like HOVER_REVEAL went missing). Turn it back on after every shot.
+  await touchCdp.get(page)?.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }).catch(() => {});
   await page.evaluate(reclip).catch(() => {});
   const row = { who, width: width.name, name, url, screenshot: path.relative(HERE, shot), ...m };
   results.push(row);
@@ -273,6 +279,7 @@ await Promise.all(widths.map(async (width) => {
       ...(who === 'anon' ? {} : { storageState: states[who] }),
     });
     const page = await ctx.newPage();
+    if (TOUCH_WIDTHS.has(width.name)) touchCdp.set(page, await ctx.newCDPSession(page));
     for (const route of ROUTES) {
       if (!wanted(route) || !roles(route.as).includes(who)) continue;
       for (const visit of expandRoute(route, fx)) {

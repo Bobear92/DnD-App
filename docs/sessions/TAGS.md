@@ -58,6 +58,8 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `character-context` — `shared/characterContext.js` (`sheetCtx` in CharacterDetail)
 - `ability-math` — `shared/abilityMath.js` (ability modifier, proficiency bonus, signed printers)
 - `max-hp` — effective max HP (`effectiveMaxHp` / backend `_effective_max_hp`, `hp_rolls`)
+- `responsive-guard` — the static responsive ratchet (`scripts/responsive-guard.mjs`, `responsiveGuard.test.js` + baseline)
+- `hover-reveal` — `shared/hoverReveal.js` (`HOVER_REVEAL`: hover-revealed controls, always shown on touch)
 
 ## Systems and surfaces
 

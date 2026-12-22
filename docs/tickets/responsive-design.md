@@ -11,7 +11,7 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 3/13 done (T11 folded into T4). **Start here:** T4 (if not already running in its worktree), then wave 3.
+**Status:** 4/13 done (T11 folded into T4). **Start here:** wave 3 (T5, T7, T8, T9, T12).
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -136,7 +136,7 @@ Rules for parallel sessions:
   with nothing cut off and no sideways scroll; checked with Robert from the screenshots and on his phone. **No ticket
   from T5 onward starts until T2 and T3 are green.**
 
-## T4 — Static guard, standing rule, `/ship-it` wiring, hover-only fix  ⬜
+## T4 — Static guard, standing rule, `/ship-it` wiring, hover-only fix  ✅ done 2026-12-22
 - deps: T1 (can run alongside T2/T3: it touches none of their files; regenerate the baseline when rebasing onto them)
 - scope:
   - **Absorbs the old T11** (2026-12-22): the 6 hover-only controls get the shared touch fallback here, so no later
@@ -214,7 +214,7 @@ Rules for parallel sessions:
 - guard: LocationDetail tests firing pointer events (pan, pin placement) + the sweep
 - done: on Robert's phone and on a tablet, the GM can pan, zoom and place a pin, and a player can explore the map
 
-## T11 — (folded into T4, 2026-12-22)
+## T11 — (folded into T4, 2026-12-22)  ✅ done with T4
 The 6 hover-only controls: SpellList, CharacterList, CampaignItemsTab, CampaignSpellsTab, LocationDetail and
 SessionList. One shared pattern: the control is always visible on touch devices (Tailwind v4's `pointer-coarse:`
 variant), and hover-reveal stays for a mouse. Done when the guard's hover rule has zero baseline hits and every one of
@@ -295,3 +295,25 @@ three characters, every tab, and every Stats sub-tab checked at 375 and 768 with
 - Found on the way: the **Defenses** row (HP & Movement) overlapped its source label on a phone ("Barbarian / Rage /
   while raging" over "Resistance"); it now wraps.
 - Still failing, owned by T7: the Characters list page's "Player View · Create Character" row at 375px.
+
+### T4 (2026-12-22, static guard)
+**The guard's first baseline is 8 hits in 6 files, all `grid`; zero `width`, zero `hover`.** The 70 bare
+`grid-cols-3` measured on 2026-12-21 were mostly the sheets' Field rows (FieldGrid in T3) or already carried a
+breakpoint; the guard and a raw grep agree on the 8 left. No fixed width above 320px exists anywhere.
+- Left for their tickets: LevelUpWizard roll options (T6), CharacterCreate ×2 (T6), CharacterDetail ×2 (T7),
+  CharacterList's 6-column stat row (T7), SessionDetail (T12), TimelinePage (T9).
+- The 6 hover-only controls (old T11) use the shared `HOVER_REVEAL` (`shared/hoverReveal.js`): hover and keyboard
+  focus reveal them for a mouse, `pointer-coarse:` shows them always on touch. The built CSS has the rule inside
+  `@media (pointer:coarse)`.
+- Probe: a temporary component with a bare `grid grid-cols-3` failed `npm test` with its file and line; removed, green.
+- **Sweep bug found and fixed (`e2e/sweep.mjs`):** a full-page screenshot of a page taller than the screen switches
+  Chromium's touch emulation OFF for the rest of the context, so `(pointer: coarse)` stopped matching after the first
+  long page: every later phone/tablet view in T1–T3's sweeps was measured and shot as if with a mouse. Found because
+  the session card's delete button was missing from the shot while a probe showed it on screen. The sweep now turns
+  touch emulation back on after every shot (CDP `Emulation.setTouchEmulationEnabled`). Overflow results did not move
+  (same 18 phone views on the touched routes), but touch-only styles are now real in the shots.
+- `/ship-it` sweep of the touched routes (characters, sessions, encyclopedia, locations; 396 views): 18 phone
+  overflows, all already listed above and owned by T6 (rest dialog), T7 (Characters header), T8 (encyclopedia tabs,
+  Save row, class table at 329/325px), T9 (Locations header, Explore Map); 0 at tablet, laptop, monitor.
+- For T7: on a tablet the character cards' names truncate ("Kest…") beside the now-visible Visibility + delete
+  controls (2-column grid). The `truncate` is on main; the controls were there, just invisible.

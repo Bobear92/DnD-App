@@ -8,6 +8,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { HOVER_REVEAL } from '@/shared/hoverReveal';
 import itemService from '../itemService';
 
 export default function CampaignItemsTab({ category, campaignId }) {
@@ -100,7 +101,7 @@ export default function CampaignItemsTab({ category, campaignId }) {
                   </div>
                   <div className="text-xs text-muted-foreground truncate mt-0.5">{category.subtitle(item)}</div>
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className={cn('flex items-center gap-1', HOVER_REVEAL)}>
                   <Button
                     variant="ghost"
                     size="icon"
