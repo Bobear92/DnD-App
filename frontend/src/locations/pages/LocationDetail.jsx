@@ -666,13 +666,13 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
     <Shell embedded={embedded}>
       <div className={embedded ? '' : 'p-6 max-w-6xl mx-auto'} data-testid={embedded ? 'top-level-location' : undefined}>
         {/* Back + header */}
-        <div className="flex items-start gap-4 mb-6">
+        <div className="flex flex-wrap items-start gap-4 mb-6">
           {!embedded && (
             <Button variant="ghost" size="sm" onClick={() => navigate(`${scopeBasePath(scope)}/locations`)} className="mt-1 shrink-0">
               <ArrowLeft className="w-4 h-4 mr-1" /> Locations
             </Button>
           )}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 basis-48 min-w-0">
             <h1 className="text-2xl font-bold truncate">{location.name}</h1>
             <div className="flex gap-2 mt-1 flex-wrap">
               {location.location_type && <Badge variant="secondary">{location.location_type}</Badge>}

@@ -317,7 +317,7 @@ export default function LocationList() {
       <div className="p-6 max-w-5xl mx-auto">
 
         {/* Header */}
-        <div className="flex items-center justify-between mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <Map className="w-6 h-6" />
@@ -327,7 +327,7 @@ export default function LocationList() {
               {scopeName} — {!isGm ? 'the places your party knows about' : asPlayer ? 'showing player view' : 'manage locations and maps'}
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {isGm && (
               <Button
                 variant={playerView ? 'default' : 'outline'}
@@ -361,8 +361,8 @@ export default function LocationList() {
         )}
 
         {/* Search + view-mode toggle */}
-        <div className="flex items-center gap-2 mb-5">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap items-center gap-2 mb-5">
+          <div className="relative flex-1 basis-48">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
               className="pl-8"

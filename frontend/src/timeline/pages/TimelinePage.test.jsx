@@ -1,5 +1,5 @@
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import TimelinePage from './TimelinePage';
 
@@ -703,6 +703,34 @@ describe('TimelinePage — a long event holds its side (Robert, 2026-12-21)', ()
     await screen.findByText('The Peace');
     expect(screen.getAllByTestId('span-bar-11')).toHaveLength(2); // its own row and the end
     expect(screen.getByTestId('span-end-11')).toHaveTextContent('The Long War ends · 150 AK');
+  });
+});
+
+describe('TimelinePage — on a phone every card is on one side of the line (responsive T9)', () => {
+  const DURING = { ...POINT_EVENT, id: 13, title: 'The Siege', year: 120, absolute_year: 120 };
+  const LATER = { ...POINT_EVENT, id: 14, title: 'The Peace', year: 200, absolute_year: 200 };
+  const original = window.matchMedia;
+  beforeEach(() => { settingsService.getCalendar.mockResolvedValue(CALENDAR); });
+  afterEach(() => { window.matchMedia = original; });
+  // A card left of the line is right-aligned (its text faces the line)
+  const sideOf = (title) => (screen.getAllByText(title)[0].closest('.p-3').classList.contains('text-right') ? 'left' : 'right');
+
+  it('alternates on a wider screen', async () => {
+    window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT, DURING, LATER]);
+    renderPage();
+    await screen.findByText('The Peace');
+    expect(['The Long War', 'The Siege', 'The Peace'].map(sideOf)).toEqual(['left', 'right', 'left']);
+  });
+
+  it('puts every card right of the line below sm, the long event still running its bar', async () => {
+    window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT, DURING, LATER]);
+    renderPage();
+    await screen.findByText('The Peace');
+    expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 640px)');
+    expect(['The Long War', 'The Siege', 'The Peace'].map(sideOf)).toEqual(['right', 'right', 'right']);
+    expect(screen.getAllByTestId('span-bar-11')).toHaveLength(3);
   });
 });
 

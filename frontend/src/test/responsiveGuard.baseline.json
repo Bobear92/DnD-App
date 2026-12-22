@@ -1,5 +1,4 @@
 {
   "characters/components/leveling/LevelUpWizard.jsx": {"grid":1},
-  "characters/pages/CharacterCreate.jsx": {"grid":2},
-  "timeline/pages/TimelinePage.jsx": {"grid":1}
+  "characters/pages/CharacterCreate.jsx": {"grid":2}
 }

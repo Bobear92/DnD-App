@@ -552,7 +552,7 @@ export default function CalendarTab({ scope, isGm }) {
           <CardTitle className="text-base">General</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <Label>Calendar name</Label>
               <Input
@@ -575,7 +575,7 @@ export default function CalendarTab({ scope, isGm }) {
 
           {/* use_weeks toggle */}
           {isGm && (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => handleGeneralChange('use_weeks', !generalDraft?.use_weeks)}
@@ -588,7 +588,7 @@ export default function CalendarTab({ scope, isGm }) {
               </button>
               <span className="text-sm">My calendar uses named weekdays</span>
               {generalDraft?.use_weeks && (
-                <div className="flex items-center gap-2 ml-4">
+                <div className="flex items-center gap-2 sm:ml-4">
                   <Label className="text-sm shrink-0">Days per week</Label>
                   <Input
                     type="number"
@@ -674,7 +674,8 @@ export default function CalendarTab({ scope, isGm }) {
               <div className="flex items-center gap-3 pb-1 mb-1 border-b border-border text-xs font-medium text-muted-foreground">
                 <span className="w-8 shrink-0 text-right">#</span>
                 <span className="flex-1">Month name (leave blank to display as "Month N")</span>
-                <span className="w-36 shrink-0">Season</span>
+                {/* Below lg a row wraps its season under the name, so a column heading would point at nothing */}
+                <span className="hidden lg:block w-36 shrink-0">Season</span>
               </div>
             )}
             {sortedMonths.map(month => (
@@ -866,51 +867,54 @@ function MonthRow({ month, seasons, isGm, onUpdate, onDelete }) {
 
   return (
     <div className="py-1.5" data-testid={`month-${month.order_index}`}>
-      <div className="flex items-center gap-3">
-        <span className="text-xs text-muted-foreground w-8 shrink-0 text-right">
+      <div className="flex items-start gap-3">
+        <span className="text-xs text-muted-foreground w-8 shrink-0 text-right leading-8">
           {month.order_index}
         </span>
-        <Input
-          className="h-8 text-sm"
-          placeholder={`Month ${month.order_index}`}
-          value={draft.name}
-          onChange={e => set('name', e.target.value)}
-          disabled={!isGm}
-        />
-        <Select value={draft.season_id} onValueChange={v => set('season_id', v)} disabled={!isGm}>
-          <SelectTrigger className="h-8 w-36 text-sm">
-            <SelectValue placeholder="Season" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__none__">— No season —</SelectItem>
-            {seasons.map(s => (
-              <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {(isGm || month.description) && (
-          <Button size="sm" variant="ghost" className={cn('h-7 px-2 text-xs shrink-0', hasText && 'text-primary')}
-            aria-expanded={open} aria-label={`Notes of ${label}`} onClick={() => setOpen(o => !o)}>
-            {open ? <ChevronDown className="w-3.5 h-3.5 mr-1" /> : <ChevronRight className="w-3.5 h-3.5 mr-1" />}
-            Notes
-          </Button>
-        )}
-        {isGm && dirty && (
-          <Button size="sm" onClick={handleSave} disabled={saving}>
-            {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Save'}
-          </Button>
-        )}
-        {isGm && onDelete && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive hover:text-destructive h-7 w-7 p-0 shrink-0"
-            aria-label={`Delete ${label}`}
-            onClick={() => onDelete(month.id)}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </Button>
-        )}
+        {/* The name first; on a narrow screen the season and buttons wrap under it, still clear of the number */}
+        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3">
+          <Input
+            className="h-8 text-sm flex-1 basis-40 min-w-0"
+            placeholder={`Month ${month.order_index}`}
+            value={draft.name}
+            onChange={e => set('name', e.target.value)}
+            disabled={!isGm}
+          />
+          <Select value={draft.season_id} onValueChange={v => set('season_id', v)} disabled={!isGm}>
+            <SelectTrigger className="h-8 flex-1 basis-28 min-w-0 sm:flex-none sm:w-36 text-sm">
+              <SelectValue placeholder="Season" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">— No season —</SelectItem>
+              {seasons.map(s => (
+                <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {(isGm || month.description) && (
+            <Button size="sm" variant="ghost" className={cn('h-7 px-2 text-xs shrink-0', hasText && 'text-primary')}
+              aria-expanded={open} aria-label={`Notes of ${label}`} onClick={() => setOpen(o => !o)}>
+              {open ? <ChevronDown className="w-3.5 h-3.5 mr-1" /> : <ChevronRight className="w-3.5 h-3.5 mr-1" />}
+              Notes
+            </Button>
+          )}
+          {isGm && dirty && (
+            <Button size="sm" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Save'}
+            </Button>
+          )}
+          {isGm && onDelete && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive hover:text-destructive h-7 w-7 p-0 shrink-0"
+              aria-label={`Delete ${label}`}
+              onClick={() => onDelete(month.id)}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </Button>
+          )}
+        </div>
       </div>
 
       {open && !isGm && (

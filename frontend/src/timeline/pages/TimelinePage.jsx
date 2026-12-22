@@ -19,6 +19,7 @@ import {
   ChevronDown, ChevronLeft, ChevronRight, Scroll, MoveRight, Users, CalendarDays, History,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useMediaQuery, SM_UP } from '@/shared/useMediaQuery';
 import { useContentScope, scopeBasePath, isWorldScope, scopeKey } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
 import VisibilityButton from '@/shared/components/VisibilityButton';
@@ -122,8 +123,11 @@ function EventText({ text }) {
 
 const LANE_WIDTH = 28; // px a card moves outwards per bar on its side
 const SIDE_PADDING = 12;
-// A grid, not flex-1 halves: flex lets a side's extra padding push the centre line off centre
-const ROW_GRID = 'grid grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]';
+// A grid, not flex-1 halves: flex lets a side's extra padding push the centre line off centre. On a phone the left half
+// is gone and the line runs down the left edge: layoutTimeline's `oneSide` puts every card on the right below `sm`.
+const ROW_GRID = 'grid grid-cols-[0_2rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)]';
+// The column of a row's centre label (a date pill): on a phone it starts at the line and reads to the right.
+const LABEL_COLUMN = 'flex flex-col items-start sm:items-center';
 const laneIndent = (lanes) => SIDE_PADDING + lanes * LANE_WIDTH;
 // 'start' begins behind the card, near its top: two cards in a row differ in height, and the bar must leave no gap
 const BAR_PART = { start: 'top-12 bottom-0', through: 'inset-y-0', end: 'top-0 h-4' };
@@ -178,13 +182,13 @@ function SharedDatePill({ eraDates, qualifier, bars, isFirst }) {
   return (
     <div className={ROW_GRID} data-testid="shared-date">
       <TimelineSide side="left" bars={bars} />
-      <div className="flex flex-col items-center">
-        <div className={cn('w-0.5 h-5 bg-border', isFirst && 'invisible')} />
+      <div className={LABEL_COLUMN}>
+        <div className={cn('w-0.5 h-5 bg-border self-center', isFirst && 'invisible')} />
         <div className="relative z-10 rounded-full bg-primary text-primary-foreground ring-4 ring-primary/25
                         font-bold px-5 py-1.5 whitespace-nowrap">
           {dateQualifierPrefix(qualifier)}{date || 'Unknown date'}
         </div>
-        <div className="w-0.5 h-3 bg-primary/60" />
+        <div className="w-0.5 h-3 bg-primary/60 self-center" />
       </div>
       <TimelineSide side="right" bars={bars} />
     </div>
@@ -307,13 +311,13 @@ function YearBanner({ eraDates, bars }) {
   return (
     <div className={ROW_GRID}>
       <TimelineSide side="left" bars={bars} />
-      <div className="flex flex-col items-center w-8 shrink-0">
-        <div className="w-0.5 h-5 bg-border" />
+      <div className={cn(LABEL_COLUMN, 'w-8 shrink-0')}>
+        <div className="w-0.5 h-5 bg-border self-center" />
         <div className="relative z-10 bg-background border border-border/70 rounded-full
                         text-xs font-medium text-muted-foreground px-3 py-0.5 whitespace-nowrap">
           {yearLabel}
         </div>
-        <div className="w-0.5 h-5 bg-border" />
+        <div className="w-0.5 h-5 bg-border self-center" />
       </div>
       <TimelineSide side="right" bars={bars} />
     </div>
@@ -729,8 +733,8 @@ function EventDateFields({ form, setField, eras, months, prefix = '', label = ''
   const sorted = [...months].sort((a, b) => a.order_index - b.order_index);
 
   return (
-    <div className="grid grid-cols-3 gap-2">
-      <div className="space-y-1 col-span-2">
+    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2">
+      <div className="space-y-1">
         <Label className="text-xs">Era</Label>
         <Select value={value('era_id')} onValueChange={v => set('era_id', v)}>
           <SelectTrigger className="h-8 text-xs">
@@ -747,7 +751,7 @@ function EventDateFields({ form, setField, eras, months, prefix = '', label = ''
         <Input className="h-8 text-xs" type="text" inputMode="numeric" aria-label={`${label}Year`}
           value={value('year')} onChange={e => set('year', digits(e.target.value))} />
       </div>
-      <div className="space-y-1 col-span-2">
+      <div className="space-y-1">
         <Label className="text-xs">Month</Label>
         <Select
           value={hasMonth ? String(value('month_order')) : '__none__'}
@@ -1186,6 +1190,8 @@ function VisualTimeline({
 }) {
   // An event linked from a character sheet or an NPC (`?event=<id>`) opens expanded.
   const [expandedId, setExpandedId] = useState(focusId);
+  // A phone has no room for two columns of cards: one side of the line (the layout and ROW_GRID switch together at sm)
+  const oneSide = !useMediaQuery(SM_UP);
 
   const datedEvents = placeableEvents(events, eras, calendarMonths);
   const onLine = new Set(datedEvents.map(e => e.id));
@@ -1198,7 +1204,7 @@ function VisualTimeline({
     isGm ? (eraDates ?? []) : (eraDates ?? []).filter(d => d.is_shared !== false);
 
   let lastYearKey = null;
-  layoutTimeline(datedEvents, eras).forEach(row => {
+  layoutTimeline(datedEvents, eras, { oneSide }).forEach(row => {
     if (row.type === 'era') {
       renderItems.push({ type: 'era', key: `era-${[...row.ends, ...row.begins].map(e => e.id).join('-')}`, row });
       return;

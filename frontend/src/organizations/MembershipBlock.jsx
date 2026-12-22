@@ -177,8 +177,8 @@ export default function MembershipBlock({
 
   return (
     <div className="rounded-lg border bg-card" data-testid={`memberships-${side}`}>
-      <div className="flex items-center justify-between gap-2 px-4 py-3 border-b">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b">
+        <div className="flex-1 basis-48 min-w-0">
           <h2 className="font-semibold text-sm">{config.title}</h2>
           {canManage && <p className="text-xs text-muted-foreground">{config.hint}</p>}
         </div>
@@ -236,7 +236,7 @@ export default function MembershipBlock({
                   : <span className="h-10 w-10 rounded bg-muted flex items-center justify-center shrink-0">
                       <Icon className="h-5 w-5 text-muted-foreground" />
                     </span>}
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 basis-40 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link to={pathOf(other)} className="font-medium text-sm hover:underline break-words">{other.name}</Link>
                     {row.is_secret && (
