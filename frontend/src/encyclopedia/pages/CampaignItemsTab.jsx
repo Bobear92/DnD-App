@@ -51,8 +51,8 @@ export default function CampaignItemsTab({ category, campaignId }) {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 p-4 border-b border-border flex items-center gap-3">
-        <div className="relative flex-1">
+      <div className="shrink-0 p-4 border-b border-border flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[12rem]">
           <Input
             placeholder={`Search campaign ${category.label.toLowerCase()}…`}
             value={search}

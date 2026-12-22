@@ -183,7 +183,7 @@ Rules for parallel sessions:
 - done: every tab works at 375px. In particular, every Use control and stepper is tappable, and every
   click-to-see-the-math breakdown (`BreakdownValue`) opens and closes on touch.
 
-## T8 — Encyclopedia  ⬜
+## T8 — Encyclopedia  ✅ done 2026-12-22
 - deps: T4
 - scope:
   - a shared page shell for the 12 mechanics pages (reading width on big monitors, padding on phones)
@@ -340,6 +340,39 @@ settings, `/admin/feedback`, the delete-confirm dialog).
   could not be swept on its own before. In Git Bash it needs `MSYS_NO_PATHCONV=1`.
 - No static-guard hits in these files (baseline unchanged, 8 hits in 6 files). Tap targets under 40px remain warnings
   (shadcn `size="sm"` buttons are 32px). That is app-wide and not a T5 decision.
+
+### T8 (2026-12-22, slot 2)
+**Encyclopedia routes: 8 overflowing phone views → 0 at all four widths** (sweep `--only encyclopedia`: 128 views
+before, 176 after, because the top tab bar is now a `role=tablist` and the sweep visits all 6 tabs, which it never did
+before; T1's note that encyclopedia tabs were swept was wrong). Guard baseline unchanged at 8 hits in 6 files: no
+encyclopedia file had a guard hit.
+- **Shared page shell** `encyclopedia/components/MechanicsPage.jsx` (`MechanicsPage`, `Section`, `EditionToggle`,
+  `ReferencePageHeader`). All 10 mechanics pages use it (one codemod: their identical local `Section` copies, headers
+  and 3 hand-rolled edition toggles are gone, ~420 lines). Header and body share one centred `max-w-3xl` column with
+  the padding inside it, so the title lines up with the text and lines stop at ~100 characters on a 1920 monitor.
+  The class, subclass and maneuvers pages and the Encyclopedia page reuse the header / `EditionToggle`. (The ticket's
+  "12 pages" counted SpellEditPage and ItemEditPage, which share the class string but are forms, not mechanics pages.)
+- Tab strip ("Feats" past the edge): wraps into a second row on a phone (same choice as T3's sheet tab bar).
+- Spell / item edit pages: Delete + Save drop under the back button, right-aligned, when the row is too narrow; the
+  spell's Casting fields are one column on a phone (Components was cut off).
+- Classes and Skills tabs: the 224/256px list sidebar left the detail ~150px on a phone (the sweep could not see it:
+  nothing overflowed, it was just squeezed). Below `lg` the list is a 2-column (3 from `sm`) grid above the detail and
+  picking one scrolls the detail into view; from `lg` the side-by-side panes. `lg`, not `md`: beside the app sidebar a
+  tablet has ~540px, too little for two panes.
+- Spells tab search was squashed to ~100px beside the two filters: it takes its own row on a phone. The campaign
+  homebrew tabs' search wraps above the New button.
+- **Class progression table (329/325px for Fighter):** compact cells and wrapping headers below `lg`, `lg:px-2` above.
+  Every class now fits at 1280 and 1920 (Wizard / Warlock overflowed their box at 1280 before, too). **On a phone 10 of
+  13 classes, and on a tablet 6, are still wider than the screen** (Sorcerer 654px, Bard 611, Wizard 553 in 341): the
+  table scrolls inside its own `overflow-x-auto` box, the page does not. The sweep would count that as overflow (any
+  scroller over half the screen), but its fixture class is Fighter, which fits. **Robert's call:** accept the
+  in-box scroll and teach the sweep an opt-out for data tables (e.g. a `data-scroll-x` attribute), or design a
+  different phone presentation of the slot columns.
+- Found, not fixed (not responsive): a **player** can open `/encyclopedia/spells/:id` and `/items/:category/:id` and
+  sees the GM edit form with Delete / Save (the backend presumably refuses the write). Tap targets under 40px: the
+  edition toggles, tab buttons and list rows (warnings only, as on every other page).
+- Process: `git stash` is shared by all worktrees of a repo. Two agents stashing at once swapped their work; never
+  use `git stash` in parallel worktrees (`git diff > file` / a WIP commit instead).
 
 ### T12 (2026-12-22, slot 3)
 **Sessions and encounters routes: 0 overflowing views at all four widths, before and after** (28 views: session list +

@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { useParams } from 'react-router-dom';
+import { ReferencePageHeader, EditionToggle } from '@/encyclopedia/components/MechanicsPage';
 import { useCampaign } from '../../campaigns/CampaignContext';
 import classService from '../../characters/classService';
 import ClassOverview from '@/characters/components/classData/ClassOverview';
@@ -42,45 +41,19 @@ export default function ClassPage() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Page header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-        <div className="min-w-0">
-          <Link
-            to={`/campaigns/${campaignId}/encyclopedia`}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground mb-1"
-            data-testid="class-page-back"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Encyclopedia
-          </Link>
-          <h1 className="text-xl font-bold truncate">{cls}</h1>
-          <p className="text-sm text-muted-foreground">Class reference — every level</p>
-        </div>
+      {/* Edition toggle — a class can differ between editions (or, like Artificer, exist in one
+          only, in which case ClassOverview shows its own "unavailable" state). */}
+      <ReferencePageHeader
+        backTestId="class-page-back"
+        title={cls}
+        subtitle="Class reference — every level"
+        width="max-w-4xl"
+        actions={<EditionToggle edition={edition} onChange={setEdition} testIdPrefix="class-page" />}
+      />
 
-        {/* Edition toggle — a class can differ between editions (or, like Artificer, exist in one
-            only, in which case ClassOverview shows its own "unavailable" state). */}
-        <div className="flex items-center gap-1 bg-muted rounded-lg p-1 shrink-0">
-          {['5e', '5.5e'].map((ed) => (
-            <button
-              key={ed}
-              onClick={() => setEdition(ed)}
-              data-testid={`class-page-edition-${ed}`}
-              className={cn(
-                'px-3 py-1.5 rounded-md text-sm font-medium transition-colors',
-                edition === ed
-                  ? 'bg-card text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
-            >
-              {ed === '5.5e' ? '2024' : '5e'}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Body */}
+      {/* Body — the same max-w-4xl column as the header */}
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="p-6" data-testid="class-page-body">
+        <div className="max-w-4xl mx-auto px-4 py-5 sm:p-6" data-testid="class-page-body">
           <ClassOverview
             classData={classData}
             loading={loading}

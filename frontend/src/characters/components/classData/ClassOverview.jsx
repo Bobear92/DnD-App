@@ -171,8 +171,11 @@ function ProgressionTable({ name, edition, byLevel }) {
     }
   }
 
-  const thBase = 'px-3 py-2 text-xs font-semibold uppercase tracking-wide whitespace-nowrap';
-  const tdBase = 'px-3 py-2 text-sm text-center whitespace-nowrap';
+  // Phone-first: tight cells and wrapping headers so the table fits a 375px screen; roomy from lg (a tablet's content column is only ~500px beside the app sidebar).
+  // A class with many columns (a full caster's slot levels) can still be wider than a phone, so the
+  // table keeps its own overflow-x-auto box: then the TABLE scrolls sideways, never the page.
+  const thBase = 'px-1.5 py-1.5 lg:px-2 lg:py-2 text-[10px] lg:text-xs font-semibold uppercase lg:tracking-wide';
+  const tdBase = 'px-1.5 py-1.5 lg:px-2 lg:py-2 text-xs lg:text-sm text-center whitespace-nowrap';
 
   return (
     <div className="overflow-x-auto rounded-xl border border-border">
