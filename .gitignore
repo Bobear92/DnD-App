@@ -45,3 +45,8 @@ backend/uploads/
 
 # Claude Code session logs: raw transcripts stay local (logs + INDEX are committed)
 docs/sessions/_raw/
+
+# Responsive sweep (scripts/e2e-up.sh, frontend/e2e/sweep.mjs): per-slot uploads, fixtures and screenshots
+backend/uploads_e2e*/
+frontend/e2e/screenshots/
+frontend/e2e/fixture.slot-*.json

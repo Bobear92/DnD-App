@@ -143,6 +143,12 @@ backend/tests/
                                     #   (restores columns + rebuilds features in place, clean re-run changes nothing); seed_items
                                     #   (equipment updated in place via fake API; a name the API lists twice settles, first record wins; curated idempotent); seed_starting_items (SRD-owned
                                     #   rows untouched, own rows restored); seed_data refuses non-local databases
+├── test_seed_scripts_standalone.py # 10 tests: every seed_*.py imported in a FRESH process configures its mappers and resolves every
+                                    #   foreign key — run alone, six seeds died with NoReferencedTableError ('campaigns') because the suite's
+                                    #   conftest imports main and hid it; shared/seeding.py now imports main (responsive T1)
+├── test_seed_e2e.py                # 20 tests: seed_e2e.py's refusal — only a local *_e2e / *_e2e_<n> database (dev, test, remote, _e2e_0
+                                    #   refused), the slot URL keeps .env's credentials, an E2E_DATABASE_URL override is checked too, bad
+                                    #   slots refused, per-slot uploads and fixture paths
 ├── test_schema_ownership.py        # 6 tests (1 CI-only): alembic owns the schema — main.py has no create_all; env.py imports main
                                     #   (so `alembic check` sees every model) and escapes "%" in DATABASE_URL; start.sh migrates before
                                     #   uvicorn with set -euo pipefail and no --reload; requirements.txt has no pytest but keeps httpx;

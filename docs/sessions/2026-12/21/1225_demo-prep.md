@@ -3,14 +3,14 @@ session_id: a28ef448-e55b-4410-aa89-a833f2aabb4a
 title: Timeline demo prep, search picker, NPC links
 date: 2026-12-21
 started: 12:25
-branch: feature/searchable-link-picker
+branch: main
 area: campaign-tools
 tags: [build, qa, campaign-tools, campaign-settings, visibility, migration, worldbuilding-demo, search-select, starting-points, organizations]
 issues: [rework, presentation]
 summary: Timeline rebuilt from QA (2d34e79); search picker, linked events in date order, NPC Links tab, org filter
-turns: 22
+turns: 23
 stepped_in: true
-last_uuid: 29d0d254-ce06-4ad6-8b2e-0b8e6328a5eb
+last_uuid: ce7b8182-cdd0-4fe8-a3e2-add0075053b9
 ---
 
 # Timeline demo prep, search picker, NPC links
@@ -490,3 +490,23 @@ last_uuid: 29d0d254-ce06-4ad6-8b2e-0b8e6328a5eb
 > All 4,406 frontend tests pass. This is on `feature/searchable-link-picker` with the rest of today's changes. Run `/ship-it` when you're …
 
 **Commands run:** 9
+
+### 23. 2026-12-21 18:56
+
+**Robert:**
+> wonderful lets /ship-it
+
+**Claude:**
+> This is now on `main` (`11db101`) and pushed, and the feature branch is deleted.
+> 
+> **Before shipping**
+> - **Tests:** all 4,406 frontend and 1,760 backend tests pass, the build works, and the feat-coverage check passes.
+> - **In the app:** I checked your own Yaara world in a browser without changing anything:
+>   - the organization filter keeps Aredhel and drops Barazughn;
+>   - the NPC Links tab shows events, locations and NPCs;
+>   - Erdalond appears once in the locations tree.
+> - **GitHub's checks (CI)** start on the push, and I haven't seen their result yet.
+> 
+> **The backend was running old code for part of this session.** Its auto-reload never picked up today's backend changes. Linked events on the Templa Council still showed Aredhel before Citadel Construction until I restarted it with the project's restart script. It's correct now, but anything you tested against the backend after those edits r …
+
+**Commands run:** 17

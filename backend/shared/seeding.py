@@ -16,6 +16,12 @@ from typing import Any, Callable, Optional
 
 from shared.enums import OwnerType
 
+# Register EVERY model before a seed touches the database. Each compendium table's owner_id is a foreign key to
+# campaigns (shared/ownership.py CampaignOwned), and a seed that imported only its own model died at the first
+# flush with NoReferencedTableError: "could not find table 'campaigns'". The tests never saw it because conftest
+# imports main. Same move as migrations/env.py; main has no import-time side effects on the database.
+import main  # noqa: F401,E402
+
 CREATED, UPDATED, UNCHANGED, NOT_OWNED = "created", "updated", "unchanged", "not_owned"
 FAILED = "failed"  # a record the seed could not download — never folded into "skipped"
 

@@ -23,6 +23,8 @@ Moved out of CLAUDE.md on 2026-11-23: what is genuinely missing or deferred. Des
 
 
 ### Elsewhere in the app
+- **Responsive design** (Robert, 2026-12-21) — the app has only been checked on a desktop monitor; every page must work on phones, tablets and big monitors. → `docs/tickets/responsive-design.md`
+- **Move Robert's Yaara demo world to production** (Robert, 2026-12-21) — after the January demo, so the local demo work isn't redone by hand. Prod holds only test data, so the likely route is restoring the whole local DB (`pg_dump`) plus `backend/uploads/` into prod (uploads → R2) rather than writing a seed script; check migration heads match first.
 - **Organizations** (Robert, 2026-12-18) — a page for councils, resistance groups, guilds, with members, places and events. The page, sharing, history (T1) and members (T2), places and events (T3) are shipped to `main`; what Robert finds in his demo is next (T4) → `docs/tickets/organizations.md`.
 - **Link an event from a location's Timeline tab** (Robert, 2026-12-17) — the tab only lists events; the link is made from the event on the Timeline page. Offered, not decided.
 - Multiclassing support (deferred — will be its own feature after both editions complete)

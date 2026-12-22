@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from shared.database import SessionLocal
 from shared.encyclopedia.spells.models import Spell
 from shared.enums import OwnerType
+import shared.seeding  # noqa: F401 — registers every model (see there), so the campaigns FK resolves standalone
 
 # Artificer spell list (TCoE), levels 1-5, using SRD spell names.
 ARTIFICER_SPELLS = [
