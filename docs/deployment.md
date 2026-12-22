@@ -278,6 +278,10 @@ In order of danger for this app:
   `seed_classes.py`, `seed_spells.py` (downloads from dnd5eapi.co), `seed_artificer_spells.py`, `seed_phb_spells.py`,
   `seed_feats.py`, `seed_items.py` (downloads), `seed_starting_items.py` (after `seed_items.py`). All upsert. Re-run the
   matching script after a release that changes its file (`seed_feats.py` also re-syncs character feat snapshots).
+  **From 2026-12-10 (`CampaignOwned`) until the responsive-design T1 fix, six of these died on their own** with
+  `NoReferencedTableError: … could not find table 'campaigns'` (they never registered the Campaign model; the test
+  suite hid it). `shared/seeding.py` now imports `main`; `tests/test_seed_scripts_standalone.py` keeps it so. A
+  production seed attempted in that window wrote nothing; re-run it.
 - **Never in production:** `seed_data.py` creates an **admin with a known password** (`admin@dndapp.com` / `admin123`)
   and test users; it now refuses any non-local database. `scripts/seed_5e_srd.py` is a legacy dev seeder whose
   `--clear` flag wipes system records.

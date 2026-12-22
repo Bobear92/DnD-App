@@ -78,6 +78,8 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `theme` — app theming / Tailwind colours (index.css, the `dark` class, palette choices)
 - `campaign-settings` — the Campaign Settings page and sidebar/nav structure
 - `search-select` — the shared `SearchSelect` picker (choose one existing item from a list that can grow)
+- `responsive` — layout on phone/tablet/laptop/monitor widths (`docs/tickets/responsive-design.md`)
+- `e2e-sweep` — the Playwright viewport sweep and its stack (`frontend/e2e/`, `seed_e2e.py`, `scripts/e2e-up.sh`)
 
 ## Risk and backend
 

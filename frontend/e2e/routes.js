@@ -1,0 +1,141 @@
+// The responsive sweep's route table (docs/tickets/responsive-design.md T1).
+//
+// Every `path=` in src/App.jsx is either here, written EXACTLY as in App.jsx, or in SKIPPED with a reason:
+// src/test/responsiveRoutes.test.js fails the build otherwise, so a new page cannot be left out of the sweep.
+//
+// `as`: who visits it ('anon' = logged out). `params` fill the `:name` segments from the fixture that
+// backend/seed_e2e.py writes (frontend/e2e/fixture.slot-N.json). A param given as an ARRAY visits the route once per
+// value (the three characters). `tabs: true` also clicks through every tab on the page.
+
+const BOTH = ['gm', 'player'];
+const GM = ['gm'];
+const ANON = ['anon'];
+
+const CHARACTERS = (fx) => Object.entries(fx.characters).map(([label, id]) => ({ label, id }));
+
+export const ROUTES = [
+  { path: '/login', as: ANON },
+  { path: '/forgot-password', as: ANON },
+  { path: '/reset-password', as: ANON },
+  { path: '/campaigns', as: BOTH },
+  { path: '/campaigns/:campaignId/dashboard', as: BOTH },
+  { path: '/campaigns/:campaignId/characters', as: BOTH },
+  { path: '/campaigns/:campaignId/characters/create', as: BOTH },
+  { path: '/campaigns/:campaignId/characters/:characterId', as: BOTH, characters: CHARACTERS, tabs: true },
+  { path: '/campaigns/:campaignId/locations', as: BOTH },
+  { path: '/campaigns/:campaignId/locations/:locationId', as: BOTH },
+  { path: '/campaigns/:campaignId/npcs', as: BOTH },
+  { path: '/campaigns/:campaignId/npcs/:npcId', as: BOTH, tabs: true },
+  { path: '/campaigns/:campaignId/organizations', as: BOTH },
+  { path: '/campaigns/:campaignId/organizations/:organizationId', as: BOTH, tabs: true },
+  { path: '/campaigns/:campaignId/campaign-time', as: BOTH },
+  { path: '/campaigns/:campaignId/timeline', as: BOTH },
+  { path: '/campaigns/:campaignId/sessions', as: BOTH },
+  { path: '/campaigns/:campaignId/sessions/:sessionId', as: BOTH },
+  { path: '/campaigns/:campaignId/members', as: BOTH },
+  { path: '/campaigns/:campaignId/settings', as: GM },
+  { path: '/campaigns/:campaignId/encounters', as: GM },
+  { path: '/campaigns/:campaignId/encyclopedia', as: BOTH, tabs: true },
+  { path: '/campaigns/:campaignId/encyclopedia/maneuvers', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/classes/:className', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/classes/:className/:subclassName', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/jump', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/armor-class', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/action-economy', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/hit-dice', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/loading', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/object-interaction', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/spacing', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/special-attacks', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/magical-attacks', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/mechanics/damage-mitigation', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/spells/:spellId', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/items/:category/:itemId', as: BOTH },
+  { path: '/worlds/:worldId/npcs', as: BOTH },
+  { path: '/worlds/:worldId/npcs/:npcId', as: BOTH },
+  { path: '/worlds/:worldId/organizations', as: BOTH },
+  { path: '/worlds/:worldId/organizations/:organizationId', as: BOTH },
+  { path: '/worlds/:worldId/locations', as: BOTH },
+  { path: '/worlds/:worldId/locations/:locationId', as: BOTH },
+  { path: '/worlds/:worldId/timeline', as: BOTH },
+  { path: '/worlds/:worldId/campaign-time', as: BOTH },
+  { path: '/worlds/:worldId/characters', as: BOTH },
+  { path: '/worlds/:worldId/campaigns/:campaignId/characters/:characterId', as: BOTH, characters: CHARACTERS },
+  { path: '/admin/feedback', as: GM }, // the e2e GM is also the admin
+];
+
+/** Paths in App.jsx the sweep deliberately does not visit, each with why. */
+export const SKIPPED = {
+  '/': 'a redirect to /campaigns, which is swept',
+};
+
+/**
+ * Dialogs a route visit never opens. Each is a route plus the clicks that open it; the sweep then checks the open
+ * dialog the same way as a page (it must fit the viewport and scroll inside it). A step is a Playwright locator
+ * description: { role, name } or { testId } or { text }.
+ */
+export const DIALOGS = [
+  {
+    name: 'rest',
+    path: '/campaigns/:campaignId/characters',
+    as: 'gm',
+    steps: [{ testId: 'select-all-btn' }, { testId: 'short-rest-btn' }],
+  },
+  {
+    name: 'level-up',
+    path: '/campaigns/:campaignId/characters/:characterId',
+    character: 'barbarian',
+    as: 'player',
+    steps: [{ text: /Level Up Available/ }],
+  },
+  {
+    name: 'sharing-picker',
+    path: '/campaigns/:campaignId/sessions/:sessionId',
+    as: 'gm',
+    steps: [{ role: 'button', name: /^Visibility/ }],
+  },
+  {
+    name: 'delete-confirm',
+    path: '/campaigns/:campaignId/settings',
+    as: 'gm',
+    steps: [{ role: 'button', name: /Delete campaign/ }],
+  },
+];
+
+export const WIDTHS = [
+  { name: 'phone', width: 375, height: 812 },
+  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'laptop', width: 1280, height: 800 },
+  { name: 'monitor', width: 1920, height: 1080 },
+];
+
+/** Fill `:param` segments from the fixture. Returns null when the fixture lacks a value (reported, not crashed). */
+export function fillPath(path, fx, extra = {}) {
+  const values = {
+    campaignId: fx.campaignId,
+    worldId: fx.worldId,
+    npcId: fx.npcId,
+    locationId: fx.locationId,
+    organizationId: fx.organizationId,
+    sessionId: fx.sessionId,
+    spellId: fx.spellId,
+    className: fx.className,
+    subclassName: fx.subclassName && encodeURIComponent(fx.subclassName),
+    category: fx.item?.category,
+    itemId: fx.item?.id,
+    ...extra,
+  };
+  let missing = false;
+  const filled = path.replace(/:([A-Za-z]+)/g, (_, key) => {
+    const v = values[key];
+    if (v === undefined || v === null) missing = true;
+    return String(v);
+  });
+  return missing ? null : filled;
+}
+
+/** Every concrete visit of a route: one, or one per character. */
+export function expandRoute(route, fx) {
+  if (!route.characters) return [{ label: null, url: fillPath(route.path, fx) }];
+  return route.characters(fx).map(({ label, id }) => ({ label, url: fillPath(route.path, fx, { characterId: id }) }));
+}

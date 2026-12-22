@@ -6,9 +6,9 @@
 # restart-backend.sh and waits for it to become healthy first. (The backend may
 # run on its own; the frontend may not.)
 #
-# Also kills whatever is currently listening on 5173-5176 (a stale dev server,
-# or one that already drifted to a higher port) BEFORE starting, so the frontend
-# never ends up on a surprise port. Run from anywhere in the repo.
+# Also kills whatever is currently listening on 5173 (a stale dev server) BEFORE
+# starting. Never 5174+: those are the e2e sweep's slots (scripts/e2e-up.sh).
+# Run from anywhere in the repo.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,9 +36,11 @@ else
   fi
 fi
 
-echo "Killing any dev server on ports 5173-5176..."
+# Only 5173: Vite's strictPort means the dev server can no longer drift to 5174+, and 5174, 5184, … are the e2e
+# sweep's Vite slots (scripts/e2e-up.sh), which a dev restart must not kill.
+echo "Killing any dev server on port 5173..."
 powershell -NoProfile -Command "
-  Get-NetTCPConnection -LocalPort 5173,5174,5175,5176 -State Listen -ErrorAction SilentlyContinue |
+  Get-NetTCPConnection -LocalPort 5173 -State Listen -ErrorAction SilentlyContinue |
     Select-Object -ExpandProperty OwningProcess -Unique |
     ForEach-Object { Stop-Process -Id \$_ -Force -ErrorAction SilentlyContinue }
 " || true

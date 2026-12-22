@@ -516,7 +516,8 @@ Vite is pinned to 5173 with `strictPort`.
 
 ```bash
 bash scripts/restart-frontend.sh   # starts the backend first if :8000 is dead, then Vite on 5173
-bash scripts/restart-backend.sh    # kills all python*, runs `alembic upgrade head`, starts uvicorn
+bash scripts/restart-backend.sh    # kills all python* (e2e backends too), runs `alembic upgrade head`, starts uvicorn
+E2E_SLOT=0 bash scripts/e2e-up.sh  # the responsive sweep's own stack: dnd_app_e2e[_N], :8001/:5174 (+10×slot); /responsive-check
 cd frontend && npm test            # includes the class-coverage ratchet (coverage-ratchet.test.js)
 cd backend && source venv/Scripts/activate && python report_feat_effects.py --check   # feat-coverage ratchet
 #   bump a floor after mechanizing more: npm run coverage:baseline / python report_feat_effects.py --write-baseline

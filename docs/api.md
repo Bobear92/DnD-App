@@ -316,16 +316,16 @@ Span events: `end_era_id`, `end_year`, `end_month_order`, `end_day`, `end_absolu
 | GET | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (member; 403 for a player it is not shared with); carries `world_id` and `revealed_sections` |
 | PUT | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (GM) |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id} | Yes (GM) |
-| POST | /api/gm/campaigns/{id}/sessions/{session_id}/image | Yes (GM, multipart) |
-| DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/image | Yes (GM) |
+| POST | /api/gm/campaigns/{id}/sessions/{session_id}/images | Yes (GM, multipart) — an image for the note's rich text; returns `{image_url}` (`uploads/sessions/...`), which the editor embeds by its absolute URL |
+| DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/images/{filename} | Yes (GM) |
 | POST | /api/gm/campaigns/{id}/sessions/{session_id}/music | Yes (GM, multipart); stores uploaded audio path into `music_url`, returns full session |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/music | Yes (GM); clears `music_url` |
 | GET/POST | /api/gm/campaigns/{id}/sessions/{session_id}/npcs | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/npcs/{link_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/sessions/{session_id}/locations | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/locations/{link_id} | Yes (GM) |
-| GET/POST | /api/gm/campaigns/{id}/sessions/{session_id}/events | Yes (member / GM) |
-| DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/events/{link_id} | Yes (GM) |
+| GET/POST | /api/gm/campaigns/{id}/sessions/{session_id}/timeline-events | Yes (member / GM) |
+| DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/timeline-events/{link_id} | Yes (GM) |
 | GET/POST | /api/gm/campaigns/{id}/sessions/{session_id}/characters | Yes (member / GM) |
 | DELETE | /api/gm/campaigns/{id}/sessions/{session_id}/characters/{link_id} | Yes (GM) |
 
@@ -333,7 +333,7 @@ Sessions ordered by `session_number ASC NULLS LAST, real_world_date ASC, id ASC`
 Each session response includes `era_dates: List[EraDate]` (same pattern as timeline events).
 `gm_notes` and `content` are excluded from `SessionNoteListItem` (not just nulled) — list view is lightweight.
 `gm_notes` is always stripped from session responses for players.
-Image upload stores to `uploads/sessions/{campaign_id}/{session_id}/uuid.ext`, served via StaticFiles.
+Image upload (`/images`) stores to `uploads/sessions/{campaign_id}/{session_id}/uuid.ext`, served via StaticFiles.
 
 ## Encounters (per-campaign) — GM combat/initiative tool
 | Method | Endpoint | Auth Required |

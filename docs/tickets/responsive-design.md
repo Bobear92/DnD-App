@@ -1,0 +1,262 @@
+# Responsive design — ticket worklist
+
+**Goal:** every page and dialog works fully, for a GM and for a player, on a phone (375px), a tablet (768px), a laptop
+(1280px) and a big monitor (1920px), and a new UI change cannot quietly break any of them.
+
+**Why (Robert, 2026-12-21):** the app has only ever been QA'd on his desktop monitor. Players will use every type of
+device, and any player can also be a GM, so "readable on a phone, edit on a desktop" is not good enough: everything has
+to work everywhere.
+
+**Source list:** the routes in `frontend/src/App.jsx` (48 paths), plus the dialogs and wizards a route visit never opens
+(character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
+this list honest.
+
+**Status:** 1/13 done (T11 folded into T4). **Start here:** T2 (the shell); T4 can run alongside it in a second worktree.
+
+## Running in parallel (2026-12-22)
+| Wave | Tickets | At once |
+|---|---|---|
+| 1 | T1 | 1, everything depends on it |
+| 2 | T2 → T3 in one session, T4 in another | 2 |
+| 3 | T5, T7, T8, T9, T12; T6 once T7 is well along | 5, then 6 |
+| 4 | T10 (after T9, both edit `LocationDetail.jsx`) | 1 |
+| 5 | T13, then T14 | 1 |
+
+Rules for parallel sessions:
+- **One git worktree per session** (`git worktree add ../dnd-app-<ticket> -b feature/responsive-<ticket> main`), each
+  with its own `npm ci`. Sessions in one folder share one branch.
+- **One `E2E_SLOT` per worktree** (0, 1, 2…), so sweeps never share ports or a database (see T1).
+- **Only one session runs backend `pytest` or `restart-backend.sh` at a time.** Both are machine-wide: pytest drops the
+  test schema, and the restart script kills every Python process. Most of these tickets are frontend-only.
+- **Files expected to conflict**, all fixed by a rebase: the guard baseline (regenerate it), `e2e/routes.js`,
+  `seed_e2e.py`, `docs/frontend-map.md`, this file's status lines, `docs/sessions/INDEX.md`. Ship one ticket at a
+  time; the next rebases onto `main` before its `/ship-it`.
+
+## Agreed (grill GO, 2026-12-21)
+- **One component, phone-first.** Tailwind's default classes are the phone layout and `md:` / `lg:` / `xl:` add width.
+  Never a second "mobile version" of a component: that is the duplication tripwire, and the thing that keeps phone,
+  tablet and desktop in sync is that only one version exists.
+- **The objective gate is the Playwright sweep:** no page may scroll sideways at any of the four widths. The static
+  Vitest guard is a heuristic ratchet beside it, not a replacement.
+- **Fix through shared pieces, not by hand-editing every file:**
+  - a responsive `FieldGrid` beside the shared `Field` (the fixed `grid grid-cols-3 gap-3` is in 23 files, 20 of them
+    the hand-written class sheets that are due to move to `/class-config`). Robert chose this over fixing only
+    ClassSheet or migrating the sheets first.
+  - a shared page shell for the 12 Encyclopedia mechanics pages (all 12 use `max-w-3xl mx-auto p-6 space-y-6`)
+  - one fix to the character-sheet tab bar (`repeat(n, 1fr)` in `CharacterDetail.jsx`) for every class
+- **The sweep runs locally first** (as `/responsive-check` and in `/ship-it`'s verify step) **against its own
+  `dnd_app_e2e` database**, so it never touches the dev data. CI comes last (T14). Robert left this choice to Claude.
+- **Robert's Yaara world and campaign in the dev DB are hand-built demo data** that will later be moved to production
+  (a separate backlog item, after the demo). No ticket here touches the dev DB: the sweep uses `dnd_app_e2e` and pytest
+  uses `dnd_app_test`. A T0 backup ticket was planned and then dropped on that basis (Robert, 2026-12-21). T1's
+  setup script must make that guarantee hard (see T1).
+
+## Baseline (measured 2026-12-21)
+- Viewport meta tag is correct.
+- About 168 component files: 83 `sm:` classes, 3 `md:`, 9 `lg:`, 2 `xl:`. 124 files have no breakpoint classes at all.
+- 99 `grid-cols-2` and 70 `grid-cols-3` with no breakpoint.
+- `Sidebar.jsx` collapses but never becomes a drawer. `MainLayout.jsx` uses `h-screen`, which iPhone Safari's address
+  bar covers (`h-dvh` fixes it).
+- 6 controls appear only on mouse hover (`opacity-0 … group-hover`): SpellList, CharacterList, CampaignItemsTab,
+  CampaignSpellsTab, LocationDetail, SessionList. A touchscreen has no hover.
+- The location map pans, zooms and places pins with mouse events only (`LocationDetail.jsx`).
+- Playwright is already in `frontend/package.json`, but nothing uses it.
+
+---
+
+## T1 — The viewport sweep + before-screenshots  ✅ done 2026-12-22 (reviewed with Robert)
+- deps: none
+- scope:
+  - `backend/seed_e2e.py` (new): builds a fixed world in `dnd_app_e2e`:
+    - a GM and a player account
+    - a world with one campaign
+    - the densest characters: a level-20 data-driven Fighter (Psi Warrior), a high-level Wizard and a hand-written
+      sheet (Barbarian)
+    - an NPC with a portrait, a location with a map and pins, an organization, timeline events across an era break,
+      and a session note with an image
+  - `scripts/e2e-up.sh` (new): runs alembic and the system seeds against `dnd_app_e2e`, starts the backend on :8001
+    and Vite on :5174 with `VITE_API_URL` pointed at :8001 (CORS origin added); kill-first, like the restart scripts.
+    **Slots, so sessions can run sweeps in parallel (added 2026-12-22):** an `E2E_SLOT` number (default 0) picks the
+    ports (backend `8001 + 10×slot`, Vite `5174 + 10×slot`) and the database (`dnd_app_e2e`, `dnd_app_e2e_1`, …), and
+    the kill-first step stops **only that slot's ports**, never all `python*` like `restart-backend.sh` does. The
+    sweep, `/responsive-check` and the screenshot folder (`e2e/screenshots/slot-N/`) all honour the slot.
+    **It refuses to run unless the target database's name ends in `_e2e` or `_e2e_<n>`.** It must never fall back to the dev
+    `DATABASE_URL` in `backend/.env`, because the dev DB holds Robert's Yaara demo data. `seed_e2e.py` makes the same
+    check itself.
+  - `frontend/e2e/sweep.mjs` (new): the Playwright library visits every route as the GM and as the player at 375,
+    768, 1280 and 1920, and opens a small list of dialogs (character creation, level-up, rest, a sharing picker,
+    delete confirm).
+    - **Fails on:** horizontal overflow (`scrollWidth > innerWidth`).
+    - **Warns on:** tap targets under 40px.
+    - Saves screenshots to `frontend/e2e/screenshots/` (gitignored).
+  - `frontend/e2e/routes.js`: the route table, with sample ids taken from the e2e seed.
+  - `.claude/commands/responsive-check.md` (new): starts the e2e stack, runs the sweep (all routes, or the ones
+    passed), and Claude reads the phone and tablet screenshots.
+- guard: `src/test/responsiveRoutes.test.js`: every `path=` in `App.jsx` appears in `e2e/routes.js` or on an explicit
+  skip list with a reason, so a new page cannot be left out of the sweep. Plus a check on the database-name refusal: a
+  dev or test database name is rejected, and `_e2e` / `_e2e_2` are accepted.
+- done: one command produces the full screenshot set, plus a report of every route that overflows today. Review the
+  phone screenshots with Robert, and note anything that surprises either of us under "Findings" at the bottom of this
+  file **before T2 starts**.
+
+## T2 — The app shell  ⬜
+- deps: T1
+- scope: `shared/components/layout/{MainLayout,Sidebar,Header}.jsx` and their tests
+- what:
+  - **Below `md`:** the sidebar becomes a slide-out drawer (shadcn `Sheet`), opened from a menu button in the header
+    and closed when a link is tapped.
+  - **From `md` up:** the sidebar keeps today's collapsible behaviour.
+  - `h-screen` becomes `h-dvh`.
+  - Header controls are at least 40px to tap.
+  - The page content area gets the big-monitor reading width only where a page asks for it (see T8). There is no
+    global max width, because maps and the character sheet want the room.
+- guard: Sidebar/MainLayout tests for the drawer (opens, closes when a link is tapped, the same links as the desktop
+  sidebar) + the sweep.
+- done: the sweep shows no shell-caused overflow on any route at 375px. Robert opens the app on his own phone over Wi-Fi
+  (Vite `--host`) and moves around with the drawer.
+
+## T3 — Vertical slice: the character sheet  ⬜
+- deps: T2
+- scope:
+  - `characters/pages/CharacterDetail.jsx`: the tab bar becomes a horizontally scrollable row, or a picker, on a phone
+    instead of `repeat(n, 1fr)`.
+  - `characters/components/sheets/Field.jsx`: adds `FieldGrid` (1 column on phone → 2 → 3).
+  - The sheets: the exact string `grid grid-cols-3 gap-3` becomes `<FieldGrid>` in one mechanical replacement, then a
+    test run.
+  - ClassSheet: uses FieldGrid too.
+  - The Stats tab's sub-tabs (Identity, Abilities & Skills, HP & Movement).
+- why this is the slice: it is the densest page, and the one players will have open at the table. If it works at
+  375px, the approach works everywhere else.
+- guard: `Field.test.jsx` covers FieldGrid's classes; existing sheet tests stay green; sweep on the character routes
+  for all three e2e characters.
+- done: at 375px, a player can open every tab of the sheet, read every number and use every control on the Stats tab
+  with nothing cut off and no sideways scroll; checked with Robert from the screenshots and on his phone. **No ticket
+  from T5 onward starts until T2 and T3 are green.**
+
+## T4 — Static guard, standing rule, `/ship-it` wiring, hover-only fix  ⬜
+- deps: T1 (can run alongside T2/T3: it touches none of their files; regenerate the baseline when rebasing onto them)
+- scope:
+  - **Absorbs the old T11** (2026-12-22): the 6 hover-only controls get the shared touch fallback here, so no later
+    ticket has to touch them. That way the parallel tickets don't share those 6 files.
+  - `src/test/responsiveGuard.test.js` (new) + `src/test/responsiveGuard.baseline.json` flag, in non-test `.jsx`:
+    - `grid-cols-N` (N ≥ 3) with no breakpoint on the same element
+    - fixed `w-[NNNpx]` / `min-w-[NNNpx]` above 320px
+    - `opacity-0` + `group-hover:` without a touch fallback
+  - A ratchet: existing hits sit in the baseline, a new hit fails, and the baseline may only shrink. **The baseline is
+    one line per file, sorted**, with a `npm run responsive:baseline` command to regenerate it. Every later ticket
+    shrinks it, so in parallel work a conflict there is two lines or a re-run, never a hand merge. An escape comment
+    (`{/* responsive-ok: <reason> */}`) for real exceptions, such as a 3-column row of small badges. Positive and
+    negative self-tests, like `noLevelAnnotations.test.js`.
+  - CLAUDE.md: one standing rule under Frontend UI Standards (phone-first, one component, four widths, the sweep is
+    the gate) + a docs-index row for `docs/systems/responsive.md` (new: widths, the shared pieces, how to run the
+    sweep, the escape comment).
+  - `.claude/commands/ship-it.md`: Step 3c runs `/responsive-check` on the routes the branch touched and shows Robert
+    the phone screenshots before commit.
+- guard: the guard test itself; `claudeMdBudget.test.js` stays green.
+- done: adding a bare `grid-cols-3` to any component fails `npm test`, and `/ship-it` on a UI branch shows phone
+  screenshots.
+
+## T5 — Small pages: auth, campaign selection, dashboard, settings, members  ⬜
+- deps: T4
+- scope: `auth/`, `campaigns/`, `dashboard/` and their old `.css` files (migrate to Tailwind and delete, per CLAUDE.md),
+  campaign settings, members, invites, `/admin/feedback`
+- guard: sweep on these routes; shrink the static baseline for every file touched
+- done: no overflow at any width; a new user can register, accept an invite and pick a campaign on a phone
+
+## T6 — Character creation, level-up, rest, dialogs  ⬜
+- deps: T4; start once T7 is well underway or done (creation reuses the sheet components T7 changes)
+- scope: the character creation wizard, `LevelUpWizard.jsx`, the rest dialog, `TypeNameToConfirmDialog`,
+  `VisibilityButton`/`RevealControl` pickers, `SearchSelect`; every `DialogContent` (15 × `max-w-lg`, 6 × `max-w-2xl`,
+  …) checked to fit and scroll inside a phone screen
+- guard: the sweep's dialog list; shrink the baseline
+- done: a player creates a character and levels it up from start to finish on a phone; the GM runs a rest on a phone
+
+## T7 — The rest of the character sheet  ⬜
+- deps: T3, T4
+- scope: Action Economy (cards, combos, riders, Use controls), Items (hands, ammunition, wallet), Spells (level strip,
+  source toggle), Features (sub-tabs, Feats), Narrative (portrait, music, rich text); and the Characters list page
+  (`/characters`, `/worlds/:worldId/characters`), which no other ticket covered
+- guard: sweep for all three e2e characters, every tab; shrink the baseline
+- done: every tab works at 375px. In particular, every Use control and stepper is tappable, and every
+  click-to-see-the-math breakdown (`BreakdownValue`) opens and closes on touch.
+
+## T8 — Encyclopedia  ⬜
+- deps: T4
+- scope:
+  - a shared page shell for the 12 mechanics pages (reading width on big monitors, padding on phones)
+  - class and subclass pages; spell and item detail and edit
+  - maneuvers; the campaign homebrew tabs
+- guard: sweep; shrink the baseline
+- done: no overflow anywhere, and on a 1920px monitor text lines stop at a readable width
+
+## T9 — World content: NPCs, locations (without the map), organizations, timeline, calendar  ⬜
+- deps: T4
+- scope:
+  - NPC, location and organization list and detail pages
+  - `LinkedContentBlock`, `MembershipBlock`, `LinkedOrganizations`
+  - TimelinePage (long events, era breaks)
+  - campaign-time / calendar
+  - both the `/campaigns/…` and `/worlds/…` addresses
+- guard: sweep as the GM and as the player (what a player sees differs, so both matter); shrink the baseline
+- done: the GM can create and link world content on a phone; a player can browse everything shared with them
+
+## T10 — The location map on touch  ⬜
+- deps: T9
+- scope: `locations/pages/LocationDetail.jsx` map viewer: mouse events → pointer events; pinch to zoom; drag to pan;
+  tap to place and select pins; pin popups that fit a phone; Explore mode
+- guard: LocationDetail tests firing pointer events (pan, pin placement) + the sweep
+- done: on Robert's phone and on a tablet, the GM can pan, zoom and place a pin, and a player can explore the map
+
+## T11 — (folded into T4, 2026-12-22)
+The 6 hover-only controls: SpellList, CharacterList, CampaignItemsTab, CampaignSpellsTab, LocationDetail and
+SessionList. One shared pattern: the control is always visible on touch devices (Tailwind v4's `pointer-coarse:`
+variant), and hover-reveal stays for a mouse. Done when the guard's hover rule has zero baseline hits and every one of
+those controls can be reached by tapping.
+
+## T12 — Sessions, encounters, music player  ⬜
+- deps: T4
+- scope: session list and detail, `RichTextEditor` (the toolbar wraps or scrolls on a phone), encounters
+  (initiative list), `MusicPlayer`
+- guard: sweep; shrink the baseline
+- done: the GM writes a session note and runs initiative from a tablet; a player reads notes on a phone
+
+## T13 — Real-device pass (Robert)  ⬜
+- deps: T5–T10, T12
+- scope: Robert on an iPhone with Safari, an Android phone with Chrome, an iPad or tablet, and a big monitor, running
+  through the demo flow as a GM and as a player. Findings go under "Findings" below and become fixes in this ticket.
+- guard: each fix lands with its test and a sweep re-run
+- done: Robert signs off; the static baseline is as small as it can sensibly get (anything left carries a
+  `responsive-ok` reason)
+
+## T14 — The sweep in CI  ⬜
+- deps: T13
+- scope: `.github/workflows/ci.yml` gets a job that brings up Postgres, runs `seed_e2e.py`, starts both servers, runs
+  `sweep.mjs` (overflow is a hard fail) and uploads the screenshots as an artifact
+- guard: the CI job itself
+- done: a PR that adds a page that scrolls sideways on a phone goes red in CI
+
+---
+
+## Findings
+(Filled in from T1's screenshot review and T13's device pass.)
+
+### T1 first sweep (2026-12-22, slot 0, before any fix)
+620 views (51 routes × the roles that can open them × 4 widths, every tab of the character, NPC, organization and
+encyclopedia pages, 4 dialogs), 265 s. **189 views overflow: 150 phone, 39 tablet, 0 laptop, 0 monitor.** Every dialog
+opened. 8,044 tap targets under 40px across 310 touch-width views (report.json lists them).
+- **Phone: everything but the login pages, /campaigns and /admin/feedback fails, and always for the same reason: the
+  shell.** The desktop sidebar keeps ~220px, so the content is squeezed into ~150px and the header's user menu is cut off
+  at the right edge. Pages don't scroll sideways, they get CUT OFF (a clipping ancestor), which is why the sweep fails
+  on cut-off content too, not only `scrollWidth`. → T2.
+- **Tablet: only the character sheet** (all three characters, both addresses): the header row "Player View · GM Edit ·
+  Visibility" and the tab bar (`repeat(n, 1fr)`) run past the edge. → T3.
+- The timeline on a phone is the starkest screenshot: events crushed into a one-letter-wide column.
+- Found on the way, fixed in T1: six of the seven compendium seeds crashed when run on their own (NoReferencedTableError
+  'campaigns', since 2026-12-10), hidden from the tests by conftest's `import main` (docs/deployment.md has the note).
+  `docs/api.md` listed the session image/event routes under old paths.
+- **Robert's review (2026-12-22): "it's looking rough"** — timeline and the wizard's Appearance tab on a phone. Both are
+  the shell, not the page: the sidebar leaves the content ~80px, so the timeline ruler stretches to many screens tall and
+  the Appearance form becomes one word per line. The per-page problems are hidden underneath it, so **the real
+  page-by-page review is the re-sweep after T2**, not this one.
+- Capture artifact, not a bug: the floating "Feedback" button shows mid-page in full-page shots (it is `fixed` to the
+  viewport, and the capture unclips the page around it).
