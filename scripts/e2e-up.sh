@@ -5,6 +5,9 @@
 #   E2E_SLOT=2 bash scripts/e2e-up.sh       # slot 2: backend :8021, Vite :5194, database dnd_app_e2e_2
 #   bash scripts/e2e-up.sh --reseed-system  # also re-run the compendium seeds (classes, spells, feats, items)
 #   bash scripts/e2e-up.sh --down           # stop this slot's servers and exit
+#   bash scripts/e2e-up.sh --lan            # also reachable from a phone on the same Wi-Fi (real-device checks):
+#                                           #   both servers listen on every interface, the app calls the API by this
+#                                           #   PC's LAN address, and CORS allows that origin. Still the e2e data only.
 #
 # One slot per git worktree lets parallel sessions sweep at once (docs/tickets/responsive-design.md › Running in
 # parallel). The database URL comes ONLY from `seed_e2e.py --print-url`, which refuses any name but *_e2e / *_e2e_<n>
@@ -27,10 +30,12 @@ mkdir -p "$LOG_DIR"
 
 RESEED_SYSTEM=0
 DOWN=0
+LAN=0
 for arg in "$@"; do
   case "$arg" in
     --reseed-system) RESEED_SYSTEM=1 ;;
     --down) DOWN=1 ;;
+    --lan) LAN=1 ;;
     *) echo "unknown option: $arg" >&2; exit 1 ;;
   esac
 done
@@ -78,22 +83,36 @@ python seed_e2e.py
 
 UPLOADS_DIR="$(python -c "import seed_e2e; print(seed_e2e.uploads_dir_for_slot($SLOT))")"
 
-echo "Starting the backend on http://localhost:$BACKEND_PORT ..."
+API_HOST=localhost
+ORIGINS="http://localhost:$VITE_PORT"
+BIND_ARGS=()
+VITE_BIND_ARGS=()
+if [ "$LAN" = 1 ]; then
+  # The IPv4 address of the interface that holds the default route, i.e. the Wi-Fi/Ethernet one.
+  LAN_IP="$(powershell -NoProfile -Command "(Get-NetIPConfiguration | Where-Object { \$_.IPv4DefaultGateway -and \$_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1).IPv4Address.IPAddress" | tr -d '\r')"
+  [ -n "$LAN_IP" ] || { echo "ERROR: could not find this PC's LAN address" >&2; exit 1; }
+  API_HOST="$LAN_IP"
+  ORIGINS="$ORIGINS,http://$LAN_IP:$VITE_PORT"
+  BIND_ARGS=(--host 0.0.0.0)
+  VITE_BIND_ARGS=(--host)
+fi
+
+echo "Starting the backend on http://$API_HOST:$BACKEND_PORT ..."
 DATABASE_URL="$E2E_URL" UPLOADS_DIR="$UPLOADS_DIR" STORAGE_BACKEND=local EMAIL_BACKEND=console ADMIN_NOTIFY_EMAIL= \
-  ALLOWED_ORIGINS="http://localhost:$VITE_PORT" API_DOCS=false \
-  nohup uvicorn main:app --port "$BACKEND_PORT" > "$LOG_DIR/backend.log" 2>&1 &
+  ALLOWED_ORIGINS="$ORIGINS" API_DOCS=false \
+  nohup uvicorn main:app "${BIND_ARGS[@]}" --port "$BACKEND_PORT" > "$LOG_DIR/backend.log" 2>&1 &
 disown
 
-echo "Starting Vite on http://localhost:$VITE_PORT ..."
+echo "Starting Vite on http://$API_HOST:$VITE_PORT ..."
 cd "$REPO_ROOT/frontend"
-VITE_API_URL="http://localhost:$BACKEND_PORT" nohup npx vite --port "$VITE_PORT" --strictPort > "$LOG_DIR/vite.log" 2>&1 &
+VITE_API_URL="http://$API_HOST:$BACKEND_PORT" nohup npx vite "${VITE_BIND_ARGS[@]}" --port "$VITE_PORT" --strictPort > "$LOG_DIR/vite.log" 2>&1 &
 disown
 
 for _ in $(seq 1 60); do
   sleep 1
   if curl -s -o /dev/null --max-time 2 "http://localhost:$BACKEND_PORT/health" \
      && curl -s -o /dev/null --max-time 2 "http://localhost:$VITE_PORT/"; then
-    echo "E2E slot $SLOT is up: app http://localhost:$VITE_PORT  (API :$BACKEND_PORT, logs $LOG_DIR)"
+    echo "E2E slot $SLOT is up: app http://$API_HOST:$VITE_PORT  (API :$BACKEND_PORT, logs $LOG_DIR)"
     exit 0
   fi
 done

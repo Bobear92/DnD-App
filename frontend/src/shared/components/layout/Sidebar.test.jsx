@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import Sidebar from './Sidebar';
 
@@ -47,6 +47,38 @@ describe('Sidebar — campaign mode', () => {
     mockCampaign = { id: 3, userRole: 'player' };
     renderSidebar();
     expect(screen.getByText('My Characters')).toBeInTheDocument();
+  });
+});
+
+describe('Sidebar — drawer variant', () => {
+  function renderDrawer(onNavigate) {
+    return render(
+      <MemoryRouter initialEntries={['/campaigns/3/dashboard']}>
+        <Routes>
+          <Route
+            path="/campaigns/:campaignId/*"
+            element={<Sidebar variant="drawer" collapsed onNavigate={onNavigate} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('is always expanded and has no collapse toggle, even if the desktop sidebar is collapsed', () => {
+    mockCampaign = { id: 3, userRole: 'gm', campaign_mode: 'full' };
+    renderDrawer(() => {});
+    expect(screen.queryByRole('button', { name: /sidebar/i })).not.toBeInTheDocument();
+    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Switch Campaign')).toBeInTheDocument();
+  });
+
+  it('calls onNavigate when a link is tapped', () => {
+    mockCampaign = { id: 3, userRole: 'gm', campaign_mode: 'full' };
+    const onNavigate = vi.fn();
+    renderDrawer(onNavigate);
+    fireEvent.click(screen.getByText('NPCs'));
+    fireEvent.click(screen.getByText('Switch Campaign'));
+    expect(onNavigate).toHaveBeenCalledTimes(2);
   });
 });
 

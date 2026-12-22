@@ -20,7 +20,8 @@ E2E_SLOT=<slot> bash scripts/e2e-up.sh        # run with run_in_background only 
 ```
 
 It rebuilds the e2e world (GM `gm-e2e@example.com`, player `player-e2e@example.com`, password `e2e-password`) on
-every run. Add `--reseed-system` after changing a compendium seed. Do NOT run `restart-backend.sh` while a sweep
+every run. Add `--reseed-system` after changing a compendium seed. Add `--lan` to open it from a real phone on the same
+Wi-Fi (`http://<this PC's IP>:<vite port>`; the script prints the address). Do NOT run `restart-backend.sh` while a sweep
 runs: it kills every Python process, the e2e backends included.
 
 ## Step 3 — Run the sweep
