@@ -12,10 +12,15 @@ phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 - **The sweep is the gate:** no view may scroll sideways, or be cut off at the right edge, at any of the four widths.
 - **A wide data table may scroll sideways inside its own box, never the page** (Robert, 2026-12-22): wrap it in an
   `overflow-x-auto` box marked `data-scroll-x="<reason>"` and the sweep accepts that box. The page document scrolling
-  sideways, or anything sticking out of the page outside a marked box, still fails. Only for genuine tables, never as
-  a way to silence a layout bug.
+  sideways, or anything sticking out of the page outside a marked box, still fails. Only for genuine tables and
+  pan/zoom surfaces (the location map viewport, whose zoomed map pans inside it), never as a way to silence a layout bug.
 - **Fix through the shared pieces** below rather than by hand in each file.
 - **A touchscreen has no hover.** Anything revealed on hover must also be reachable by a tap.
+- **A pan/zoom surface is `touch-none` and handles its own gestures** (one finger pans, two pinch), or the browser
+  zooms the whole page on a pinch. The location map is the model (`LocationDetail` `handlePanStart`, T10).
+- **Side-by-side → stacked: drop `flex-1` on the phone.** A pane that is `flex-1` in a `md:flex-row` becomes a column
+  item on a phone, where basis 0 overrides its explicit height and shrinks it to its content; use `md:flex-1` plus a
+  phone height in `dvh` (never `vh`: a phone's address bar comes and goes).
 
 ## Shared pieces
 

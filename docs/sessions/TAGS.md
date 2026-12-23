@@ -174,3 +174,4 @@ Open-ended: add a feat, named feature or pool option when a session does real wo
 - `race-traits` — racial traits and where they surface (`raceTraitsData.js`)
 - `organizations` — the Organizations pages, members and links (`organizations/`, `docs/tickets/organizations.md`)
 - `feedback` — the Feedback button: bug reports/suggestions, the admin inbox (`feedback/`, `docs/tickets/feedback-button.md`)
+- `location-maps` — the location map viewer: maps, pins, zoom/pan, Explore (`locations/pages/LocationDetail.jsx` Maps tab)

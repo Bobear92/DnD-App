@@ -1,5 +1,5 @@
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../../shared/components/layout/MainLayout', () => ({
@@ -765,4 +765,140 @@ describe('LocationDetail — Explore Map + drag to pan (Robert, 2026-12-17)', ()
     fireEvent.click(canvas, { clientX: 50, clientY: 50 });
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
+});
+
+describe('LocationDetail — the map on a phone and on touch (responsive T10)', () => {
+  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: true };
+  const pin = (id, x, label) => ({ id, map_id: 30, x_percent: x, y_percent: 50, label, description: '',
+    linked_location_id: null, is_shared: true, revealed_sections: [] });
+
+  beforeEach(() => {
+    locationService.getMaps.mockResolvedValue([MAP]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+  });
+
+  it('on a phone the thumbnails are a row above a full-width map; md puts them beside it', async () => {
+    renderDetail();
+    await screen.findByTestId('map-canvas');
+    const layout = screen.getByTestId('maps-layout');
+    expect(layout).toHaveClass('flex-col', 'md:flex-row');
+    const strip = screen.getByTestId('map-strip');
+    // The fixed-width column squeezed the map to ~100px on a phone (Robert's phone check)
+    expect(strip).toHaveClass('flex-row', 'overflow-x-auto', 'md:flex-col', 'md:w-48');
+    expect(strip).not.toHaveClass('w-48');
+    expect(layout.className).not.toMatch(/(^|\s)h-\[calc\(100vh/);
+  });
+
+  it('the browser leaves gestures on the map to the map (no page pinch-zoom, no native scroll)', async () => {
+    renderDetail();
+    expect(await screen.findByTestId('map-viewport')).toHaveClass('touch-none');
+  });
+
+  it('a two-finger pinch zooms the map, and never drops a pin', async () => {
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    fireEvent.click(screen.getByRole('button', { name: /add pin/i }));
+    const touch = { button: 0, buttons: 1, pointerType: 'touch' };
+    fireEvent.pointerDown(canvas, { ...touch, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(canvas, { ...touch, pointerId: 2, clientX: 200, clientY: 100 });
+    fireEvent.pointerMove(window, { ...touch, pointerId: 2, clientX: 300, clientY: 100 }); // fingers 2× apart
+    await waitFor(() => expect(screen.getByTitle('Reset zoom')).toHaveTextContent('200%'));
+    expect(canvas.style.width).toBe('200%');
+    fireEvent.pointerUp(window, { ...touch, pointerId: 2, clientX: 300, clientY: 100 });
+    fireEvent.pointerUp(window, { ...touch, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.click(canvas, { clientX: 100, clientY: 100 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a pinch stops at the largest zoom', async () => {
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    const touch = { button: 0, buttons: 1, pointerType: 'touch' };
+    fireEvent.pointerDown(canvas, { ...touch, pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerDown(canvas, { ...touch, pointerId: 2, clientX: 110, clientY: 100 });
+    fireEvent.pointerMove(window, { ...touch, pointerId: 2, clientX: 900, clientY: 100 });
+    await waitFor(() => expect(screen.getByTitle('Reset zoom')).toHaveTextContent('400%'));
+    fireEvent.pointerUp(window, { ...touch, pointerId: 2 });
+    fireEvent.pointerUp(window, { ...touch, pointerId: 1 });
+  });
+
+  it('a one-finger tap places a pin, and a one-finger drag does not', async () => {
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    fireEvent.click(screen.getByRole('button', { name: /add pin/i }));
+    const touch = { button: 0, buttons: 1, pointerType: 'touch', pointerId: 7 };
+    fireEvent.pointerDown(canvas, { ...touch, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { ...touch, clientX: 140, clientY: 160 });
+    fireEvent.pointerUp(window, { ...touch, buttons: 0, clientX: 140, clientY: 160 });
+    fireEvent.click(canvas, { clientX: 140, clientY: 160 });
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.pointerDown(canvas, { ...touch, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(window, { ...touch, buttons: 0, clientX: 101, clientY: 100 });
+    fireEvent.click(canvas, { clientX: 101, clientY: 100 });
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it("a pin's popup opens toward the middle of the map, so an edge pin's popup stays on screen", async () => {
+    locationService.getPins.mockResolvedValue([pin(1, 5, 'West Gate'), pin(2, 50, 'Square'), pin(3, 95, 'East Gate')]);
+    renderDetail();
+    const canvas = await screen.findByTestId('map-canvas');
+    await within(canvas).findByText('West Gate');
+    for (const [id, label, cls] of [[1, 'West Gate', 'left-0'], [2, 'Square', '-translate-x-1/2'], [3, 'East Gate', 'right-0']]) {
+      fireEvent.click(within(canvas).getByText(label));
+      expect(screen.getByTestId(`pin-popup-${id}`)).toHaveClass(cls);
+    }
+  });
+});
+
+describe('LocationDetail — a map opens filling a phone screen (Robert, 2026-12-22: "on a phone that would be tiny")', () => {
+  const MAP = { id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: true };
+  const realMatchMedia = window.matchMedia;
+
+  // A 300×100 map in a 324×424 box (300×400 inside its 12px padding): fit-to-width is 300×100,
+  // filling the height needs 4× (400 / 100).
+  const layOut = (viewport, img) => {
+    Object.defineProperty(viewport, 'clientWidth', { configurable: true, value: 324 });
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 424 });
+    Object.defineProperty(img, 'naturalWidth', { configurable: true, value: 1200 });
+    Object.defineProperty(img, 'naturalHeight', { configurable: true, value: 400 });
+  };
+  const setPhone = (phone) => { window.matchMedia = vi.fn().mockReturnValue({ matches: phone }); };
+
+  beforeEach(() => {
+    locationService.getMaps.mockResolvedValue([MAP]);
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+  });
+  afterEach(() => { window.matchMedia = realMatchMedia; });
+
+  it('on a phone a wide map opens filling the box height, and Reset returns there', async () => {
+    setPhone(true);
+    renderDetail();
+    const viewport = await screen.findByTestId('map-viewport');
+    const img = within(screen.getByTestId('map-canvas')).getByAltText('Harbour');
+    layOut(viewport, img);
+    fireEvent.load(img);
+    await waitFor(() => expect(screen.getByTitle('Reset zoom')).toHaveTextContent('400%'));
+    fireEvent.click(screen.getByTitle('Zoom out'));
+    expect(screen.getByTitle('Reset zoom')).toHaveTextContent('375%');
+    fireEvent.click(screen.getByTitle('Reset zoom'));
+    await waitFor(() => expect(screen.getByTitle('Reset zoom')).toHaveTextContent('400%'));
+  });
+
+  it('on a wider screen the map still opens at 100%', async () => {
+    setPhone(false);
+    renderDetail();
+    const viewport = await screen.findByTestId('map-viewport');
+    const img = within(screen.getByTestId('map-canvas')).getByAltText('Harbour');
+    layOut(viewport, img);
+    fireEvent.load(img);
+    expect(screen.getByTitle('Reset zoom')).toHaveTextContent('100%');
+  });
+});
+
+it('the map viewport is a marked sideways-scroll box, so the responsive sweep accepts a zoomed map panning inside it', async () => {
+  locationService.getMaps.mockResolvedValue([{ id: 30, location_id: 7, name: 'Harbour', image_path: 'uploads/maps/42/7/h.png', is_shared: true }]);
+  useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+  renderDetail();
+  expect(await screen.findByTestId('map-viewport')).toHaveAttribute('data-scroll-x');
 });

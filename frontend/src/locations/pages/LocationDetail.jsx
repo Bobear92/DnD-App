@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useLayoutEffect } from 'react';
 import { pinPlacedChildren } from '@/locations/locationHierarchy';
 import { useNavigate, useParams } from 'react-router-dom';
 import MainLayout from '../../shared/components/layout/MainLayout';
@@ -30,6 +30,12 @@ import RevisionHistory from '@/shared/components/RevisionHistory';
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 4;
 const ZOOM_STEP = 0.25;
+/** A pin's popup opens toward the middle of the map, so a pin near an edge does not push it off a phone. */
+const pinPopupAlign = (x) => (x < 30 ? 'left-0' : x > 70 ? 'right-0' : 'left-1/2 -translate-x-1/2');
+/** Below Tailwind's `md`: the Maps tab's stacked phone layout. */
+const isPhoneWidth = () => !!window.matchMedia?.('(max-width: 767px)').matches;
+/** Clamp a zoom to the allowed range, in whole percents (a pinch gives any value in between). */
+const clampZoom = (z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
 
 const EMPTY_EDIT_FORM = (loc) => ({
   name: loc.name,
@@ -153,6 +159,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   const suppressClickRef = useRef(false);
   const scrollElRef = useRef(null);
   const wheelCleanupRef = useRef(null);
+  // Touch: every pointer on the map (two = a pinch), the zoom as of the last render, and the map point
+  // a zoom should keep under the fingers or the cursor (applied once the new size is laid out).
+  const pointersRef = useRef(new globalThis.Map()) // `Map` here is the lucide icon;
+  const zoomRef = useRef(1);
+  const pendingAnchorRef = useRef(null);
+  const canvasRef = useRef(null);
 
   // Which pin's tooltip is open (toggled by click)
   const [openPinId, setOpenPinId] = useState(null);
@@ -401,9 +413,9 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   };
 
   // Zoom controls
-  const adjustZoom = (delta) => setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + delta) * 100) / 100)));
+  const adjustZoom = (delta) => setZoom(z => clampZoom(z + delta));
   // The wheel listener is attached natively: React's onWheel is passive, so its preventDefault
-  // was ignored and the page scrolled while the map zoomed.
+  // was ignored and the page scrolled while the map zoomed. The wheel zooms toward the cursor.
   const setMapScrollEl = useCallback((el) => {
     wheelCleanupRef.current?.();
     wheelCleanupRef.current = null;
@@ -411,27 +423,49 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
     if (!el) return;
     const onWheel = (e) => {
       e.preventDefault();
-      setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)) * 100) / 100)));
+      const frac = mapFractionAt(e.clientX, e.clientY);
+      // zoomToward only reads refs and setZoom, so this first render's copy stays correct.
+      zoomToward(clampZoom(zoomRef.current + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)),
+        frac && { ...frac, clientX: e.clientX, clientY: e.clientY });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     wheelCleanupRef.current = () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  // Drag-to-pan. Window listeners (not pointer capture) so a plain click still reaches the pin
-  // under the cursor; a drag past 4px swallows the click that follows it.
+  // Drag-to-pan with one pointer (mouse, or one finger), pinch-to-zoom with two fingers. Window
+  // listeners (not pointer capture) so a plain click or tap still reaches the pin under it; a drag
+  // past 4px, or any pinch, swallows the click that follows. The viewport is `touch-none`, so the
+  // browser neither scrolls it nor zooms the whole page: every gesture on the map is ours.
   const handlePanStart = (e) => {
-    // A drag released off the map has no click to swallow: never let it eat the next one.
-    suppressClickRef.current = false;
     const el = scrollElRef.current;
     if (e.button !== 0 || !el) return;
-    // Pressing the viewport's own scrollbar is not a drag of the map
-    const onScrollbar = e.target === el && (e.nativeEvent.offsetX >= el.clientWidth || e.nativeEvent.offsetY >= el.clientHeight);
-    if (onScrollbar) return;
-    panRef.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false };
+    const pointers = pointersRef.current;
+    const id = e.pointerId ?? 1;
+    if (pointers.size === 0) {
+      // A drag released off the map has no click to swallow: never let it eat the next one.
+      suppressClickRef.current = false;
+      // Pressing the viewport's own scrollbar is not a drag of the map
+      const onScrollbar = e.target === el && (e.nativeEvent.offsetX >= el.clientWidth || e.nativeEvent.offsetY >= el.clientHeight);
+      if (onScrollbar) return;
+    }
+    pointers.set(id, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      panRef.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false, pinch: null };
+    } else if (pointers.size === 2 && panRef.current) {
+      panRef.current.moved = true; // a pinch is never a tap
+      panRef.current.pinch = startPinch();
+      return;
+    }
+    if (pointers.size > 1) return; // listeners are already on the window
+
     const onMove = (ev) => {
       const p = panRef.current;
       if (!p) return;
-      if (ev.buttons === 0) { onUp(); return; } // released where we could not see it (outside the window)
+      if (ev.buttons === 0 && ev.pointerType !== 'touch') { onUp(ev); return; } // released outside the window
+      const pid = ev.pointerId ?? 1;
+      if (!pointers.has(pid)) return;
+      pointers.set(pid, { x: ev.clientX, y: ev.clientY });
+      if (p.pinch) { movePinch(p.pinch); return; }
       const dx = ev.clientX - p.x;
       const dy = ev.clientY - p.y;
       if (!p.moved && Math.hypot(dx, dy) > 4) { p.moved = true; setPanning(true); }
@@ -440,8 +474,17 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
         el.scrollTop = p.top - dy;
       }
     };
-    const onUp = () => {
-      if (panRef.current?.moved) suppressClickRef.current = true;
+    const onUp = (ev) => {
+      pointers.delete(ev?.pointerId ?? 1);
+      const p = panRef.current;
+      if (pointers.size > 0 && p) {
+        // One finger lifted from a pinch: carry on panning from where the other one is, without a jump.
+        const [rest] = pointers.values();
+        Object.assign(p, { x: rest.x, y: rest.y, left: el.scrollLeft, top: el.scrollTop, pinch: null });
+        return;
+      }
+      pointers.clear();
+      if (p?.moved) suppressClickRef.current = true;
       panRef.current = null;
       setPanning(false);
       window.removeEventListener('pointermove', onMove);
@@ -450,8 +493,68 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp); // a touch the browser takes over to scroll
+    window.addEventListener('pointercancel', onUp);
   };
+
+  // The two fingers' distance and midpoint, and which point of the map sat under that midpoint.
+  const pinchGeometry = () => {
+    const [a, b] = pointersRef.current.values();
+    return { dist: Math.hypot(b.x - a.x, b.y - a.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+  const mapFractionAt = (clientX, clientY) => {
+    const c = canvasRef.current?.getBoundingClientRect();
+    if (!c || !c.width || !c.height) return null;
+    return { fx: (clientX - c.left) / c.width, fy: (clientY - c.top) / c.height };
+  };
+  const startPinch = () => {
+    const g = pinchGeometry();
+    return { dist: g.dist, zoom: zoomRef.current, frac: mapFractionAt(g.mx, g.my) };
+  };
+  // Zoom by how far the fingers spread, and keep the map point first under them under their midpoint,
+  // so a pinch zooms where the fingers are and moving both fingers pans.
+  const movePinch = (pinch) => {
+    const g = pinchGeometry();
+    const next = clampZoom(pinch.zoom * (g.dist / pinch.dist));
+    zoomToward(next, pinch.frac && { ...pinch.frac, clientX: g.mx, clientY: g.my });
+  };
+  // Set the zoom; once the map has re-laid out, scroll so the anchor's map point sits at its screen point.
+  const zoomToward = (next, anchor) => {
+    if (anchor) pendingAnchorRef.current = anchor;
+    if (next === zoomRef.current) { applyZoomAnchor(); return; }
+    zoomRef.current = next;
+    setZoom(next);
+  };
+  const applyZoomAnchor = () => {
+    const a = pendingAnchorRef.current;
+    pendingAnchorRef.current = null;
+    const el = scrollElRef.current;
+    const c = canvasRef.current?.getBoundingClientRect();
+    if (!a || !el || !c) return;
+    el.scrollLeft += c.left + a.fx * c.width - a.clientX;
+    el.scrollTop += c.top + a.fy * c.height - a.clientY;
+  };
+  // The zoom a map opens at. Desktop: 100% (the map fits the box's width). Phone: a wide map at 100% is a thin
+  // strip in a tall box (Robert, 2026-12-22: "on a phone that would be tiny"), so it opens filling the box's
+  // HEIGHT, centred, and the player drags sideways. 100% = the canvas is the box's width minus its p-3 padding.
+  const fitZoom = () => {
+    const el = scrollElRef.current;
+    const img = canvasRef.current?.querySelector('img');
+    if (!isPhoneWidth() || !el || !img?.naturalWidth || !img?.naturalHeight) return 1;
+    const pad = 24;
+    const fill = (el.clientHeight - pad) / ((el.clientWidth - pad) * (img.naturalHeight / img.naturalWidth));
+    return fill > 1 ? clampZoom(fill) : 1;
+  };
+  const resetZoom = () => {
+    const el = scrollElRef.current;
+    const r = el?.getBoundingClientRect();
+    const anchor = r && r.width ? { fx: 0.5, fy: 0.5, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 } : null;
+    zoomToward(fitZoom(), anchor);
+  };
+
+  useLayoutEffect(() => {
+    zoomRef.current = zoom;
+    applyZoomAnchor();
+  }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
   const handlePanClickCapture = (e) => {
     if (!suppressClickRef.current) return;
     suppressClickRef.current = false;
@@ -734,21 +837,29 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
 
           {/* ───── MAPS TAB ───── */}
           <TabsContent value="maps">
-            <div className={cn('flex gap-4 min-h-[400px]', exploring ? 'h-[calc(100vh-120px)]' : 'h-[calc(100vh-300px)]')}>
-              {/* Left: map thumbnail strip (hidden while exploring) */}
-              <div className={cn('w-48 shrink-0 flex flex-col gap-2 overflow-y-auto pr-1', exploring && 'hidden')}>
+            {/* Phone: the thumbnails are a row above the map, which takes the full width. md and up: a
+                column beside it. dvh, not vh: a phone's address bar comes and goes. */}
+            <div
+              data-testid="maps-layout"
+              className={cn('flex flex-col md:flex-row gap-3 md:gap-4 md:min-h-[400px]', exploring ? 'md:h-[calc(100dvh-120px)]' : 'md:h-[calc(100dvh-300px)]')}
+            >
+              {/* Map thumbnail strip (hidden while exploring) */}
+              <div
+                data-testid="map-strip"
+                className={cn('flex flex-row md:flex-col gap-2 shrink-0 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto pb-1 md:pb-0 md:w-48 md:pr-1', exploring && 'hidden')}
+              >
                 {!asPlayer && (
                   <Button
                     variant="outline"
                     size="sm"
-                    className="w-full"
+                    className="shrink-0 self-center md:self-auto md:w-full"
                     onClick={() => { setShowUpload(true); setUploadName(location.name); setUploadFile(null); setUploadPreview(null); setUploadFailure(''); }}
                   >
                     <Upload className="w-3 h-3 mr-1" /> Upload Map
                   </Button>
                 )}
                 {visibleMaps.length === 0 && (
-                  <p className="text-xs text-muted-foreground text-center pt-4 px-2">
+                  <p className="text-xs text-muted-foreground md:text-center self-center md:self-auto md:pt-4 px-2">
                     {asPlayer ? 'No visible maps.' : 'No maps yet. Upload one to get started.'}
                   </p>
                 )}
@@ -756,7 +867,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                   <div
                     key={m.id}
                     onClick={() => selectMap(scope, locationId, m)}
-                    className={`relative group rounded-lg overflow-hidden border-2 cursor-pointer transition-colors ${
+                    className={`relative group w-28 shrink-0 md:w-auto rounded-lg overflow-hidden border-2 cursor-pointer transition-colors ${
                       selectedMap?.id === m.id ? 'border-primary' : 'border-transparent hover:border-muted-foreground/30'
                     }`}
                   >
@@ -793,17 +904,18 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                 ))}
               </div>
 
-              {/* Right: map viewer */}
-              <div className="flex-1 min-w-0 flex flex-col">
+              {/* Map viewer. Phone: its own height, and no flex-1 (basis 0 in a column would override that
+                  height and shrink it to its content). md: fills the row's height. */}
+              <div className={cn('min-w-0 flex flex-col min-h-[360px] md:flex-1 md:min-h-0 md:h-auto', exploring ? 'h-[calc(100dvh-90px)]' : 'h-[75dvh]')}>
                 {selectedMap && visibleMaps.some(m => m.id === selectedMap.id) ? (
                   <>
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
-                      <h3 className="font-medium text-sm truncate flex-1">{selectedMap.name}</h3>
+                      <h3 className="font-medium text-sm truncate w-full sm:w-auto sm:flex-1">{selectedMap.name}</h3>
                       <div className="flex items-center gap-1 border rounded-md">
                         <button className="px-2 py-1 text-sm hover:bg-muted disabled:opacity-40" onClick={() => adjustZoom(-ZOOM_STEP)} disabled={zoom <= ZOOM_MIN} title="Zoom out">
                           <ZoomOut className="w-3.5 h-3.5" />
                         </button>
-                        <button className="px-2 py-0.5 text-xs font-mono min-w-[3rem] text-center hover:bg-muted" onClick={() => setZoom(1)} title="Reset zoom">
+                        <button className="px-2 py-0.5 text-xs font-mono min-w-[3rem] text-center hover:bg-muted" onClick={resetZoom} title="Reset zoom">
                           {Math.round(zoom * 100)}%
                         </button>
                         <button className="px-2 py-1 text-sm hover:bg-muted disabled:opacity-40" onClick={() => adjustZoom(ZOOM_STEP)} disabled={zoom >= ZOOM_MAX} title="Zoom in">
@@ -815,6 +927,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                         size="sm"
                         onClick={() => {
                           setExploring(x => !x);
+                          if (isPhoneWidth()) requestAnimationFrame(() => resetZoom()); // the box changed height: refit
                           // Bring the enlarged viewer into view (scrollIntoView is absent in jsdom)
                           if (!exploring) requestAnimationFrame(() => scrollElRef.current?.parentElement?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }));
                         }}
@@ -832,12 +945,12 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     </div>
                     {addingPin && (
                       <p className="text-xs text-primary mb-2 flex items-center gap-1">
-                        <MapPin className="w-3 h-3" /> Click anywhere on the map to place a pin
+                        <MapPin className="w-3 h-3" /> Click or tap anywhere on the map to place a pin
                       </p>
                     )}
                     {movingPin && (
                       <p className="text-xs text-amber-500 mb-2 flex items-center gap-1">
-                        <Move className="w-3 h-3" /> Click where you want to move &ldquo;{movingPin.label}&rdquo;
+                        <Move className="w-3 h-3" /> Click or tap where you want to move &ldquo;{movingPin.label}&rdquo;
                         <button className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => setMovingPin(null)}>
                           <X className="w-3 h-3" />
                         </button>
@@ -846,8 +959,9 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                     <div
                       ref={setMapScrollEl}
                       data-testid="map-viewport"
+                      data-scroll-x="pan-zoom map: a zoomed map pans inside its own box"
                       className={cn(
-                        'flex-1 overflow-auto rounded-lg border bg-zinc-900 select-none',
+                        'flex-1 min-h-0 overflow-auto rounded-lg border bg-zinc-900 select-none touch-none',
                         addingPin || movingPin ? 'cursor-crosshair' : panning ? 'cursor-grabbing' : 'cursor-grab',
                       )}
                       onPointerDown={handlePanStart}
@@ -857,8 +971,8 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                           m-auto (not justify-center) centers while it fits and lets it overflow to the
                           right/bottom when zoomed, so every edge stays reachable by scrolling. */}
                       <div className="min-h-full flex p-3">
-                        <div data-testid="map-canvas" className="relative shrink-0 m-auto" style={{ width: `${zoom * 100}%`, minWidth: '200px' }} onClick={handleMapClick}>
-                          <img src={mapImageUrl(selectedMap.image_path)} alt={selectedMap.name} className="w-full h-auto block select-none" draggable={false} />
+                        <div ref={canvasRef} data-testid="map-canvas" className="relative shrink-0 m-auto" style={{ width: `${zoom * 100}%`, minWidth: '200px' }} onClick={handleMapClick}>
+                          <img src={mapImageUrl(selectedMap.image_path)} alt={selectedMap.name} className="w-full h-auto block select-none" draggable={false} onLoad={resetZoom} />
                           {visiblePins.map((pin) => {
                             const linkedLoc = allLocations.find(l => l.id === pin.linked_location_id);
                             const isOpen = openPinId === pin.id;
@@ -879,29 +993,29 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                                   <MapPin className={`w-5 h-5 drop-shadow-md ${linkedLoc ? 'text-blue-500' : 'text-primary'}`} />
                                 </div>
                                 {isOpen && (
-                                  <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 z-20" onClick={(e) => e.stopPropagation()}>
-                                    <div className="bg-popover border rounded-md shadow-lg p-2.5 min-w-[190px]">
+                                  <div data-testid={`pin-popup-${pin.id}`} className={cn('absolute bottom-full mb-1 z-20', pinPopupAlign(pin.x_percent))} onClick={(e) => e.stopPropagation()}>
+                                    <div className="bg-popover border rounded-md shadow-lg p-2.5 w-[min(16rem,calc(100vw-3rem))] min-w-[190px]">
                                       <div className="flex items-start justify-between gap-2 mb-1">
                                         <p className="font-medium text-xs">{pin.label}</p>
-                                        <button onClick={() => setOpenPinId(null)} className="text-muted-foreground hover:text-foreground shrink-0 -mt-0.5">
+                                        <button onClick={() => setOpenPinId(null)} aria-label="Close" className="text-muted-foreground hover:text-foreground shrink-0 -mt-0.5 pointer-coarse:p-1.5 pointer-coarse:-m-1.5">
                                           <X className="w-3.5 h-3.5" />
                                         </button>
                                       </div>
                                       {pin.description && <p className="text-xs text-muted-foreground mb-2">{pin.description}</p>}
                                       {linkedLoc && (
-                                        <button onClick={() => navigate(`${scopeBasePath(scope)}/locations/${linkedLoc.id}`)} className="w-full flex items-center gap-1 text-xs py-1 px-2 rounded bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 mb-1">
+                                        <button onClick={() => navigate(`${scopeBasePath(scope)}/locations/${linkedLoc.id}`)} className="w-full flex items-center gap-1 text-xs py-1 pointer-coarse:py-2 px-2 rounded bg-blue-600/10 text-blue-600 hover:bg-blue-600/20 mb-1">
                                           <ExternalLink className="w-3 h-3" /> Go to {linkedLoc.name}
                                         </button>
                                       )}
                                       {!asPlayer && (
                                         <div className="flex gap-1 mt-1">
-                                          <button onClick={(e) => openEditPin(pin, e)} className="flex-1 flex items-center justify-center gap-1 text-xs py-1 rounded border hover:bg-muted">
+                                          <button onClick={(e) => openEditPin(pin, e)} className="flex-1 flex items-center justify-center gap-1 text-xs py-1 pointer-coarse:py-2 rounded border hover:bg-muted">
                                             <Pencil className="w-3 h-3" /> Edit
                                           </button>
-                                          <button onClick={(e) => { e.stopPropagation(); setMovingPin(pin); setAddingPin(false); setOpenPinId(null); }} className="flex-1 flex items-center justify-center gap-1 text-xs py-1 rounded border hover:bg-muted">
+                                          <button onClick={(e) => { e.stopPropagation(); setMovingPin(pin); setAddingPin(false); setOpenPinId(null); }} className="flex-1 flex items-center justify-center gap-1 text-xs py-1 pointer-coarse:py-2 rounded border hover:bg-muted">
                                             <Move className="w-3 h-3" /> Move
                                           </button>
-                                          <button onClick={(e) => { e.stopPropagation(); handleDeletePin(pin.id); }} className="flex-1 flex items-center justify-center gap-1 text-xs py-1 rounded border hover:bg-destructive hover:text-destructive-foreground">
+                                          <button onClick={(e) => { e.stopPropagation(); handleDeletePin(pin.id); }} className="flex-1 flex items-center justify-center gap-1 text-xs py-1 pointer-coarse:py-2 rounded border hover:bg-destructive hover:text-destructive-foreground">
                                             <Trash2 className="w-3 h-3" /> Delete
                                           </button>
                                         </div>

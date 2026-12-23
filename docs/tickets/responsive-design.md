@@ -11,8 +11,8 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 10/13 done (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22). **Start here:** T10, the location
-map on touch (the only route still overflowing: "Explore Map" at 375px, 8 views). Then T13 (Robert's devices), T14.
+**Status:** 11/13 done (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22; T10 built 2026-12-22, its
+real-phone check rides with T13). **Start here:** T13 (Robert's devices), then T14. No route overflows at any width.
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -211,7 +211,7 @@ Rules for parallel sessions:
 - guard: sweep as the GM and as the player (what a player sees differs, so both matter); shrink the baseline
 - done: the GM can create and link world content on a phone; a player can browse everything shared with them
 
-## T10 — The location map on touch  ⬜
+## T10 — The location map on touch  ✅ built 2026-12-22 (Robert's phone check goes with T13)
 - deps: T9
 - scope: `locations/pages/LocationDetail.jsx` map viewer: mouse events → pointer events; pinch to zoom; drag to pan;
   tap to place and select pins; pin popups that fit a phone; Explore mode
@@ -221,6 +221,13 @@ Rules for parallel sessions:
     the viewer's `h-[calc(100vh-300px)]` also wants `dvh`.
 - guard: LocationDetail tests firing pointer events (pan, pin placement) + the sweep
 - done: on Robert's phone and on a tablet, the GM can pan, zoom and place a pin, and a player can explore the map
+- **Built (2026-12-22):** below `md` the strip is a thumbnail row above a full-width map (`75dvh`; Explore
+  `100dvh-90px`); `md`+ keeps the column. The viewport is `touch-none`: one finger pans, two pinch-zoom around their
+  midpoint, a pinch never drops a pin; the wheel now zooms toward the cursor too. Edge pins' popups open inward; popup
+  buttons grow on `pointer-coarse`; the map's name takes its own row on a phone. **Robert, on the screenshots: "on a phone that would be tiny"** — a wide map at 100% was a thin strip, so a phone now opens it filling the box's height (centred; Reset refits). Verified in Chromium with emulated
+  touch (CDP): a 4× finger spread → 400%, a drag pans, the page itself never zooms, a tap on empty map opens Add Pin.
+  Sweep of `locations`: no overflow at any width (the old "Explore Map" overflow is gone). Pointer events were already
+  in place for the mouse drag (T9/demo prep), so "mouse → pointer events" needed no change.
 
 ## T11 — (folded into T4, 2026-12-22)  ✅ done with T4
 The 6 hover-only controls: SpellList, CharacterList, CampaignItemsTab, CampaignSpellsTab, LocationDetail and
@@ -254,6 +261,14 @@ those controls can be reached by tapping.
 
 ## Findings
 (Filled in from T1's screenshot review and T13's device pass.)
+
+### After T10 (Robert, 2026-12-22): the Locations page on a phone is "better, but still rough"
+"We may need a whole new design specifically for the phone for locations. We can finish out the tickets and decide what to
+do later." Deferred until after T13/T14. What reads rough on a phone today is the map inside the location card, inside
+the page: tab chips, a thumbnail row, a toolbar and the pin chips all stack above and below a box that is only part of
+the screen. A phone-specific design would cut against "one component, phone-first", so it needs a `/grill` first.
+Options to weigh then: a map-first phone layout (the map is the page; tabs and details move to a bottom sheet), or a
+true full-screen Explore overlay.
 
 ### T1 first sweep (2026-12-22, slot 0, before any fix)
 620 views (51 routes × the roles that can open them × 4 widths, every tab of the character, NPC, organization and
