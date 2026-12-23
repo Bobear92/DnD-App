@@ -101,4 +101,11 @@ describe('MainLayout — breakpoints', () => {
     expect(screen.getByRole('button', { name: 'Open menu' })).toHaveClass('w-10', 'h-10');
     expect(screen.getByRole('button', { name: 'Account menu' })).toHaveClass('h-10');
   });
+
+  it('leaves room below the page to scroll its last button clear of the floating Feedback button (T6)', () => {
+    renderLayout();
+    const main = screen.getByTestId('main-scroll');
+    expect(main.tagName).toBe('MAIN');
+    expect(main).toHaveClass('overflow-auto', 'pb-16');
+  });
 });

@@ -20,6 +20,13 @@ function Harness({ onChange = () => {}, ...props }) {
 const openPicker = () => fireEvent.click(screen.getByRole('combobox', { name: 'Event' }));
 
 describe('SearchSelect', () => {
+  it('drops its list into the flow inside a dialog, which scrolls inside itself (responsive T6)', () => {
+    render(<Harness />);
+    openPicker();
+    const panel = screen.getByRole('listbox').parentElement;
+    expect(panel).toHaveClass('absolute', 'in-[[role=dialog]]:static');
+  });
+
   it('shows the placeholder and no list until opened', () => {
     render(<Harness />);
     expect(screen.getByText('Choose an event…')).toBeInTheDocument();

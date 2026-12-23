@@ -77,7 +77,9 @@ const MainLayout = ({ children }) => {
       </Sheet>
       <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
         <Header onLogout={handleLogout} onOpenMenu={() => setDrawerOpen(true)} />
-        <main className="flex-1 overflow-auto">
+        {/* pb-16: room to scroll the last row clear of the floating Feedback button (fixed bottom-right), which
+            otherwise sat on top of a page's final Next / Save button on a phone. */}
+        <main className="flex-1 overflow-auto pb-16" data-testid="main-scroll">
           {children}
         </main>
       </div>

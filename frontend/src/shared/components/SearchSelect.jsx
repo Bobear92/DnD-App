@@ -75,7 +75,9 @@ export default function SearchSelect({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1 w-full min-w-64 rounded-md border bg-popover text-popover-foreground shadow-md">
+        // Inside a dialog the list is in the flow (`in-[[role=dialog]]:static`): DialogContent scrolls inside itself
+        // (responsive T6), so an absolute list would be clipped at the dialog's bottom edge instead of growing it.
+        <div className="absolute z-50 mt-1 w-full min-w-64 rounded-md border bg-popover text-popover-foreground shadow-md in-[[role=dialog]]:static">
           <div className="flex items-center gap-2 border-b px-3">
             <Search className="h-4 w-4 text-muted-foreground shrink-0" />
             <input autoFocus value={query} placeholder="Search…" aria-label="Search"
