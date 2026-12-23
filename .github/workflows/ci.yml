@@ -84,3 +84,98 @@ jobs:
           alembic check
           python seed_feats.py
           python report_feat_effects.py --check
+
+  responsive:
+    # The responsive sweep (docs/systems/responsive.md, ticket T14): every route as the GM and the player at phone,
+    # tablet, laptop and monitor widths. A view that scrolls sideways, is cut off at the right edge, or has a phone
+    # text box under 16px fails the job. Same stack as `scripts/e2e-up.sh` (which is Windows-only), on its own
+    # *_e2e database: seed_e2e.py refuses any other name.
+    name: Responsive sweep (Playwright, every route × 4 widths)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      E2E_SLOT: '0'
+      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dnd_app_e2e
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dnd_app_e2e
+      SECRET_KEY: ci-e2e-secret
+      STORAGE_BACKEND: local
+      EMAIL_BACKEND: console
+      ADMIN_NOTIFY_EMAIL: ''
+      API_DOCS: 'false'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install backend
+        working-directory: backend
+        run: pip install -r requirements.txt
+      - name: Install frontend + Playwright Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build the e2e database (migrations, compendium, the e2e world)
+        working-directory: backend
+        run: |
+          python seed_e2e.py --ensure-db
+          alembic upgrade head
+          # seed_spells / seed_items download from dnd5eapi.co: retry, so a network blip is not a red build.
+          for s in seed_classes seed_spells seed_artificer_spells seed_phb_spells seed_feats seed_items seed_starting_items; do
+            echo "::group::$s"
+            ok=0
+            for attempt in 1 2 3; do
+              if python "$s.py"; then ok=1; break; fi
+              echo "$s failed (attempt $attempt); retrying in 15s"; sleep 15
+            done
+            echo "::endgroup::"
+            [ "$ok" = 1 ] || { echo "::error::$s failed 3 times"; exit 1; }
+          done
+          python seed_e2e.py
+      - name: Start the backend (:8001) and Vite (:5174)
+        run: |
+          LOGS="$GITHUB_WORKSPACE/frontend/e2e/screenshots/logs"; mkdir -p "$LOGS"
+          UPLOADS_DIR="$(cd backend && python -c 'import seed_e2e; print(seed_e2e.uploads_dir_for_slot(0))')"
+          (cd backend && UPLOADS_DIR="$UPLOADS_DIR" ALLOWED_ORIGINS=http://localhost:5174 \
+            nohup uvicorn main:app --port 8001 > "$LOGS/backend.log" 2>&1 &)
+          (cd frontend && VITE_API_URL=http://localhost:8001 \
+            nohup npx vite --port 5174 --strictPort > "$LOGS/vite.log" 2>&1 &)
+          for _ in $(seq 1 60); do
+            sleep 1
+            if curl -sf -o /dev/null http://localhost:8001/health && curl -sf -o /dev/null http://localhost:5174/; then
+              echo "e2e stack is up"; exit 0
+            fi
+          done
+          echo "::error::the e2e stack did not come up within 60s"
+          cat "$LOGS/backend.log" "$LOGS/vite.log"
+          exit 1
+      - name: Sweep (overflow or a phone text box under 16px fails the build)
+        working-directory: frontend
+        run: node e2e/sweep.mjs
+      - name: Upload screenshots + report.json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: responsive-sweep
+          path: frontend/e2e/screenshots/
+          retention-days: 14
+          if-no-files-found: warn

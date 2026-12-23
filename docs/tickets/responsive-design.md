@@ -260,8 +260,10 @@ those controls can be reached by tapping.
 - done: Robert signs off; the static baseline is as small as it can sensibly get (anything left carries a
   `responsive-ok` reason)
 
-## T14 — The sweep in CI  ⬜
+## T14 — The sweep in CI  🟨 built 2026-12-23, awaiting its first CI run
 - deps: T13
+- **Built:** the `responsive` job in `ci.yml` + `ciSweepJob.test.js` (docs/systems/responsive.md › In CI). Left: the
+  first real run on GitHub (green), and the done-check below on a throwaway PR (one `w-[600px]` box → red), then close.
 - scope: `.github/workflows/ci.yml` gets a job that brings up Postgres, runs `seed_e2e.py`, starts both servers, runs
   `sweep.mjs` (overflow is a hard fail) and uploads the screenshots as an artifact
 - guard: the CI job itself
