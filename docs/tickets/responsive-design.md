@@ -166,7 +166,7 @@ Rules for parallel sessions:
 - guard: sweep on these routes; shrink the static baseline for every file touched
 - done: no overflow at any width; a new user can register, accept an invite and pick a campaign on a phone
 
-## T6 — Character creation, level-up, rest, dialogs  ⬜
+## T6 — Character creation, level-up, rest, dialogs  ✅ done 2026-12-22
 - deps: T4; start once T7 is well underway or done (creation reuses the sheet components T7 changes)
 - scope: the character creation wizard, `LevelUpWizard.jsx`, the rest dialog, `TypeNameToConfirmDialog`,
   `VisibilityButton`/`RevealControl` pickers, `SearchSelect`; every `DialogContent` (15 × `max-w-lg`, 6 × `max-w-2xl`,
@@ -400,6 +400,34 @@ sideways; the problems were squeezing, visible only in the screenshots. Guard ba
 - Process note for parallel sessions: **never `git stash` in a worktree**: `refs/stash` is shared by all worktrees, and
   a T12 `stash pop` took T8's entry (and T8's took T12's). Restored with `git stash store` and an apply by hash. Use
   a commit or `git diff > patch` instead.
+
+### T6 (2026-12-22, slot 3)
+**Before (characters, settings, sessions + the 4 dialogs, phone + tablet, 122 views): 0 overflow.** The rest dialog's
+"3 selected" overflow from T2 was already gone (the characters header was fixed in T7). The real defects were ones a
+route visit never reaches, found by a throwaway touch-emulated Playwright script that created a Fighter through every
+step and then levelled the Barbarian 12 → 13, at 375 and 768:
+- **Creation step indicator scrolled the page sideways from step 2 on** (6 labelled steps ≈ 710px; the sweep only ever
+  saw step 1, which has no indicator). Below `lg` only the current step keeps its label (the others `sr-only
+  lg:not-sr-only`), shorter connectors, `flex-wrap` as fallback. The sweep now opens the Identity step too
+  (`views` on the create route), so this can't come back unseen.
+- **The floating Feedback button sat on top of the wizard's Next button** at the bottom of a phone page: a tap hit
+  Feedback instead (Playwright reported the interception). Fixed once for every page: `<main>` in `MainLayout` has
+  `pb-16`, so the last row scrolls clear of it.
+- **`dialog.jsx` (all ~40 dialogs at once):** a margin at a phone's sides (`w-[calc(100%-1rem)]`, rounded corners; it
+  was edge to edge), `max-h-[calc(100dvh-2rem)] overflow-y-auto` (never taller than the screen; call sites that set
+  their own `max-h`/`overflow` keep them, twMerge), close button 40px (`right-2 top-2 h-10 w-10`, focus ring only on
+  keyboard focus). No call site needed its own edit. `SearchSelect`'s list is in the flow inside a dialog
+  (`in-[[role=dialog]]:static`) so the dialog's own scrolling can't clip it (no SearchSelect is inside a dialog today;
+  the sharing picker's "Share with…" is a Radix Select in a portal, checked open at 375).
+- Creation page padding `p-4 sm:p-6`; racial ASI pickers 3 → 6 columns from `sm`; final-scores box 1 → 2 → 3 (`lg`; at
+  768 the sidebar leaves ~460px and 3 columns wrapped mid-line). Level-up HP cards stack on a phone, 3 across from `sm`.
+- Guard baseline 3 hits in 3 files → 1 in 1 (LevelUpWizard and CharacterCreate gone; TimelinePage left for T9).
+- **Full sweep after (632 views, 158 per width): phone 26, tablet 0, laptop 0, monitor 0.** All 26 phone failures are
+  known and on main, none in T6 scope: T8 encyclopedia (tab strip, class table, spell/item edit Save row: 8 views) and
+  T9 NPC/Locations headers + NPC detail tab list (18 views). Every dialog opened; the create Identity view passes.
+- Not seen (not in the e2e data or not reached): the level-up ASI/feat step and FeatPicker (the Barbarian's 13 has no
+  ASI), subclass and new-spells steps, Variant Human/Half-Elf choices on the Identity step. All use `DialogContent` or
+  the classes fixed above. Tap targets under 40px remain warnings (T13 / `button.jsx`).
 
 ### T7 (2026-12-22, slot 3)
 **Character routes: 0 overflowing views at all four widths, before and after** (216 views with the rest/level-up

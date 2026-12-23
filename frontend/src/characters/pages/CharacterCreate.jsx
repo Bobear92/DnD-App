@@ -506,14 +506,16 @@ function normalizeApiBg(bg) {
 
 function StepIndicator({ current, steps = ['Class', 'Overview', 'Identity', 'Features', 'Review'] }) {
   return (
-    <div className="flex items-center gap-2 text-sm">
+    // Phone-first: below lg only the current step keeps its label (six labelled steps need ~710px); the circles
+    // and the current label fit at 375px, and flex-wrap is the fallback if a label ever grows.
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm sm:gap-x-2" data-testid="step-indicator">
       {steps.map((label, i) => {
         const idx = i + 1;
         const done = idx < current;
         const active = idx === current;
         return (
           <React.Fragment key={label}>
-            {i > 0 && <div className="h-px w-6 bg-border" />}
+            {i > 0 && <div className="h-px w-3 bg-border sm:w-6" />}
             <div className={cn(
               'flex items-center gap-1.5',
               active && 'text-foreground font-semibold',
@@ -528,7 +530,7 @@ function StepIndicator({ current, steps = ['Class', 'Overview', 'Identity', 'Fea
               )}>
                 {done ? <Check className="w-3 h-3" /> : idx}
               </div>
-              {label}
+              <span className={cn(!active && 'sr-only lg:not-sr-only')}>{label}</span>
             </div>
           </React.Fragment>
         );
@@ -790,7 +792,7 @@ function RaceChoicesSection({ race, subrace, choices, onChange, knownLanguages =
             Ability Score Increases <span className="text-destructive">*</span>
           </Label>
           <p className="text-xs text-muted-foreground">Choose 2 different ability scores to each gain +1.</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
             {SCORE_KEYS.map(stat => {
               const selected = choices.half_elf_asi_stats?.includes(stat);
               const atLimit  = (choices.half_elf_asi_stats?.length ?? 0) >= 2 && !selected;
@@ -933,7 +935,7 @@ function RaceChoicesSection({ race, subrace, choices, onChange, knownLanguages =
             Ability Score Increases <span className="text-destructive">*</span>
           </Label>
           <p className="text-xs text-muted-foreground">Choose 2 different ability scores to each gain +1.</p>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
             {SCORE_KEYS.map(stat => {
               const selected = choices.human_variant_asi?.includes(stat);
               const atLimit  = (choices.human_variant_asi?.length ?? 0) >= 2 && !selected;
@@ -1840,7 +1842,7 @@ export default function CharacterCreate() {
 
   return (
     <MainLayout>
-      <div className="p-6 max-w-3xl mx-auto space-y-6">
+      <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
           <button onClick={handleBack} className="p-2 rounded hover:bg-muted" aria-label="Back">
@@ -2188,7 +2190,7 @@ export default function CharacterCreate() {
                           </span>
                         )}
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1">
                         {Object.entries(combinedRaceAsi).map(([stat, bonus]) => {
                           const base = form[stat] ?? 0;
                           const total = base + bonus;

@@ -2354,3 +2354,18 @@ describe('CharacterCreate', () => {
     });
   });
 });
+
+// Responsive T6: six labelled steps (~710px) ran past a phone's edge and scrolled the page sideways. Below lg only
+// the current step shows its label; the others keep it for screen readers. jsdom applies no CSS, so classes are pinned.
+describe('CharacterCreate — step indicator on a phone', () => {
+  it('shows only the current step label below lg, wraps as a fallback, and keeps every label readable', async () => {
+    renderCreate();
+    await selectClass('Fighter');
+    const indicator = screen.getByTestId('step-indicator');
+    expect(indicator).toHaveClass('flex-wrap');
+    const current = within(indicator).getByText('Identity');
+    expect(current).not.toHaveClass('sr-only');
+    const other = within(indicator).getByText('Overview');
+    expect(other).toHaveClass('sr-only', 'lg:not-sr-only');
+  });
+});

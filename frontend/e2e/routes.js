@@ -27,7 +27,11 @@ export const ROUTES = [
   { path: '/campaigns', as: BOTH },
   { path: '/campaigns/:campaignId/dashboard', as: BOTH },
   { path: '/campaigns/:campaignId/characters', as: BOTH },
-  { path: '/campaigns/:campaignId/characters/create', as: BOTH },
+  {
+    path: '/campaigns/:campaignId/characters/create', as: BOTH,
+    // A plain visit shows only the class picker; the step indicator and the race/background grids start at Identity.
+    views: [{ name: 'identity', steps: [{ role: 'button', name: /^Fighter/ }, { testId: 'overview-next' }] }],
+  },
   { path: '/campaigns/:campaignId/characters/:characterId', as: BOTH, characters: CHARACTERS, tabs: true },
   { path: '/campaigns/:campaignId/locations', as: BOTH },
   { path: '/campaigns/:campaignId/locations/:locationId', as: BOTH },
