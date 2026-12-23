@@ -1,7 +1,7 @@
 # Responsive design
 
-Every page and dialog works fully, for a GM and for a player, on a **phone (375px), a tablet (768px), a laptop (1280px)
-and a big monitor (1920px)**. Players use every kind of device and any player can also be a GM, so "readable on a
+Every page and dialog works fully, for a GM and for a player, on **every device class: a phone (360px, either way up), a
+tablet (768px), a laptop (1280px) and a big monitor (1920px), in Chrome, Safari and Firefox**. Players use every kind of device and any player can also be a GM, so "readable on a
 phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 [docs/tickets/responsive-design.md](../tickets/responsive-design.md).
 
@@ -9,7 +9,7 @@ phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 
 - **One component, phone-first.** Tailwind's unprefixed classes are the phone layout; `sm:` / `md:` / `lg:` / `xl:`
   add width. Never a second "mobile version" of a component — two versions drift, one cannot.
-- **The sweep is the gate:** no view may scroll sideways, or be cut off at the right edge, at any of the four widths.
+- **The sweep is the gate:** no view may scroll sideways, or be cut off at the right edge, on any device in `WIDTHS`, in any engine.
 - **A wide data table may scroll sideways inside its own box, never the page** (Robert, 2026-12-22): wrap it in an
   `overflow-x-auto` box marked `data-scroll-x="<reason>"` and the sweep accepts that box. The page document scrolling
   sideways, or anything sticking out of the page outside a marked box, still fails. Only for genuine tables and
@@ -62,11 +62,34 @@ not count.
 The guard is a heuristic: "the same element" is approximated by the same source line, and it cannot see a long word,
 a wide table or a button row. That is what the sweep is for.
 
+## Devices — validated automatically, not by hand
+
+**Future development is validated by CI, not by device passes** (Robert, 2026-12-23: "make sure this is not how we
+are planning to validate"). Every push to `main` and every PR runs the sweep on every device class × every engine:
+
+| `WIDTHS` row | Size | Stands in for | Checks |
+|---|---|---|---|
+| `phone` | 360×780, touch, mobile | every phone: many Androids are 360; the Pixel (412) and iPhones (375–440) are wider | overflow, 16px text boxes, tap targets |
+| `phone-landscape` | 844×390, touch, mobile | any phone turned sideways: the `md` layout (desktop sidebar) on a short screen | same |
+| `tablet` | 768×1024, touch | iPad / Android tablet portrait | same |
+| `laptop`, `monitor` | 1280×800, 1920×1080 | mouse | overflow |
+
+| Engine | Stands in for |
+|---|---|
+| `chromium` (isMobile on phones) | Chrome on Android — the Pixel |
+| `webkit` | Safari — iPhone and iPad (no isMobile: Windows-scale quirk, below) |
+| `firefox` | Firefox, desktop and Android |
+
+A new device class is ONE row in `WIDTHS` (`touch` / `mobile` flags drive every check), guarded by
+`responsiveRoutes.test.js`. **What emulation cannot see** — a real on-screen keyboard covering a field, gesture feel and
+scroll momentum, a Safari bug that only the shipping iOS build has, performance on a slow phone — is a short manual
+look on a real phone before a `/release` with big UI changes, not on every change.
+
 ## The sweep
 
 `/responsive-check` (`.claude/commands/responsive-check.md`): Playwright against its own e2e stack
 (`E2E_SLOT=N bash scripts/e2e-up.sh` — database `dnd_app_e2e[_N]`, never the dev DB), every route in
-`e2e/routes.js` as GM, player and logged out, at the four widths, every tab of the tabbed pages, and the dialogs a
+`e2e/routes.js` as GM, player and logged out, on every device in `WIDTHS`, every tab of the tabbed pages, and the dialogs a
 route visit never opens. Exit 1 = a view overflows; tap targets under 40px are warnings. Phone and tablet are emulated touch devices (`pointer-coarse:` styles apply); a tall full-page screenshot turns Chromium's touch emulation off, so the sweep turns it back on after every shot. Read the phone and tablet
 screenshots for what it cannot measure (squashed fields, overlapping labels). Details of the files are in
 [frontend-map.md](../frontend-map.md#responsive-sweep-e2e).
@@ -81,18 +104,26 @@ WebKit on Windows has three display-scale quirks the sweep works around (at 125%
 placeholder in WebKit screenshots** — Chromium wraps them correctly and real Safari has no OS scale, so ignore it.
 The scroller check skips textareas (they wrap and never scroll sideways; a too-wide one still shows as sticking out).
 
-**Text boxes under 16px on a phone fail the sweep** (every engine): iPhone Safari zooms the whole page in when one is
-tapped and does not zoom back. ~140 call sites pass `text-sm`/`text-xs` to Input/Textarea, so the fix is ONE unlayered
-rule at the end of `src/index.css` (16px below `md` for inputs, textareas, selects and `contenteditable`); it must stay
+**Text boxes under 16px on a touchscreen fail the sweep** (every engine, phone either way up and tablet): iPhone and
+iPad Safari zoom the whole page in when one is tapped and do not zoom back. ~140 call sites pass `text-sm`/`text-xs` to Input/Textarea, so the fix is ONE unlayered
+rule at the end of `src/index.css` (16px below `md` OR on `pointer: coarse` — a phone sideways is wider than `md` — for inputs, textareas, selects and `contenteditable`); it must stay
 outside any `@layer` or Tailwind's utilities beat it (`iosInputZoom.test.js`). Don't fix a page's text box by hand.
+
+**Tap targets: 40px on a touchscreen, set in the SHARED components** (Robert's call, 2026-12-23). `Button`, `Input`,
+`SelectTrigger`, `TabsTrigger` (+ `TabsList` `min-h-12`) and the sidebar links carry `pointer-coarse:min-h-10` (Button
+also `min-w-10`), so mouse layouts are untouched. `min-*`, never `h-*`: a call site that shrinks a control (`h-7 w-7`,
+a wrapping `h-auto` tab list) keeps its own height class and the minimum still wins on touch, and tailwind-merge keeps
+both. A hand-rolled icon button gets `pointer-coarse:p-3` for a 16px icon, `p-2.5` for a 20px one. Guarded by
+`touchTargets.test.jsx`. The rest (~1,300 warnings, ~60 hand-written controls: inline text links, chips, the Inspiration
+−/+) stay WARNINGS, not failures; fix one when you are in its file anyway.
 
 `/ship-it` runs it (Step 3c) on the routes a UI branch touched and shows Robert the phone screenshots before the commit.
 
-**In CI (T14)** — the `responsive` job in `.github/workflows/ci.yml` runs the FULL sweep (Chromium, every route × 4
-widths × GM/player, the dialogs) on every push to `main`/`production` and every PR; exit 1 fails the build. It rebuilds
+**In CI (T14)** — the `responsive` job in `.github/workflows/ci.yml` runs the FULL sweep (a matrix of chromium, webkit
+and firefox, `fail-fast: false`; every route × every device × GM/player, the dialogs) on every push to `main`/`production` and every PR; exit 1 fails the build. It rebuilds
 what `scripts/e2e-up.sh` does (that script is Windows-only) as workflow steps: Postgres service → `dnd_app_e2e` via
 `E2E_DATABASE_URL` (seed_e2e.py's refusal still applies) → `alembic upgrade head` → the compendium seeds (`seed_spells`
 and `seed_items` download from dnd5eapi.co, so each seed is retried 3×) → `seed_e2e.py` → uvicorn :8001 + Vite :5174.
-Screenshots, `report.json` and the two server logs upload as the `responsive-sweep` artifact **even on failure** — open
-it from the run's Summary page to see what overflowed. WebKit/Firefox stay local (`--engine`). The job is pinned to `ubuntu-24.04`: `ubuntu-latest` moved to 26.04, where Playwright 1.60 cannot install Chromium. Guarded by
+Screenshots, `report.json` and the two server logs upload as the `responsive-sweep-<engine>` artifact **even on failure** — open
+it from the run's Summary page to see what overflowed. The job is pinned to `ubuntu-24.04`: `ubuntu-latest` moved to 26.04, where Playwright 1.60 cannot install Chromium. Guarded by
 `src/test/ciSweepJob.test.js` (the job exists, runs the unfiltered sweep, can't `continue-on-error`, uploads `always()`).

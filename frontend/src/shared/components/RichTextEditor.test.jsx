@@ -127,7 +127,7 @@ describe('RichTextEditor — phone and touch', () => {
   it('wraps the toolbar and enlarges its buttons on a coarse pointer', () => {
     render(<RichTextEditor content="" onChange={vi.fn()} />);
     expect(screen.getByTestId('rich-text-toolbar')).toHaveClass('flex-wrap');
-    expect(screen.getByTitle('Bold')).toHaveClass('p-1.5', 'pointer-coarse:p-2.5');
+    expect(screen.getByTitle('Bold')).toHaveClass('p-1.5', 'pointer-coarse:p-3');  // 16px icon + p-3 = 40px (p-2.5 was 36)
   });
 
   it('breaks long words in the read-only view instead of overflowing', () => {

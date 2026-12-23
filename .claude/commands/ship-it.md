@@ -93,7 +93,7 @@ non-test `frontend/src/**/*.jsx` (or a `.js` holding class strings, like `shared
 2. Run `/responsive-check <those route filters>` (its own e2e stack and `E2E_SLOT`, never the dev servers/DB).
 3. **Any overflowing view blocks the ship** — fix it (or, if it is owned by a later responsive ticket and was
    already failing on `main`, say so and list it), then re-sweep.
-4. **Show Robert the phone (375px) screenshots** of the touched routes — Read each PNG and give him the paths —
+4. **Show Robert the phone (360px) screenshots** of the touched routes — Read each PNG and give him the paths —
    and get his OK before Step 6. Tablet shots: read them yourself, mention anything wrong.
 5. Stop the stack (`--down`). State "responsive: N views swept, 0 overflow, phone shots shown".
 

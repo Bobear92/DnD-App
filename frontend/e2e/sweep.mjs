@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // The responsive sweep (docs/tickets/responsive-design.md T1): visits every route in e2e/routes.js as the GM and as
-// the player at phone, tablet, laptop and monitor widths, opens the DIALOGS, and
+// the player on every device in WIDTHS (phone, phone-landscape, tablet, laptop, monitor), opens the DIALOGS, and
 //   FAILS on horizontal overflow: the page, or a page-sized scroller inside it, scrolls sideways, or content is CUT
 //         OFF at the right edge (a clipping ancestor hides it, so it cannot even be scrolled to);
-//   FAILS on a text box under 16px on a phone (iPhone Safari zooms the whole page in when one is tapped);
-//   WARNS on tap targets under 40px (phone and tablet only), page errors, and dialogs that would not open;
+//   FAILS on a text box under 16px on a touchscreen (phone either way up, tablet) (iPhone Safari zooms the whole page in when one is tapped);
+//   WARNS on tap targets under 40px (touch devices only), page errors, and dialogs that would not open;
 //   saves a screenshot of every visit to e2e/screenshots/slot-N/<width>/<who>/<page>.png (gitignored).
 //
 // Runs against the e2e stack, never the dev servers: start it with `bash scripts/e2e-up.sh` (same E2E_SLOT).
@@ -26,7 +26,6 @@ import { ROUTES, DIALOGS, WIDTHS, expandRoute, fillPath } from './routes.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIN_TAP = 40;
-const TOUCH_WIDTHS = new Set(['phone', 'tablet']);
 
 // ── Arguments ───────────────────────────────────────────────────────────────
 const args = process.argv.slice(2);
@@ -215,7 +214,7 @@ const problems = { overflow: [], zoom: [], warnings: [] };
 const touchCdp = new WeakMap(); // page → its CDP session, on touch widths only
 
 async function check(page, { who, width, name, url }) {
-  const m = await page.evaluate(measure, { minTap: MIN_TAP, checkTaps: TOUCH_WIDTHS.has(width.name), checkZoom: width.name === 'phone' });
+  const m = await page.evaluate(measure, { minTap: MIN_TAP, checkTaps: !!width.touch, checkZoom: !!width.touch });
   const shot = path.join(SHOTS, width.name, who, `${name}.png`);
   fs.mkdirSync(path.dirname(shot), { recursive: true });
   await page.evaluate(unclip).catch(() => {});
@@ -340,12 +339,12 @@ await Promise.all(widths.map(async (width) => {
     if (whoFilter && !whoFilter.includes(who)) continue;
     const ctx = await browser.newContext({
       viewport: { width: Math.round(width.width * osScale), height: Math.round(width.height * osScale) },
-      hasTouch: TOUCH_WIDTHS.has(width.name),
-      isMobile: width.name === 'phone' && engine === 'chromium', // Firefox has none; WebKit's is broken (above)
+      hasTouch: !!width.touch,
+      isMobile: !!width.mobile && engine === 'chromium', // Firefox has none; WebKit's is broken (above)
       ...(who === 'anon' ? {} : { storageState: states[who] }),
     });
     const page = await ctx.newPage();
-    if (engine === 'chromium' && TOUCH_WIDTHS.has(width.name)) touchCdp.set(page, await ctx.newCDPSession(page));
+    if (engine === 'chromium' && width.touch) touchCdp.set(page, await ctx.newCDPSession(page));
     for (const route of ROUTES) {
       if (!wanted(route) || !roles(route.as).includes(who)) continue;
       for (const visit of expandRoute(route, fx)) {
@@ -390,7 +389,7 @@ if (smallTapPages.length) {
   console.log(`\nWARN: ${total} tap target(s) under ${MIN_TAP}px across ${smallTapPages.length} touch-width view(s) (details in report.json)`);
 }
 if (problems.zoom.length) {
-  console.log(`\nZOOM: ${problems.zoom.length} phone view(s) have a text box under 16px (an iPhone zooms in when one is tapped)`);
+  console.log(`\nZOOM: ${problems.zoom.length} touch view(s) have a text box under 16px (an iPhone/iPad zooms in when one is tapped)`);
   for (const r of problems.zoom) console.log(`  ${r.who.padEnd(6)} ${r.name}  -> ${r.zoomInputs[0].slice(0, 100)}`);
 }
 for (const w of problems.warnings) console.log(`WARN: ${w}`);
