@@ -23,7 +23,8 @@ Moved out of CLAUDE.md on 2026-11-23: what is genuinely missing or deferred. Des
 
 
 ### Elsewhere in the app
-- **Responsive design** (Robert, 2026-12-21) — the app has only been checked on a desktop monitor; every page must work on phones, tablets and big monitors. → `docs/tickets/responsive-design.md`
+- **Responsive design** (Robert, 2026-12-21) — the app has only been checked on a desktop monitor; every page must work on phones, tablets and big monitors. 10/13 done 2026-12-22; left: T10 (location map on touch), T13 (Robert's devices), T14 (sweep in CI). → `docs/tickets/responsive-design.md`
+- **Found in responsive wave 3, not layout** (2026-12-22, details in the ticket's "Wave 3 close-out"): the e2e calendar has 24 months (1–12 twice) — check the real create-calendar path doesn't double a GM's months; the Items tab says "No weapons equipped" while Hands shows a Longsword (seed or a real panel mismatch); a player can open the spell/item edit pages and sees Save/Delete (backend refuses the save).
 - **Move Robert's Yaara demo world to production** (Robert, 2026-12-21) — after the January demo, so the local demo work isn't redone by hand. Prod holds only test data, so the likely route is restoring the whole local DB (`pg_dump`) plus `backend/uploads/` into prod (uploads → R2) rather than writing a seed script; check migration heads match first.
 - **Organizations** (Robert, 2026-12-18) — a page for councils, resistance groups, guilds, with members, places and events. The page, sharing, history (T1) and members (T2), places and events (T3) are shipped to `main`; what Robert finds in his demo is next (T4) → `docs/tickets/organizations.md`.
 - **Link an event from a location's Timeline tab** (Robert, 2026-12-17) — the tab only lists events; the link is made from the event on the Timeline page. Offered, not decided.

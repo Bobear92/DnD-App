@@ -11,7 +11,8 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 4/13 done (T11 folded into T4). **Start here:** wave 3 (T5, T7, T8, T9, T12).
+**Status:** 10/13 done (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22). **Start here:** T10, the location
+map on touch (the only route still overflowing: "Explore Map" at 375px, 8 views). Then T13 (Robert's devices), T14.
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -31,6 +32,13 @@ Rules for parallel sessions:
 - **Files expected to conflict**, all fixed by a rebase: the guard baseline (regenerate it), `e2e/routes.js`,
   `seed_e2e.py`, `docs/frontend-map.md`, this file's status lines, `docs/sessions/INDEX.md`. Ship one ticket at a
   time; the next rebases onto `main` before its `/ship-it`.
+- **Never `git stash` in a worktree** (added after wave 3): `refs/stash` is shared by every worktree of the repo, and two
+  agents stashing for a before-sweep each popped the other's work. For a before-state, commit WIP or `git diff > file`.
+- **A worktree needs `backend/.env` copied and `backend/venv` linked** (both gitignored; `e2e-up.sh` needs them):
+  `cmd //c "mklink /J <wt>\backend\venv dnd-app\backend\venv"`. Remove the link with `cmd //c "rmdir <wt>\backend\venv"`
+  BEFORE `git worktree remove --force`, so the removal cannot delete through it into the main venv.
+- **Under load, `branchGuards.test.js` and `Login.test.jsx` time out** (5 s, git-spawning / heavy render) when several
+  sweeps run at once. Re-run the two files alone; the suite was green each time.
 
 ## Agreed (grill GO, 2026-12-21)
 - **One component, phone-first.** Tailwind's default classes are the phone layout and `md:` / `lg:` / `xl:` add width.
@@ -483,3 +491,24 @@ tablet, laptop, monitor. Guard baseline 8 hits in 6 files → 7 in 5 (TimelinePa
   create/link forms opened (click-into states, T12's `views`), and a player with `can_edit` (Edit/Delete in the headers).
 - Seed oddity (backend, not fixed): the e2e calendar has 24 months, 1–12 twice (the calendar POST makes 12 default
   months and `seed_e2e.py` adds 12 named ones with the same `order_index`).
+
+### Wave 3 close-out (2026-12-22, orchestrated with parallel agents)
+Six tickets shipped from one session, each agent in its own worktree and slot, reviewed and shipped one at a time:
+T5 (79c6313), T12 (bc2f5f8), T7 (6ee6e57), T9 (0adc674), T8 (77eeb9e + d3b5e77), T6 (40cc721).
+- **Full sweep after T6, phone + tablet, 344 views: 8 overflow, all T10's** ("Explore Map" on every locations route at
+  375px). Tablet 0; laptop and monitor 0 in T6's run. **Static guard baseline: 0 hits** (from 8 at T4).
+- **Robert's decisions:** wide data tables scroll inside a box marked `data-scroll-x` (option A, T8); `useMediaQuery`
+  kept, for layout code no class can reach, never styling (T9); touch-only sizing via `pointer-coarse:` is the pattern
+  (T7, T12); `pb-16` on `<main>` stays (room for the Feedback button, T6); the Use control dropping under its text on a
+  phone and the character card's control bar at every width are fine (T7).
+- **For T13:** raise small buttons once in the shared `components/ui/button.jsx` (Robert, 2026-12-22) — ~1,000 tap-target
+  warnings are mostly `size="sm"` buttons; T5 deleted `Login.css`'s global `html, body { overflow-x: hidden }`, so an
+  unfixed page now scrolls sideways on a real device instead of clipping; the level-up ASI/feat, subclass and new-spells
+  steps were not reachable with the e2e data.
+- **Loose ends found, not layout (not fixed):**
+  - the calendar's 24 months (above, T9) — check whether the real "create calendar" path doubles a GM's months too;
+  - the e2e Fighter's Items tab says "No weapons equipped" / "Unarmored" while its Hands card shows a Longsword and a
+    Shield — probably the seed sets hands without `equipped`, possibly a real mismatch between the two panels;
+  - a player can open `/encyclopedia/spells/:id` and `/items/:category/:id` and sees the GM's edit form (the backend
+    refuses the save) — suggested as its own session;
+  - the e2e seed has no feedback report and no session `music_url`, so the sweep never sees those with content.

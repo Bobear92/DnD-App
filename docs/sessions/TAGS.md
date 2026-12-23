@@ -29,6 +29,7 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `consolidation` — merging duplicated code/tables into a shared mechanism
 - `docs` — documentation, CLAUDE.md, retros, plans
 - `tooling` — hooks, skills, commands, scripts, CI
+- `parallel-agents` — tickets run by subagents in separate git worktrees, orchestrated and shipped from one session
 
 ## Mechanisms (shared tables and modules)
 
