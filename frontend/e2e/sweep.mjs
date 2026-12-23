@@ -3,6 +3,7 @@
 // the player at phone, tablet, laptop and monitor widths, opens the DIALOGS, and
 //   FAILS on horizontal overflow: the page, or a page-sized scroller inside it, scrolls sideways, or content is CUT
 //         OFF at the right edge (a clipping ancestor hides it, so it cannot even be scrolled to);
+//   FAILS on a text box under 16px on a phone (iPhone Safari zooms the whole page in when one is tapped);
 //   WARNS on tap targets under 40px (phone and tablet only), page errors, and dialogs that would not open;
 //   saves a screenshot of every visit to e2e/screenshots/slot-N/<width>/<who>/<page>.png (gitignored).
 //
@@ -12,10 +13,12 @@
 //   node e2e/sweep.mjs --only characters,npcs  # routes whose path contains any of these
 //   node e2e/sweep.mjs --only =/campaigns      # a leading = matches the whole path exactly (/campaigns alone)
 //   node e2e/sweep.mjs --widths phone,tablet --as player --no-dialogs
+//   node e2e/sweep.mjs --engine webkit         # Safari's engine (iPhone/iPad stand-in); also firefox. Default chromium
+//                                              # (Chrome on Android). Non-Chromium shots go to slot-N-<engine>/.
 //
 // Exit code 1 when anything overflows, so it can gate (/ship-it, and CI in T14). A report is written beside the
 // screenshots as report.json.
-import { chromium } from 'playwright';
+import * as playwright from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +40,8 @@ const only = opt('only')?.split(',').map((s) => s.trim()).filter(Boolean);
 const widths = opt('widths') ? WIDTHS.filter((w) => opt('widths').split(',').includes(w.name)) : WIDTHS;
 const whoFilter = opt('as')?.split(',');
 const withDialogs = !args.includes('--no-dialogs');
+const engine = opt('engine') ?? 'chromium';
+if (!['chromium', 'webkit', 'firefox'].includes(engine)) throw new Error(`bad engine: ${engine}`);
 const BASE = `http://localhost:${5174 + 10 * slot}`;
 
 const fixturePath = path.join(HERE, `fixture.slot-${slot}.json`);
@@ -45,7 +50,7 @@ if (!fs.existsSync(fixturePath)) {
   process.exit(2);
 }
 const fx = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
-const SHOTS = path.join(HERE, 'screenshots', `slot-${slot}`);
+const SHOTS = path.join(HERE, 'screenshots', engine === 'chromium' ? `slot-${slot}` : `slot-${slot}-${engine}`);
 
 const slug = (s) => s.replace(/^\//, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'root';
 const matches = (p, o) => (o.startsWith('=') ? p === o.slice(1) : p.includes(o));
@@ -57,7 +62,7 @@ const roles = (as) => as.filter((r) => !whoFilter || whoFilter.includes(r));
 // wide does (the app shell scrolls its <main>, not the document). Small sideways scrollers (a tab strip made to
 // scroll on purpose) and boxes marked `data-scroll-x` (a wide data table) are not overflow. The offenders are the
 // elements sticking out past the right edge.
-function measure({ minTap, checkTaps }) {
+function measure({ minTap, checkTaps, checkZoom }) {
   const vw = window.innerWidth;
   const doc = document.documentElement;
   const scrollers = [];
@@ -78,6 +83,9 @@ function measure({ minTap, checkTaps }) {
     const s = getComputedStyle(el);
     if (!['auto', 'scroll'].includes(s.overflowX)) continue;
     if (el.clientWidth < vw / 2 || marked(el)) continue;
+    // A textarea wraps its text, so it never scrolls sideways (WebKit on a scaled Windows screen still reports its
+    // scrollWidth in device pixels). One that is itself too wide is still caught below, as sticking out.
+    if (el.tagName === 'TEXTAREA') continue;
     if (el.scrollWidth > el.clientWidth + 1) {
       scrollers.push({ what: describe(el), scrollWidth: el.scrollWidth, width: el.clientWidth });
     }
@@ -123,8 +131,19 @@ function measure({ minTap, checkTaps }) {
       if (r.width < minTap || r.height < minTap) smallTaps.push(`${describe(el)} ${Math.round(r.width)}×${Math.round(r.height)}`);
     }
   }
+  // iPhone Safari zooms the page in when a text box under 16px gets focus, and does not zoom back out.
+  const zoomInputs = [];
+  if (checkZoom) {
+    const sel = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]), select, textarea, [contenteditable=true]';
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      if (size < 16) zoomInputs.push(`${describe(el)} ${size}px`);
+    }
+  }
   const text = (document.body.innerText || '').trim();
-  return { scrollers, offenders, cutOff, smallTaps, blank: text.length === 0, notFound: /\b404\b|not found/i.test(text.slice(0, 200)) };
+  return { scrollers, offenders, cutOff, smallTaps, zoomInputs, blank: text.length === 0, notFound: /\b404\b|not found/i.test(text.slice(0, 200)) };
 }
 
 // Runs in the browser: does the open dialog fit inside the viewport?
@@ -191,16 +210,26 @@ async function settle(page) {
 
 // ── One visit ───────────────────────────────────────────────────────────────
 const results = [];
-const problems = { overflow: [], warnings: [] };
+const problems = { overflow: [], zoom: [], warnings: [] };
 
 const touchCdp = new WeakMap(); // page → its CDP session, on touch widths only
 
 async function check(page, { who, width, name, url }) {
-  const m = await page.evaluate(measure, { minTap: MIN_TAP, checkTaps: TOUCH_WIDTHS.has(width.name) });
+  const m = await page.evaluate(measure, { minTap: MIN_TAP, checkTaps: TOUCH_WIDTHS.has(width.name), checkZoom: width.name === 'phone' });
   const shot = path.join(SHOTS, width.name, who, `${name}.png`);
   fs.mkdirSync(path.dirname(shot), { recursive: true });
   await page.evaluate(unclip).catch(() => {});
-  await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
+  if (engine === 'webkit') {
+    // WebKit's full-page capture crops to the unscaled width on a scaled Windows screen (osScale, below), so make the
+    // viewport as tall as the page and take an ordinary shot instead. Measuring is already done.
+    const vp = page.viewportSize();
+    const h = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
+    await page.setViewportSize({ width: vp.width, height: Math.max(vp.height, Math.min(Math.round(h * osScale), 16000)) });
+    await page.screenshot({ path: shot }).catch(() => {});
+    await page.setViewportSize(vp);
+  } else {
+    await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
+  }
   // A full-page shot of a page taller than the screen switches Chromium's touch emulation OFF for the rest of the
   // run: `(pointer: coarse)` stops matching, so every later phone/tablet view was measured and shot as if with a
   // mouse (touch-only controls like HOVER_REVEAL went missing). Turn it back on after every shot.
@@ -209,6 +238,7 @@ async function check(page, { who, width, name, url }) {
   const row = { who, width: width.name, name, url, screenshot: path.relative(HERE, shot), ...m };
   results.push(row);
   if (m.scrollers.length || m.cutOff.length) problems.overflow.push(row);
+  if (m.zoomInputs.length) problems.zoom.push(row);
   if (m.blank || m.notFound) problems.warnings.push(`${width.name} ${who} ${name}: page looks ${m.blank ? 'blank' : 'not found'}`);
   return row;
 }
@@ -289,7 +319,17 @@ async function openDialog(page, { who, width, dialog }) {
 const started = Date.now();
 // A full run starts clean; a filtered run (--only/--widths/--as) only overwrites its own screenshots.
 if (!only && !opt('widths') && !whoFilter) fs.rmSync(SHOTS, { recursive: true, force: true });
-const browser = await chromium.launch();
+const browser = await playwright[engine].launch();
+// WebKit on Windows multiplies the viewport by the OS display scale (at 125%, a 375px viewport lays out at 300 CSS px),
+// so measure that scale once and ask for a viewport that much bigger. Its isMobile mode then lays the page out at the
+// raw pixel size, so WebKit runs with touch but not isMobile (`pointer: coarse` still matches).
+const osScale = await (async () => {
+  if (engine !== 'webkit') return 1;
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+  const iw = await (await ctx.newPage()).evaluate(() => window.innerWidth);
+  await ctx.close();
+  return 1000 / iw;
+})();
 const states = {};
 for (const who of ['gm', 'player']) {
   if (!whoFilter || whoFilter.includes(who)) states[who] = await loginState(browser, who);
@@ -299,13 +339,13 @@ await Promise.all(widths.map(async (width) => {
   for (const who of ['anon', 'gm', 'player']) {
     if (whoFilter && !whoFilter.includes(who)) continue;
     const ctx = await browser.newContext({
-      viewport: { width: width.width, height: width.height },
+      viewport: { width: Math.round(width.width * osScale), height: Math.round(width.height * osScale) },
       hasTouch: TOUCH_WIDTHS.has(width.name),
-      isMobile: width.name === 'phone',
+      isMobile: width.name === 'phone' && engine === 'chromium', // Firefox has none; WebKit's is broken (above)
       ...(who === 'anon' ? {} : { storageState: states[who] }),
     });
     const page = await ctx.newPage();
-    if (TOUCH_WIDTHS.has(width.name)) touchCdp.set(page, await ctx.newCDPSession(page));
+    if (engine === 'chromium' && TOUCH_WIDTHS.has(width.name)) touchCdp.set(page, await ctx.newCDPSession(page));
     for (const route of ROUTES) {
       if (!wanted(route) || !roles(route.as).includes(who)) continue;
       for (const visit of expandRoute(route, fx)) {
@@ -333,7 +373,7 @@ const smallTapPages = results.filter((r) => r.smallTaps.length);
 fs.mkdirSync(SHOTS, { recursive: true });
 fs.writeFileSync(path.join(SHOTS, 'report.json'), JSON.stringify({ slot, base: BASE, results, problems }, null, 2));
 
-console.log(`\nSwept ${results.length} views (slot ${slot}, ${BASE}) in ${Math.round((Date.now() - started) / 1000)}s.`);
+console.log(`\nSwept ${results.length} views (${engine}, slot ${slot}, ${BASE}) in ${Math.round((Date.now() - started) / 1000)}s.`);
 console.log(`Screenshots: ${path.relative(process.cwd(), SHOTS)}`);
 if (problems.overflow.length) {
   console.log(`\nOVERFLOW: ${problems.overflow.length} view(s) scroll sideways or cut content off`);
@@ -349,6 +389,10 @@ if (smallTapPages.length) {
   const total = smallTapPages.reduce((n, r) => n + r.smallTaps.length, 0);
   console.log(`\nWARN: ${total} tap target(s) under ${MIN_TAP}px across ${smallTapPages.length} touch-width view(s) (details in report.json)`);
 }
+if (problems.zoom.length) {
+  console.log(`\nZOOM: ${problems.zoom.length} phone view(s) have a text box under 16px (an iPhone zooms in when one is tapped)`);
+  for (const r of problems.zoom) console.log(`  ${r.who.padEnd(6)} ${r.name}  -> ${r.zoomInputs[0].slice(0, 100)}`);
+}
 for (const w of problems.warnings) console.log(`WARN: ${w}`);
 if (!problems.overflow.length) console.log('\nNo view scrolls sideways or cuts content off.');
-process.exit(problems.overflow.length ? 1 : 0);
+process.exit(problems.overflow.length || problems.zoom.length ? 1 : 0);

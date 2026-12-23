@@ -28,13 +28,18 @@ runs: it kills every Python process, the e2e backends included.
 ## Step 3 — Run the sweep
 
 ```bash
-cd frontend && E2E_SLOT=<slot> node e2e/sweep.mjs [--only <filters>] [--widths phone,tablet] [--as gm|player] [--no-dialogs]
+cd frontend && E2E_SLOT=<slot> node e2e/sweep.mjs [--only <filters>] [--widths phone,tablet] [--as gm|player] [--no-dialogs] [--engine webkit|firefox]
 ```
 
+`--engine webkit` is Safari's engine (iPhone/iPad stand-in): run it too when a branch changes layout, text boxes or
+anything Safari-sensitive (`dvh`, `position: sticky`, touch). Its Windows quirks (textarea scrollbars in its shots) are
+in docs/systems/responsive.md.
+
 - **Exit 1 = a view overflows**: it scrolls sideways, or content is CUT OFF at the right edge. Each is listed with the
-  elements sticking out. This is the gate.
+  elements sticking out. This is the gate. **Also exit 1: a text box under 16px on a phone** (iPhone zooms in on tap;
+  fixed once, in `index.css` — never by hand on a page).
 - Warnings: tap targets under 40px (phone/tablet), page errors, dialogs that could not be opened, blank pages.
-- Screenshots: `frontend/e2e/screenshots/slot-<slot>/<width>/<gm|player|anon>/<page>.png`, report in `report.json`.
+- Screenshots (`slot-<slot>-<engine>/` for WebKit/Firefox): `frontend/e2e/screenshots/slot-<slot>/<width>/<gm|player|anon>/<page>.png`, report in `report.json`.
 
 ## Step 4 — Read the screenshots
 
