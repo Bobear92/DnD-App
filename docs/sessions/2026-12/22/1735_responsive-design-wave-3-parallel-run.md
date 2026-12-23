@@ -8,9 +8,9 @@ area: tooling
 tags: [build, parallel-agents, tooling, docs, responsive, e2e-sweep, responsive-guard, app-shell, character-create, level-up-wizard, character-list, action-economy, stats-tab, features-tab, encyclopedia, mechanics-page, campaign-tools, encounters, rich-text, search-select, organizations, campaign-settings, auth, user-rule]
 issues: []
 summary: Wave 3 (T5–T9, T12) shipped via 6 parallel worktree agents; only T10's map toolbar still overflows; guard baseline 0
-turns: 8
+turns: 10
 stepped_in: false
-last_uuid: e3f1cb92-5047-4980-b62b-d2ffea597d54
+last_uuid: 27684524-d76f-440b-948e-1a8de01fa93e
 ---
 
 # Responsive wave 3 with parallel agents
@@ -201,3 +201,44 @@ Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent p
 > The list bears that out: every session that ended in `/ship-it` has its summary (T1–T4, Organizations T4, the Player legends tickets, the Feedback button). Ten recent sessions have no summary, and those are the ones that never shipped: planning or setup sessions like "T3 setup", "T2", "Responsive UI across devices" and …
 
 **Commands run:** 1
+
+### 9. 2026-12-22 20:51
+
+**Robert:**
+> yes keep the space, ship T6 and close out
+
+**Claude:**
+> Wave 3 is finished: all six tickets (T5, T6, T7, T8, T9, T12) are on `main` and pushed. The close-out is done too, and `main` is at fa69ba4 with a clean working tree.
+> 
+> **Where the app stands**
+> - **Sweep:** I ran the whole app at phone and tablet widths, 344 views. Only 8 phone views still scroll sideways, all from the location map's "Explore Map" toolbar, which T10 owns. Tablet had none. T6's own run before its rebase had none at laptop or monitor either.
+> - **Static guard:** down from 8 hits to 0.
+> - **Tests:** all 4,470 pass, and the build succeeds.
+> - **Ticket status:** 10 of 13 done.
+> 
+> **What shipped**
+> 
+> | Ticket | Commit | Main change |
+> |---|---|---|
+> | T5 | 79c6313 | Small pages (login, campaigns, settings, members). The old login stylesheet is converted and deleted. |
+> | T12 | bc2f5f8 | Sessions, encounters and the note editor. The sweep can now click into a page state before checking it …
+
+**Files edited:** `../../../.claude/projects/c--Users-rober-Documents-Projects-dnd-app/memory/project_responsive_design.md`, `../../../.claude/projects/c--Users-rober-Documents-Projects-dnd-app/memory/feedback_parallel_worktree_agents.md` · **Commands run:** 15
+
+### 10. 2026-12-22 20:56
+
+**Robert:**
+> So in the new session is T10 is on its own
+
+**Claude:**
+> Yes. T10 runs on its own in the next session, and you don't need the orchestrator setup or subagents for it. It's one ticket that edits one main file, `LocationDetail.jsx`, so the plain workflow fits: branch from `main`, build, run `/responsive-check locations`, then `/ship-it`.
+> 
+> You could open this to start it:
+> 
+> > Start responsive T10 (location map on touch). Read docs/tickets/responsive-design.md (T10 and the Wave 3 close-out findings) and docs/systems/responsive.md first. Branch from main.
+> 
+> **What T10 covers:**
+> - the map's pan, zoom and pin placement switch from mouse events to pointer events, with pinch to zoom;
+> - tap to place and select pins, and pin popups that fit a phone;
+> - on a phone, the thumbnail strip moves above the map instead of beside it. That also fixes the last 8 overflowing "Explore Map" views.
+> - the viewer's height uses `dvh`, and it accounts for the 64px of bottom sp …
