@@ -83,6 +83,7 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `search-select` — the shared `SearchSelect` picker (choose one existing item from a list that can grow)
 - `responsive` — layout on phone/tablet/laptop/monitor widths (`docs/tickets/responsive-design.md`)
 - `e2e-sweep` — the Playwright viewport sweep and its stack (`frontend/e2e/`, `seed_e2e.py`, `scripts/e2e-up.sh`)
+- `ci` — the GitHub Actions workflow (`.github/workflows/ci.yml`) and its jobs/gates
 - `app-shell` — the layout every page sits in: `MainLayout`, `Sidebar` (and its phone drawer), `Header`
 
 ## Risk and backend
@@ -95,6 +96,7 @@ can see whether a problem is shrinking. Mark one only when it actually happened.
 - `data-safety` — protecting stored user data across deploys (migrations, backups, whole-blob writes)
 - `security` — authorization, visibility leaks, XSS, upload safety (security-reviewer findings and their fixes)
 - `auth` — login, registration, password reset, sessions/tokens, account emails
+- `flaky-test` — a test that passed locally but failed under CI load (async anchoring; `SLOW_MOCKS=1`)
 - `5e` — the session was specifically about 2014 rules
 - `2024` — the session was specifically about 2024 rules
 
