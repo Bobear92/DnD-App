@@ -10,6 +10,10 @@ phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 - **One component, phone-first.** Tailwind's unprefixed classes are the phone layout; `sm:` / `md:` / `lg:` / `xl:`
   add width. Never a second "mobile version" of a component — two versions drift, one cannot.
 - **The sweep is the gate:** no view may scroll sideways, or be cut off at the right edge, at any of the four widths.
+- **A wide data table may scroll sideways inside its own box, never the page** (Robert, 2026-12-22): wrap it in an
+  `overflow-x-auto` box marked `data-scroll-x="<reason>"` and the sweep accepts that box. The page document scrolling
+  sideways, or anything sticking out of the page outside a marked box, still fails. Only for genuine tables, never as
+  a way to silence a layout bug.
 - **Fix through the shared pieces** below rather than by hand in each file.
 - **A touchscreen has no hover.** Anything revealed on hover must also be reachable by a tap.
 
@@ -25,10 +29,11 @@ phone, edit on a desktop" is not enough (Robert, 2026-12-21). The worklist is
 | Mechanics page shell | `encyclopedia/components/MechanicsPage.jsx` | every Encyclopedia mechanics page: `MechanicsPage` + `Section` + `EditionToggle`. Header and body share one centred `max-w-3xl` column (a readable line length on a monitor) with `px-4` on a phone, `px-6` from `sm`; header actions drop under the title on a phone. `ReferencePageHeader` is the header alone for the class / subclass / maneuvers pages |
 | Character-sheet tab bar | `CharacterDetail.jsx` | wraps into rows below `lg`, an equal-width grid from `lg`. A page-wide sideways-scrolling strip counts as overflow, so wrap instead |
 
-**Wide data tables** (the class progression table: a full caster has 9 slot columns) scroll inside their own
-`overflow-x-auto` box on a phone or tablet when they cannot fit; the page itself never scrolls sideways. The sweep
-currently counts any sideways scroller wider than half the screen as overflow, so such a table would fail it (the
-fixture's Fighter fits; Wizard, Bard, Sorcerer… do not on a phone). Open question for Robert (T8).
+**Wide data tables:** the class progression table (`ClassOverview`, marked `data-scroll-x="class progression
+table"`) fits every class from 1280px, but a full caster's is wider than a phone or a tablet's content column
+(Sorcerer 654px, Bard 611, Wizard 553 in 341 on a phone), so there it scrolls inside its box. The sweep visits the
+class page for the fixture's Fighter AND for Sorcerer (`variants` in `e2e/routes.js`), so the marked box is really
+exercised: without the marker the Sorcerer views fail at phone and tablet.
 
 ## The static guard (a ratchet)
 

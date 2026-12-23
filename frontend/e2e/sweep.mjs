@@ -55,7 +55,8 @@ const roles = (as) => as.filter((r) => !whoFilter || whoFilter.includes(r));
 // ── Measuring a page ────────────────────────────────────────────────────────
 // Runs in the browser. Overflow = the document scrolls sideways, or a scroll container at least half the viewport
 // wide does (the app shell scrolls its <main>, not the document). Small sideways scrollers (a tab strip made to
-// scroll on purpose) are not overflow. The offenders are the elements sticking out past the right edge.
+// scroll on purpose) and boxes marked `data-scroll-x` (a wide data table) are not overflow. The offenders are the
+// elements sticking out past the right edge.
 function measure({ minTap, checkTaps }) {
   const vw = window.innerWidth;
   const doc = document.documentElement;
@@ -69,10 +70,14 @@ function measure({ minTap, checkTaps }) {
     return `${el.tagName.toLowerCase()}${id}${test}${cls ? '.' + cls : ''}${text ? ` "${text}"` : ''}`;
   };
   const all = [...document.querySelectorAll('body *')];
+  // A data table may scroll sideways inside its own box when that box (or an ancestor) is marked
+  // `data-scroll-x="<reason>"` (docs/systems/responsive.md). Only an inner box: the document scrolling sideways
+  // (checked above) always fails, and so does anything that sticks out of the page outside a marked box.
+  const marked = (el) => !!el.closest('[data-scroll-x]');
   for (const el of all) {
     const s = getComputedStyle(el);
     if (!['auto', 'scroll'].includes(s.overflowX)) continue;
-    if (el.clientWidth < vw / 2) continue;
+    if (el.clientWidth < vw / 2 || marked(el)) continue;
     if (el.scrollWidth > el.clientWidth + 1) {
       scrollers.push({ what: describe(el), scrollWidth: el.scrollWidth, width: el.clientWidth });
     }
@@ -84,7 +89,7 @@ function measure({ minTap, checkTaps }) {
   const inSmallScroller = (el) => {
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
       const s = getComputedStyle(a);
-      if (['auto', 'scroll'].includes(s.overflowX) && a.clientWidth < vw / 2) return true;
+      if (['auto', 'scroll'].includes(s.overflowX) && (a.clientWidth < vw / 2 || marked(a))) return true;
     }
     return false;
   };

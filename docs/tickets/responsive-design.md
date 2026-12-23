@@ -365,9 +365,11 @@ encyclopedia file had a guard hit.
   Every class now fits at 1280 and 1920 (Wizard / Warlock overflowed their box at 1280 before, too). **On a phone 10 of
   13 classes, and on a tablet 6, are still wider than the screen** (Sorcerer 654px, Bard 611, Wizard 553 in 341): the
   table scrolls inside its own `overflow-x-auto` box, the page does not. The sweep would count that as overflow (any
-  scroller over half the screen), but its fixture class is Fighter, which fits. **Robert's call:** accept the
-  in-box scroll and teach the sweep an opt-out for data tables (e.g. a `data-scroll-x` attribute), or design a
-  different phone presentation of the slot columns.
+  scroller over half the screen), but its fixture class is Fighter, which fits. **Robert chose the in-box scroll**
+  (option A): the sweep now skips a scroller inside a box marked `data-scroll-x="<reason>"` (the document scrolling
+  sideways still fails), ClassOverview's table box carries it, and `routes.js` `variants` visit the class page for
+  Sorcerer too. Checked both ways: with the marker the 24 class/subclass views pass; with it removed the 4 Sorcerer
+  phone/tablet views fail (654px in 341 / 494).
 - Found, not fixed (not responsive): a **player** can open `/encyclopedia/spells/:id` and `/items/:category/:id` and
   sees the GM edit form with Delete / Save (the backend presumably refuses the write). Tap targets under 40px: the
   edition toggles, tab buttons and list rows (warnings only, as on every other page).

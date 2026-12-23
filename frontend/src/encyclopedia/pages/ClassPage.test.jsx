@@ -73,6 +73,16 @@ describe('ClassPage', () => {
     );
   });
 
+  // A full caster's table is wider than a phone: it scrolls inside its own box, which the responsive sweep accepts
+  // only because the box is marked data-scroll-x (docs/systems/responsive.md). Losing the marker fails the sweep.
+  it('puts the progression table in its own marked sideways-scrolling box', async () => {
+    renderPage();
+    const box = await screen.findByTestId('class-progression-table');
+    expect(box).toHaveClass('overflow-x-auto');
+    expect(box).toHaveAttribute('data-scroll-x', 'class progression table');
+    expect(box.querySelector('table')).not.toBeNull();
+  });
+
   // The whole point of the page over the sheet: every level, not just what the character earned.
   it('shows the class features at every level', async () => {
     renderPage();
