@@ -183,10 +183,11 @@
 .rich-content .empty-hint { color: var(--muted-foreground); font-style: italic; }
 
 /* iPhone Safari zooms the whole page in when a text box with text under 16px gets focus, and does not zoom back out.
-   Many call sites pass `text-sm`/`text-xs` to Input/Textarea, so this is the one fix: on a phone every text box is
-   16px. Unlayered on purpose — it beats Tailwind's utilities layer. The sweep fails on any that slips under 16px;
-   guarded by src/test/iosInputZoom.test.js. */
-@media (max-width: 767.98px) {
+   Many call sites pass `text-sm`/`text-xs` to Input/Textarea, so this is the one fix: on a phone or any touchscreen
+   every text box is 16px. `pointer: coarse` as well as the width, because a phone turned sideways is 844px wide (the
+   sweep's phone-landscape view found it) and an iPad zooms the same way. Unlayered on purpose — it beats Tailwind's
+   utilities layer. The sweep fails on any that slips under 16px; guarded by src/test/iosInputZoom.test.js. */
+@media (max-width: 767.98px), (pointer: coarse) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
   textarea, select, [contenteditable=true] {
     font-size: 16px;

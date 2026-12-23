@@ -1845,7 +1845,7 @@ export default function CharacterCreate() {
       <div className="p-4 sm:p-6 max-w-3xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center gap-3">
-          <button onClick={handleBack} className="p-2 rounded hover:bg-muted" aria-label="Back">
+          <button onClick={handleBack} className="p-2 pointer-coarse:p-2.5 rounded hover:bg-muted" aria-label="Back">
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div className="flex-1">

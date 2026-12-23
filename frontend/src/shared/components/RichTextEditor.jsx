@@ -22,7 +22,7 @@ function ToolbarBtn({ onClick, active, disabled, title, children }) {
       title={title}
       className={cn(
         // Bigger on a touchscreen so each button is a real tap target; the toolbar wraps, never scrolls the page.
-        'p-1.5 pointer-coarse:p-2.5 rounded transition-colors select-none',
+        'p-1.5 pointer-coarse:p-3 rounded transition-colors select-none',
         active
           ? 'bg-primary/20 text-primary'
           : 'text-muted-foreground hover:text-foreground hover:bg-muted',

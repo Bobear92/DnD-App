@@ -719,7 +719,7 @@ export default function CharacterDetail() {
         {/* Header: the GM buttons wrap under the name on a phone instead of running off the edge. */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => navigate(listPath)} className="p-2 rounded hover:bg-muted" aria-label="Back to characters">
+            <button onClick={() => navigate(listPath)} className="p-2 pointer-coarse:p-2.5 rounded hover:bg-muted" aria-label="Back to characters">
               <ChevronLeft className="h-5 w-5" />
             </button>
             <div className="min-w-0">
@@ -761,7 +761,7 @@ export default function CharacterDetail() {
                   {frozen ? <Unlock className="h-4 w-4 mr-1" /> : <Lock className="h-4 w-4 mr-1" />}
                   {frozen ? 'Unfreeze' : 'Freeze'}
                 </Button>
-                <button onClick={() => setDeleteOpen(true)} className="p-2 rounded hover:bg-muted" aria-label="Delete character">
+                <button onClick={() => setDeleteOpen(true)} className="p-2 pointer-coarse:p-3 rounded hover:bg-muted" aria-label="Delete character">
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </button>
               </>

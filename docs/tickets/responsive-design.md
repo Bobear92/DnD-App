@@ -11,8 +11,8 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 12/13 done (T14 ✅ 2026-12-23; T13 waits on Robert's Pixel pass + tap-target call); (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22; T10 built 2026-12-22, its
-real-phone check rides with T13). **Start here:** T13's remainder (Robert's Pixel pass, the tap-target call). No route overflows at any width, and CI now fails any PR that makes one.
+**Status:** 12/13 done (T14 ✅ 2026-12-23; T13: tap targets + Pixel pass done 2026-12-23, device validation automated — closing out); (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22; T10 built 2026-12-22, its
+real-phone check rides with T13). **Start here:** ship the close-out branch, then the Locations-on-a-phone `/grill` (Findings). No route overflows at any width, and CI now fails any PR that makes one.
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -252,8 +252,19 @@ those controls can be reached by tapping.
 - **Done 2026-12-22:** all three engines, 688 views each: no overflow, no text box under 16px. The WebKit run found
   530 text boxes at 14px on 47 phone views (an iPhone would zoom in on every one): fixed by one unlayered rule in
   `index.css`, guarded by `iosInputZoom.test.js` + the sweep.
-- **Left:** Robert's Pixel pass (incl. T10's map check), and his call on the tap-target warnings (~6,700 controls
-  under 40px across the phone/tablet views; a warning since T1, never triaged).
+- **Tap targets (Robert's call 2026-12-23: fix the shared components first):** touch-only `pointer-coarse:min-h-10`
+  on Button (+`min-w-10`), Input, SelectTrigger, TabsTrigger (TabsList `min-h-12`), the sidebar links + toggle, and `p-3`
+  on the 16px icon buttons. Warnings 6,682 → 1,281 (−81%), 0 overflow; phone/tablet shots checked. The remaining ~60
+  hand-written controls stay warnings (`touchTargets.test.jsx`; docs/systems/responsive.md).
+- **Pixel pass (Robert, 2026-12-23):** "everything is looking good for now and the demo." No findings.
+- **Device validation automated (Robert, 2026-12-23: "make sure this is not how we are planning to validate for future
+  development"):** the sweep's `WIDTHS` became device classes as data (`touch` / `mobile` flags): phone 375 → **360**
+  (the narrowest common Android; the Pixel and iPhones are wider), new **phone-landscape** 844×390. CI runs the sweep
+  as a **chromium / webkit / firefox matrix**. The landscape view found a real bug at once: the iPhone 16px text-box
+  rule was width-only, so a phone sideways (844 > md) got 14px boxes → now `(max-width: md), (pointer: coarse)`, and
+  the 16px check runs on every touch view. All three engines × 5 devices: 0 overflow, 0 small text boxes (860 views
+  each). What emulation can't see is a short real-phone look before a big-UI `/release` only
+  (docs/systems/responsive.md › Devices).
 - scope: Robert on an iPhone with Safari, an Android phone with Chrome, an iPad or tablet, and a big monitor, running
   through the demo flow as a GM and as a player. Findings go under "Findings" below and become fixes in this ticket.
 - guard: each fix lands with its test and a sweep re-run

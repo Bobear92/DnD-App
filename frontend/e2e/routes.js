@@ -117,9 +117,16 @@ export const DIALOGS = [
   },
 ];
 
+// Every device class, as data (docs/systems/responsive.md › Devices). `touch` = a touchscreen (tap-target warnings,
+// `pointer-coarse:` styles, the iPhone/iPad 16px text-box check); `mobile` = a phone (Chromium's isMobile).
+//   phone           360 wide: the narrowest common phone (many Androids). The Pixel (412) and every iPhone (375–440)
+//                   are wider, so passing here covers them.
+//   phone-landscape a phone turned sideways: wide enough for the md layout (desktop sidebar), but only 390 tall.
+//   tablet          iPad portrait.  laptop / monitor: mouse.
 export const WIDTHS = [
-  { name: 'phone', width: 375, height: 812 },
-  { name: 'tablet', width: 768, height: 1024 },
+  { name: 'phone', width: 360, height: 780, touch: true, mobile: true },
+  { name: 'phone-landscape', width: 844, height: 390, touch: true, mobile: true },
+  { name: 'tablet', width: 768, height: 1024, touch: true },
   { name: 'laptop', width: 1280, height: 800 },
   { name: 'monitor', width: 1920, height: 1080 },
 ];

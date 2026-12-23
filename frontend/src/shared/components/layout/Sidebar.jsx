@@ -67,11 +67,11 @@ const Sidebar = ({ collapsed: collapsedProp, toggleSidebar, variant = 'desktop',
       isDrawer ? 'w-full' : (collapsed ? 'w-14' : 'w-56')
     )}>
       {/* Header */}
-      <div className={cn('flex items-center gap-2 h-14 px-3 border-b border-border shrink-0', isDrawer && 'pr-12')}>
+      <div className={cn('flex items-center gap-2 h-14 px-3 pointer-coarse:px-2 border-b border-border shrink-0', isDrawer && 'pr-12')}>
         {!isDrawer && (
           <button
             onClick={toggleSidebar}
-            className="p-1.5 rounded-md hover:bg-muted transition-colors shrink-0"
+            className="p-1.5 pointer-coarse:p-2.5 rounded-md hover:bg-muted transition-colors shrink-0"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <Menu className="w-5 h-5 text-muted-foreground" />
@@ -93,7 +93,7 @@ const Sidebar = ({ collapsed: collapsedProp, toggleSidebar, variant = 'desktop',
             to={path}
             onClick={onNavigate}
             className={({ isActive }) => cn(
-              'flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors',
+              'flex items-center gap-3 px-3 py-2 pointer-coarse:min-h-10 rounded-md text-sm transition-colors',
               isDrawer && 'min-h-10',
               isActive
                 ? 'bg-primary text-primary-foreground'

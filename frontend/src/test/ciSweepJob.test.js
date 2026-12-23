@@ -32,6 +32,13 @@ describe('CI responsive sweep job', () => {
     expect(job).not.toMatch(/sweep\.mjs[^\n]*\|\|\s*true/);
   });
 
+  it('sweeps all three engines: Chromium (Android/Pixel), WebKit (iPhone/iPad), Firefox, none cancelling the others', () => {
+    expect(job).toMatch(/engine:\s*\[chromium, webkit, firefox\]/);
+    expect(job).toMatch(/fail-fast:\s*false/);
+    expect(job).toMatch(/run:\s*node e2e\/sweep\.mjs --engine \$\{\{ matrix\.engine \}\}/);
+    expect(job).toMatch(/playwright install --with-deps \$\{\{ matrix\.engine \}\}/);
+  });
+
   it('works on an *_e2e database, never dev or test', () => {
     const url = job.match(/E2E_DATABASE_URL:\s*(\S+)/);
     expect(url).not.toBeNull();

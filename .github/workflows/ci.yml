@@ -86,15 +86,20 @@ jobs:
           python report_feat_effects.py --check
 
   responsive:
-    # The responsive sweep (docs/systems/responsive.md, ticket T14): every route as the GM and the player at phone,
-    # tablet, laptop and monitor widths. A view that scrolls sideways, is cut off at the right edge, or has a phone
-    # text box under 16px fails the job. Same stack as `scripts/e2e-up.sh` (which is Windows-only), on its own
+    # The responsive sweep (docs/systems/responsive.md, ticket T14): every route as the GM and the player on every
+    # device class in e2e/routes.js WIDTHS (phone 360, phone-landscape, tablet, laptop, monitor), in all three browser
+    # engines: Chromium = Chrome on Android (the Pixel), WebKit = Safari (iPhone/iPad), Firefox. A view that scrolls
+    # sideways, is cut off at the right edge, or has a touchscreen text box under 16px fails the job. Same stack as `scripts/e2e-up.sh` (which is Windows-only), on its own
     # *_e2e database: seed_e2e.py refuses any other name.
-    name: Responsive sweep (Playwright, every route × 4 widths)
+    name: Responsive sweep (${{ matrix.engine }}, every route × every device)
     # Pinned, not ubuntu-latest: that became 26.04, where Playwright 1.60 refuses to install Chromium. Move it up
     # when Playwright supports the newer image.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false   # one engine failing must not cancel the others' screenshots
+      matrix:
+        engine: [chromium, webkit, firefox]
     services:
       postgres:
         image: postgres:16
@@ -131,11 +136,11 @@ jobs:
       - name: Install backend
         working-directory: backend
         run: pip install -r requirements.txt
-      - name: Install frontend + Playwright Chromium
+      - name: Install frontend + Playwright ${{ matrix.engine }}
         working-directory: frontend
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps ${{ matrix.engine }}
       - name: Build the e2e database (migrations, compendium, the e2e world)
         working-directory: backend
         run: |
@@ -170,14 +175,14 @@ jobs:
           echo "::error::the e2e stack did not come up within 60s"
           cat "$LOGS/backend.log" "$LOGS/vite.log"
           exit 1
-      - name: Sweep (overflow or a phone text box under 16px fails the build)
+      - name: Sweep (overflow or a touchscreen text box under 16px fails the build)
         working-directory: frontend
-        run: node e2e/sweep.mjs
+        run: node e2e/sweep.mjs --engine ${{ matrix.engine }}
       - name: Upload screenshots + report.json
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: responsive-sweep
+          name: responsive-sweep-${{ matrix.engine }}
           path: frontend/e2e/screenshots/
           retention-days: 14
           if-no-files-found: warn

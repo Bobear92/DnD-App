@@ -65,7 +65,14 @@ describe('responsive sweep route coverage', () => {
     ]);
   });
 
-  it('checks the four agreed widths', () => {
-    expect(WIDTHS.map((w) => w.width)).toEqual([375, 768, 1280, 1920]);
+  it('checks every device class: the narrowest phone, a phone sideways, a tablet, a laptop, a monitor', () => {
+    expect(WIDTHS.map((w) => [w.name, w.width, w.height])).toEqual([
+      ['phone', 360, 780], ['phone-landscape', 844, 390], ['tablet', 768, 1024], ['laptop', 1280, 800], ['monitor', 1920, 1080],
+    ]);
+    // Phones (either way up) are mobile + touch; the tablet is touch; laptop and monitor are mouse.
+    expect(WIDTHS.filter((w) => w.mobile).map((w) => w.name)).toEqual(['phone', 'phone-landscape']);
+    expect(WIDTHS.filter((w) => w.touch).map((w) => w.name)).toEqual(['phone', 'phone-landscape', 'tablet']);
+    // No common phone is narrower than the phone width (many Androids are 360; the Pixel is 412, iPhones 375+).
+    expect(Math.min(...WIDTHS.map((w) => w.width))).toBeLessThanOrEqual(360);
   });
 });
