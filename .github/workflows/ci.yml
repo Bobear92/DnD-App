@@ -91,7 +91,9 @@ jobs:
     # text box under 16px fails the job. Same stack as `scripts/e2e-up.sh` (which is Windows-only), on its own
     # *_e2e database: seed_e2e.py refuses any other name.
     name: Responsive sweep (Playwright, every route × 4 widths)
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: that became 26.04, where Playwright 1.60 refuses to install Chromium. Move it up
+    # when Playwright supports the newer image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:

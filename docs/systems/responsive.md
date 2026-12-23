@@ -94,5 +94,5 @@ what `scripts/e2e-up.sh` does (that script is Windows-only) as workflow steps: P
 `E2E_DATABASE_URL` (seed_e2e.py's refusal still applies) → `alembic upgrade head` → the compendium seeds (`seed_spells`
 and `seed_items` download from dnd5eapi.co, so each seed is retried 3×) → `seed_e2e.py` → uvicorn :8001 + Vite :5174.
 Screenshots, `report.json` and the two server logs upload as the `responsive-sweep` artifact **even on failure** — open
-it from the run's Summary page to see what overflowed. WebKit/Firefox stay local (`--engine`). Guarded by
+it from the run's Summary page to see what overflowed. WebKit/Firefox stay local (`--engine`). The job is pinned to `ubuntu-24.04`: `ubuntu-latest` moved to 26.04, where Playwright 1.60 cannot install Chromium. Guarded by
 `src/test/ciSweepJob.test.js` (the job exists, runs the unfiltered sweep, can't `continue-on-error`, uploads `always()`).
