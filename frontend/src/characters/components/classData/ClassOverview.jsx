@@ -178,7 +178,7 @@ function ProgressionTable({ name, edition, byLevel }) {
   const tdBase = 'px-1.5 py-1.5 lg:px-2 lg:py-2 text-xs lg:text-sm text-center whitespace-nowrap';
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border">
+    <div className="overflow-x-auto rounded-xl border border-border" data-scroll-x="class progression table" data-testid="class-progression-table">
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className={cn(CLASS_ACCENT_BG[name] || 'bg-primary', 'text-white')}>

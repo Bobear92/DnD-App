@@ -57,6 +57,14 @@ describe('responsive sweep route coverage', () => {
     ]);
   });
 
+  it('visits the class page for the fixture class and for Sorcerer (the widest progression table)', () => {
+    const cls = ROUTES.find((r) => r.path === '/campaigns/:campaignId/encyclopedia/classes/:className');
+    expect(expandRoute(cls, FIXTURE)).toEqual([
+      { label: 'Fighter', url: '/campaigns/1/encyclopedia/classes/Fighter' },
+      { label: 'Sorcerer', url: '/campaigns/1/encyclopedia/classes/Sorcerer' },
+    ]);
+  });
+
   it('checks the four agreed widths', () => {
     expect(WIDTHS.map((w) => w.width)).toEqual([375, 768, 1280, 1920]);
   });

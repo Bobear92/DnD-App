@@ -5,7 +5,9 @@
 //
 // `as`: who visits it ('anon' = logged out). `params` fill the `:name` segments from the fixture that
 // backend/seed_e2e.py writes (frontend/e2e/fixture.slot-N.json). A param given as an ARRAY visits the route once per
-// value (the three characters). `tabs: true` also clicks through every tab on the page. `views` are states a plain
+// value (the three characters). `variants(fx)` returns [{ label, params }] to visit a route once per other param
+// value (the class page: the fixture's Fighter, whose table fits, and Sorcerer, the widest class table, which must
+// scroll inside its own marked box on a phone). `tabs: true` also clicks through every tab on the page. `views` are states a plain
 // visit never reaches: each is { name, steps, as? } — the sweep reloads the page, clicks the steps (the same step
 // shapes as DIALOGS) and checks it again as `<page>__view-<name>`.
 
@@ -13,6 +15,9 @@ const BOTH = ['gm', 'player'];
 const GM = ['gm'];
 const ANON = ['anon'];
 
+// The fixture's class plus Sorcerer: its progression table is the widest (654px on a 375px phone), so it
+// proves the `data-scroll-x` box (docs/systems/responsive.md) rather than passing only because Fighter's table fits.
+const CLASS_PAGES = (fx) => [fx.className, 'Sorcerer'].map((c) => ({ label: c, params: { className: c } }));
 const CHARACTERS = (fx) => Object.entries(fx.characters).map(([label, id]) => ({ label, id }));
 
 export const ROUTES = [
@@ -43,7 +48,7 @@ export const ROUTES = [
   },
   { path: '/campaigns/:campaignId/encyclopedia', as: BOTH, tabs: true },
   { path: '/campaigns/:campaignId/encyclopedia/maneuvers', as: BOTH },
-  { path: '/campaigns/:campaignId/encyclopedia/classes/:className', as: BOTH },
+  { path: '/campaigns/:campaignId/encyclopedia/classes/:className', as: BOTH, variants: CLASS_PAGES },
   { path: '/campaigns/:campaignId/encyclopedia/classes/:className/:subclassName', as: BOTH },
   { path: '/campaigns/:campaignId/encyclopedia/mechanics/jump', as: BOTH },
   { path: '/campaigns/:campaignId/encyclopedia/mechanics/armor-class', as: BOTH },
@@ -140,8 +145,11 @@ export function fillPath(path, fx, extra = {}) {
   return missing ? null : filled;
 }
 
-/** Every concrete visit of a route: one, or one per character. */
+/** Every concrete visit of a route: one, one per character, or one per variant. */
 export function expandRoute(route, fx) {
+  if (route.variants) {
+    return route.variants(fx).map(({ label, params }) => ({ label, url: fillPath(route.path, fx, params) }));
+  }
   if (!route.characters) return [{ label: null, url: fillPath(route.path, fx) }];
   return route.characters(fx).map(({ label, id }) => ({ label, url: fillPath(route.path, fx, { characterId: id }) }));
 }
