@@ -113,18 +113,22 @@ describe('FeedbackAdminPage', () => {
     feedbackService.update.mockImplementation(async (id, patch) => ({ ...BUG, ...patch }));
     renderPage();
     await screen.findByText('The sheet crashed when I levelled up');
-    const save = within(card(2)).getByRole('button', { name: 'Save note' });
-    expect(save).toBeDisabled();
+    // Re-query each time and click only once enabled: a reference taken before the edit can still be disabled on a
+    // loaded CI runner, and the click then does nothing (failed once in CI, 2026-12-23).
+    const save = () => within(card(2)).getByRole('button', { name: 'Save note' });
+    expect(save()).toBeDisabled();
 
     fireEvent.change(within(card(2)).getByLabelText('Private note'), { target: { value: ' Fixed on main ' } });
-    fireEvent.click(save);
+    await waitFor(() => expect(save()).toBeEnabled());
+    fireEvent.click(save());
     await waitFor(() => expect(feedbackService.update).toHaveBeenCalledWith(2, { admin_note: 'Fixed on main' }));
     // Saved: the box shows the stored (trimmed) note and there is nothing left to save.
     await waitFor(() => expect(within(card(2)).getByLabelText('Private note')).toHaveValue('Fixed on main'));
-    await waitFor(() => expect(within(card(2)).getByRole('button', { name: 'Save note' })).toBeDisabled());
+    await waitFor(() => expect(save()).toBeDisabled());
 
     fireEvent.change(within(card(2)).getByLabelText('Private note'), { target: { value: '' } });
-    fireEvent.click(within(card(2)).getByRole('button', { name: 'Save note' }));
+    await waitFor(() => expect(save()).toBeEnabled());
+    fireEvent.click(save());
     await waitFor(() => expect(feedbackService.update).toHaveBeenLastCalledWith(2, { admin_note: null }));
   });
 
