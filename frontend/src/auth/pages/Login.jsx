@@ -113,7 +113,6 @@ const Login = () => {
   return (
     // Phone-first (docs/systems/responsive.md): the card fills a phone and caps at max-w-xl from sm. Was Login.css.
     <div className="relative flex min-h-dvh w-full items-center justify-center overflow-hidden bg-[#0a0a0a] font-['Lora',serif]">
-      <div data-testid="t14-red-check" className="absolute left-0 top-0 h-4 w-[600px] bg-red-600">T14 red check</div>
       <div
         aria-hidden="true"
         className="fixed inset-0 bg-[linear-gradient(135deg,#0a0a0a_0%,#1a1410_50%,#0a0a0a_100%)] before:absolute before:inset-0 before:bg-[radial-gradient(circle_at_20%_30%,rgba(212,175,55,0.05)_0%,transparent_50%),radial-gradient(circle_at_80%_70%,rgba(255,140,66,0.03)_0%,transparent_50%)] before:content-['']"

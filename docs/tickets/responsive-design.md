@@ -11,8 +11,8 @@ to work everywhere.
 (character creation, level-up, rest, the sharing pickers, the delete-confirm dialog). T1's route-coverage test keeps
 this list honest.
 
-**Status:** 11/13 done (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22; T10 built 2026-12-22, its
-real-phone check rides with T13). **Start here:** T13 (Robert's devices), then T14. No route overflows at any width.
+**Status:** 12/13 done (T14 ✅ 2026-12-23; T13 waits on Robert's Pixel pass + tap-target call); (T11 folded into T4; wave 3 = T5–T9 + T12 shipped 2026-12-22; T10 built 2026-12-22, its
+real-phone check rides with T13). **Start here:** T13's remainder (Robert's Pixel pass, the tap-target call). No route overflows at any width, and CI now fails any PR that makes one.
 
 ## Running in parallel (2026-12-22)
 | Wave | Tickets | At once |
@@ -260,10 +260,13 @@ those controls can be reached by tapping.
 - done: Robert signs off; the static baseline is as small as it can sensibly get (anything left carries a
   `responsive-ok` reason)
 
-## T14 — The sweep in CI  🟨 built 2026-12-23, awaiting its first CI run
+## T14 — The sweep in CI  ✅ done 2026-12-23
 - deps: T13
-- **Built:** the `responsive` job in `ci.yml` + `ciSweepJob.test.js` (docs/systems/responsive.md › In CI). Left: the
-  first real run on GitHub (green), and the done-check below on a throwaway PR (one `w-[600px]` box → red), then close.
+- **Built + proven 2026-12-23 on draft PR #1:** the `responsive` job in `ci.yml` + `ciSweepJob.test.js`
+  (docs/systems/responsive.md › In CI). Green run: 688 views in 193 s, no overflow, ~7 min for the job. A throwaway
+  600px box on Login turned it red (`phone anon login (cut off at the right edge)`), and the static guard ratchet failed
+  on `w-[600px]` too; reverted. First run needed: the job pinned to `ubuntu-24.04` (Playwright 1.60 can't install
+  Chromium on 26.04, which `ubuntu-latest` became), and a CI-only flake fixed in `FeedbackAdminPage.test.jsx`.
 - scope: `.github/workflows/ci.yml` gets a job that brings up Postgres, runs `seed_e2e.py`, starts both servers, runs
   `sweep.mjs` (overflow is a hard fail) and uploads the screenshots as an artifact
 - guard: the CI job itself
