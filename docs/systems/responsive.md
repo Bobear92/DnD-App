@@ -87,3 +87,12 @@ rule at the end of `src/index.css` (16px below `md` for inputs, textareas, selec
 outside any `@layer` or Tailwind's utilities beat it (`iosInputZoom.test.js`). Don't fix a page's text box by hand.
 
 `/ship-it` runs it (Step 3c) on the routes a UI branch touched and shows Robert the phone screenshots before the commit.
+
+**In CI (T14)** — the `responsive` job in `.github/workflows/ci.yml` runs the FULL sweep (Chromium, every route × 4
+widths × GM/player, the dialogs) on every push to `main`/`production` and every PR; exit 1 fails the build. It rebuilds
+what `scripts/e2e-up.sh` does (that script is Windows-only) as workflow steps: Postgres service → `dnd_app_e2e` via
+`E2E_DATABASE_URL` (seed_e2e.py's refusal still applies) → `alembic upgrade head` → the compendium seeds (`seed_spells`
+and `seed_items` download from dnd5eapi.co, so each seed is retried 3×) → `seed_e2e.py` → uvicorn :8001 + Vite :5174.
+Screenshots, `report.json` and the two server logs upload as the `responsive-sweep` artifact **even on failure** — open
+it from the run's Summary page to see what overflowed. WebKit/Firefox stay local (`--engine`). Guarded by
+`src/test/ciSweepJob.test.js` (the job exists, runs the unfiltered sweep, can't `continue-on-error`, uploads `always()`).
