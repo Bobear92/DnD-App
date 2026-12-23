@@ -71,4 +71,19 @@ route visit never opens. Exit 1 = a view overflows; tap targets under 40px are w
 screenshots for what it cannot measure (squashed fields, overlapping labels). Details of the files are in
 [frontend-map.md](../frontend-map.md#responsive-sweep-e2e).
 
+**Three engines (T13, 2026-12-22)** — `node e2e/sweep.mjs --engine webkit|firefox` (default `chromium`). WebKit is
+Safari's engine: it stands in for an iPhone at phone width and an iPad at tablet width, since Robert has only a Pixel.
+Non-Chromium screenshots go to `screenshots/slot-N-<engine>/`. Install once: `npx playwright install webkit firefox`.
+WebKit on Windows has three display-scale quirks the sweep works around (at 125%, a 375px viewport laid out at
+300 CSS px): it measures the OS scale once and asks for a viewport that much bigger; it runs with touch but not
+`isMobile` (whose layout viewport uses raw pixels); and it takes a tall ordinary screenshot instead of `fullPage`
+(which crops). The fourth quirk is not worked around: **textareas show a sideways scrollbar and a clipped
+placeholder in WebKit screenshots** — Chromium wraps them correctly and real Safari has no OS scale, so ignore it.
+The scroller check skips textareas (they wrap and never scroll sideways; a too-wide one still shows as sticking out).
+
+**Text boxes under 16px on a phone fail the sweep** (every engine): iPhone Safari zooms the whole page in when one is
+tapped and does not zoom back. ~140 call sites pass `text-sm`/`text-xs` to Input/Textarea, so the fix is ONE unlayered
+rule at the end of `src/index.css` (16px below `md` for inputs, textareas, selects and `contenteditable`); it must stay
+outside any `@layer` or Tailwind's utilities beat it (`iosInputZoom.test.js`). Don't fix a page's text box by hand.
+
 `/ship-it` runs it (Step 3c) on the routes a UI branch touched and shows Robert the phone screenshots before the commit.

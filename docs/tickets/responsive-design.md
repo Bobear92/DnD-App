@@ -242,8 +242,18 @@ those controls can be reached by tapping.
 - guard: sweep; shrink the baseline
 - done: the GM writes a session note and runs initiative from a tablet; a player reads notes on a phone
 
-## T13 — Real-device pass (Robert)  ⬜
+## T13 — Real-device pass (Robert)  🟨 automated part done 2026-12-22
 - deps: T5–T10, T12
+- **Rescoped (Robert, 2026-12-22): "I only have a Pixel and my computer … there must be something more automated."**
+  The devices Robert lacks are covered by engines instead: the sweep runs in WebKit (Safari's engine: iPhone at
+  phone width, iPad at tablet) and Firefox as well as Chromium (`--engine`, see docs/systems/responsive.md), and it
+  now FAILS on a phone text box under 16px (the iPhone focus-zoom bug a Chromium sweep can't see). Real devices left:
+  Robert's Pixel (Android Chrome) and his monitor.
+- **Done 2026-12-22:** all three engines, 688 views each: no overflow, no text box under 16px. The WebKit run found
+  530 text boxes at 14px on 47 phone views (an iPhone would zoom in on every one): fixed by one unlayered rule in
+  `index.css`, guarded by `iosInputZoom.test.js` + the sweep.
+- **Left:** Robert's Pixel pass (incl. T10's map check), and his call on the tap-target warnings (~6,700 controls
+  under 40px across the phone/tablet views; a warning since T1, never triaged).
 - scope: Robert on an iPhone with Safari, an Android phone with Chrome, an iPad or tablet, and a big monitor, running
   through the demo flow as a GM and as a player. Findings go under "Findings" below and become fixes in this ticket.
 - guard: each fix lands with its test and a sweep re-run
