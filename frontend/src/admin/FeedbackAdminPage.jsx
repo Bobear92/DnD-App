@@ -137,7 +137,14 @@ function RecentErrors({ recent }) {
 /** One report. Module scope: never declare in-render (the note being typed would be wiped by a parent re-render). */
 function ReportCard({ report, busy, onStatus, onSaveNote, onDelete }) {
   const [note, setNote] = useState(report.admin_note ?? '');
-  useEffect(() => { setNote(report.admin_note ?? ''); }, [report.admin_note]);
+  // Take a newly SAVED note into the box (adjust-state-on-prop-change, during render). Not a useEffect: that also ran
+  // after mount, and when the cards mount from the async load React may run it late — after the admin had started
+  // typing — wiping what they typed (CI caught it, 2026-12-23).
+  const [savedNote, setSavedNote] = useState(report.admin_note);
+  if (report.admin_note !== savedNote) {
+    setSavedNote(report.admin_note);
+    setNote(report.admin_note ?? '');
+  }
 
   const isBug = report.kind === 'bug';
   const KindIcon = isBug ? Bug : Lightbulb;

@@ -102,7 +102,7 @@ WebKit on Windows has three display-scale quirks the sweep works around (at 125%
 `isMobile` (whose layout viewport uses raw pixels); and it takes a tall ordinary screenshot instead of `fullPage`
 (which crops). The fourth quirk is not worked around: **textareas show a sideways scrollbar and a clipped
 placeholder in WebKit screenshots** — Chromium wraps them correctly and real Safari has no OS scale, so ignore it.
-The scroller check skips textareas (they wrap and never scroll sideways; a too-wide one still shows as sticking out).
+Dialogs are measured BEFORE the screenshot: WebKit's tall-screenshot resize can lay a dialog out against the tall size for a moment (a false "does not fit" in CI). The scroller check skips textareas (they wrap and never scroll sideways; a too-wide one still shows as sticking out).
 
 **Text boxes under 16px on a touchscreen fail the sweep** (every engine, phone either way up and tablet): iPhone and
 iPad Safari zoom the whole page in when one is tapped and do not zoom back. ~140 call sites pass `text-sm`/`text-xs` to Input/Textarea, so the fix is ONE unlayered
