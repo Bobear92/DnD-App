@@ -132,6 +132,25 @@ describe('FeedbackAdminPage', () => {
     await waitFor(() => expect(feedbackService.update).toHaveBeenLastCalledWith(2, { admin_note: null }));
   });
 
+  it('keeps a half-typed note when the card re-renders for something else, and takes a newly saved note', async () => {
+    // Regression (2026-12-23): the box was reset by a useEffect that also ran after mount; when the cards mounted from
+    // the async load React could run it late, wiping what the admin had typed.
+    feedbackService.update.mockImplementation(async (id, patch) => ({ ...BUG, ...patch }));
+    renderPage();
+    await screen.findByText('The sheet crashed when I levelled up');
+    const box = () => within(card(2)).getByLabelText('Private note');
+    fireEvent.change(box(), { target: { value: 'half typed' } });
+    // A status change re-renders the card with the same stored note (null): the typing stays.
+    fireEvent.click(within(within(card(2)).getByRole('group', { name: 'Status' })).getByRole('button', { name: 'Seen' }));
+    await waitFor(() => expect(feedbackService.update).toHaveBeenCalledWith(2, { status: 'seen' }));
+    await waitFor(() => expect(within(card(2)).getByRole('button', { name: 'Seen' })).toHaveAttribute('aria-pressed', 'true'));
+    expect(box()).toHaveValue('half typed');
+    // A note saved elsewhere (the PATCH returns a new stored note) replaces it.
+    feedbackService.update.mockImplementation(async (id, patch) => ({ ...BUG, status: 'seen', admin_note: 'From the server', ...patch }));
+    fireEvent.click(within(card(2)).getByRole('button', { name: 'New' }));
+    await waitFor(() => expect(box()).toHaveValue('From the server'));
+  });
+
   it('deletes only after confirming', async () => {
     feedbackService.remove.mockResolvedValue();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);

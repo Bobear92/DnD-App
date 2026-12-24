@@ -306,8 +306,11 @@ async function openDialog(page, { who, width, dialog }) {
     problems.warnings.push(`${width.name} ${who} dialog ${dialog.name}: could not open (${String(e.message).split('\n')[0]})`);
     return;
   }
-  const row = await check(page, { who, width, name: `dialog__${dialog.name}`, url });
+  // Measure the dialog BEFORE check(): its WebKit screenshot resizes the viewport tall and back, and WebKit can lay the
+  // dialog out against the tall size for a moment (a 434px dialog "not fitting" a 390px phone-landscape screen was
+  // this, in CI on 2026-12-23, while Chromium and Firefox measured it capped and scrolling).
   const d = await page.evaluate(measureDialog);
+  const row = await check(page, { who, width, name: `dialog__${dialog.name}`, url });
   row.dialog = d;
   if (d && (!d.fitsWidth || (!d.fitsHeight && !d.scrollsInside))) {
     problems.overflow.push({ ...row, scrollers: [{ what: `dialog ${d.width}×${d.height} does not fit`, scrollWidth: d.width, width: width.width }] });
