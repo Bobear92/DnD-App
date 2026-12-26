@@ -685,7 +685,7 @@ frontend/src/
 │       ├── Login.jsx
 │       ├── ForgotPassword.jsx / .test.jsx  # email → authService.forgotPassword (trimmed); shows the server's same-for-everyone reply; error keeps the form; back-to-login link (4 tests)
 │       ├── ResetPassword.jsx / .test.jsx   # token from ?token=; 8-char + confirm-match checked before the API; success → Go to login; expired link → request a new one; no token → explanation (5 tests)
-│       └── Login.test.jsx            # login flow, setUser call, navigation, error states, register 8-char minimum (hint + minLength, refused before the API), no length rule on login, `?expired=1` shows `session-expired`, Forgot-password link on login mode only, sign-up code field (only when the server needs one, or after a 403) (17 tests)
+│       └── Login.test.jsx            # login flow, setUser call, navigation, error states, register 8-char minimum (hint + minLength, refused before the API), no length rule on login, `?expired=1` shows `session-expired`, Forgot-password link on login mode only, sign-up code field (only when the server needs one, or after a 403), app name + tagline (18 tests)
 ├── campaigns/
 │   └── pages/
 │       ├── CampaignSelection.jsx

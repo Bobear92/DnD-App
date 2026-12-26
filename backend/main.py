@@ -29,7 +29,7 @@ def docs_routes(enabled: bool) -> dict:
     return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 
-app = FastAPI(title="D&D RPG API", **docs_routes(settings.api_docs))
+app = FastAPI(title=f"{settings.app_name} API", **docs_routes(settings.api_docs))
 
 # CORS middleware for frontend — origins come from ALLOWED_ORIGINS (config.py), defaulting to the
 # local dev frontends. Never "*": with allow_credentials that would be rejected by browsers anyway.
@@ -94,7 +94,7 @@ for _router in COMPENDIUM_ROUTERS:
 
 @app.get("/")
 def read_root():
-    return {"message": "D&D RPG API is running!"}
+    return {"message": f"{settings.app_name} API is running!"}
 
 @app.get("/health")
 def health_check():

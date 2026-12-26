@@ -47,6 +47,16 @@ beforeEach(() => {
   authService.signupCodeRequired.mockResolvedValue(false);
 });
 
+// ── The app's name ───────────────────────────────────────────────────────────
+
+describe('Login — the app name', () => {
+  it('shows the name and the tagline', () => {
+    renderLogin();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Called to the Fire');
+    expect(screen.getByText("Come sit by the fire, and let's tell stories together.")).toBeInTheDocument();
+  });
+});
+
 // ── Login tests ──────────────────────────────────────────────────────────────
 
 describe('Login — successful login', () => {

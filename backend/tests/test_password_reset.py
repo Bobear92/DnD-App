@@ -26,7 +26,7 @@ RESET = "/api/auth/reset-password"
 
 
 def _token_from_outbox(to):
-    msg = next(m for m in reversed(email.OUTBOX) if m.to == to and m.subject == "Reset your password")
+    msg = next(m for m in reversed(email.OUTBOX) if m.to == to and m.subject == "Reset your Called to the Fire password")
     return re.search(r"reset-password\?token=([\w-]+)", msg.text).group(1)
 
 
@@ -41,7 +41,7 @@ class TestForgotPassword:
         unknown = _forgot(client, "nobody@example.com")
         assert known.status_code == unknown.status_code == 200
         assert known.json() == unknown.json()
-        assert [m.to for m in email.OUTBOX if m.subject == "Reset your password"] == ["user1@example.com"]
+        assert [m.to for m in email.OUTBOX if m.subject == "Reset your Called to the Fire password"] == ["user1@example.com"]
 
     def test_link_points_at_the_frontend_and_only_a_hash_is_stored(self, client):
         make_user(client, 1)
@@ -93,7 +93,7 @@ class TestResetPassword:
         assert client.post("/api/auth/login", json={"email": "user1@example.com", "password": "password123"}).status_code == 401
         again = client.post(RESET, json={"token": token, "new_password": "another999"})
         assert again.status_code == 400 and "invalid or has expired" in again.json()["detail"]
-        assert any(m.subject == "Your password was changed" for m in email.OUTBOX)
+        assert any(m.subject == "Your Called to the Fire password was changed" for m in email.OUTBOX)
 
     def test_expired_link_fails(self, client):
         token = self._reset_token(client)
@@ -128,7 +128,7 @@ class TestAccountEmails:
         monkeypatch.setattr(settings, "admin_notify_email", "admin@example.org")
         make_user(client, 1)
         welcome = [m for m in email.OUTBOX if m.to == "user1@example.com"]
-        assert welcome and welcome[0].subject == "Welcome!" and "user1" in welcome[0].text
+        assert welcome and welcome[0].subject == "Welcome to Called to the Fire!" and "user1" in welcome[0].text
         notice = [m for m in email.OUTBOX if m.to == "admin@example.org"]
         assert notice and "user1" in notice[0].subject
         assert "user1@example.com" not in notice[0].text  # the admin notice carries no email address

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 30
 
     # App
-    app_name: str = "D&D RPG API"
+    app_name: str = "Called to the Fire"  # shown in the account emails
     # Off unless an environment opts in: a production deploy must never inherit a debug default.
     debug: bool = False
     # Interactive API docs (/docs, /redoc, /openapi.json). Off unless an environment opts in (API_DOCS=true locally),

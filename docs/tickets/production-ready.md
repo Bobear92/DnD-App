@@ -3,16 +3,23 @@
 **Goal:** Robert's players can sign up on the live site, accept an invite to the session 0 campaign and see exactly what
 was shared with them, on a database that is paid for, backed up and proven restorable. **Target: early January 2027.**
 **Source list:** the `/grill` of 2026-12-26 (GO) + the open items in [post-deploy-followups.md](post-deploy-followups.md).
-**Status:** 0/11 done; T5 and T6 on `main`; both reach players with T7.
+**Status (2026-12-26):** T1, T2 and T3 done; T5, T6 and T6b on `main`, reaching players with T7.
 
-**Start here:** T1 and T2 (Robert, dashboards). T5 and T6 are code and can run at the same time.
+**Start here:** T7.
 
 ## Decisions (Robert, 2026-12-26)
 - **One new Gmail account owns the app's services.** Change the email on the EXISTING Render and Cloudflare accounts; do
   not make new accounts. GitHub stays on the personal account.
 - **Production starts empty.** Nothing in the old production database is kept. The local Yaara world is NOT copied: Robert
   rebuilds it by hand in production. The local copy stays untouched as reference (never wipe `dnd_app_dev`).
-- **Players use a domain Robert buys**, not onrender.com. The same domain sends the email.
+- **The app is called "Called to the Fire"**, at **`calledtothefire.com`** (bought 2026-12-26). It replaces "The Adventurer's Codex".
+  Players use that domain, not onrender.com, and the same domain sends the email.
+  | Address | Used for | Connected |
+  |---|---|---|
+  | `calledtothefire.com` (`www` redirects to it) | the site | in T7, **not before**: today's live build still has the rules text |
+  | `api.calledtothefire.com` | the backend | yes |
+  | `images.calledtothefire.com` | uploads (R2) | yes; the site starts using it in T7 |
+  | `hello@calledtothefire.com` | sends the app's email; replies are forwarded to the app's Gmail | yes |
 - **Signing up needs a code** that Robert gives his players.
 - **The first player release is world-building only, and the rules are left out entirely**, for the admin too: no rules
   pages in the build, no compendium seeded, rules routes off. Rules work continues locally.
@@ -23,47 +30,42 @@ was shared with them, on a database that is paid for, backed up and proven resto
 ## Running in parallel
 | Wave | Claude | Robert | At once | Why the rest must wait |
 |---|---|---|---|---|
-| 1 | T5, T6 | T1, then T2 and T3; T4 any time | 3 (2 Claude + 1 Robert) | T7 releases all of it |
+| 1 | done (T5, T6, T6b) | done (T1, T2, T3) | – | T7 releases all of it |
 | 2 | T7 | says yes | 1 | one release at a time |
 | 3 | T9 | T8 and T9 dashboard steps | 2 | T10 needs both |
 | 4 | T10 | T10; can start entering the world (T11) after T9 | 1 | invites wait for the rehearsal |
 
-T5 and T6 both add a line to `backend/config.py`, `ci.yml`/docs and `docs/deployment.md`, and only one may run pytest at a
-time. Bugs from T4 are fixed one at a time. **Longest chain:** T1 → T2 → T7 → T8 → T10 → T11, and the Postmark approval
-inside T2 is the only wait nobody here controls.
+Only one session may run pytest at a time. **Longest chain now:** T7 → T8 → T10 → T11.
+Postmark is already approved, so no wait outside our control is left.
 
 ## Rules for every ticket
 - ⚠️ Say "don't screenshot" BEFORE any step that shows a QR code, database URL, API key or the sign-up code.
 - Nothing is pushed to `production` without Robert's explicit yes (`/release`).
 - No player is invited before T10 passes.
 
-## T1 — The app's own Gmail account  ⬜
-- deps: none · who: Robert
-- scope: create the Gmail (own password, two-factor, backup codes saved off the phone, personal email as recovery). Change
-  the account email on Render and Cloudflare to it. If Render is entered through GitHub, that login stays as it is.
-- done: a test notification from each service reaches the new inbox, and both logins still work with two-factor.
+## T1 — The app's own Gmail account  ✅ 2026-12-26
+- who: Robert
+- done: the Gmail exists with two-factor, and Render and Cloudflare use it. GitHub stays personal. **Its address and how the logins
+  are stored stay out of this repository**, which is public.
 
-## T2 — Domain bought, Postmark approval started  ⬜
-- deps: T1 · who: Robert. **Do early: approval is a wait nobody here controls.**
-- scope: buy the domain in the existing Cloudflare account. Turn on Email Routing (`hello@<domain>` → the Gmail). Open
-  Postmark (if it refuses a Gmail address, sign up as `hello@<domain>`), add the DKIM and Return-Path DNS records and
-  request approval. Keep the Cloudflare login on the Gmail, never on an address at the domain it controls.
-- done: mail to `hello@<domain>` arrives in the Gmail; Postmark shows the domain verified and approval requested.
+## T2 — Domain bought, Postmark approved  ✅ 2026-12-26
+- who: Robert
+- done: `calledtothefire.com` bought at Cloudflare ($11.17 a year, auto-renew on). `hello@` is forwarded to the Gmail (tested from
+  outside). Postmark: DKIM and Return-Path verified, DMARC added, **approved the same day**, and a test email reached the inbox.
+- how it is set up: [deployment.md](../deployment.md#domain-and-email).
 
-## T3 — Production back up on paid services  ⬜
-- deps: none (T1 first is tidier) · who: Robert, Claude checks
-- context: on 2026-12-26 the API did not answer (`/health` timed out at 90 s and 40 s; the static site was fine). Suspected,
-  not confirmed: the free database expired ~2026-12-18, so `alembic upgrade head` in `start.sh` fails.
-- scope: read the database status and API logs to confirm the cause. New **paid** Postgres in Virginia, inbound rules
-  empty. Backend to Starter. Point `DATABASE_URL` at the new **internal** URL. Delete the old database once the new one works.
-- done: `/health` returns 200 without a cold start, a bogus login returns 401 (proves the database answers), and the paid
-  plan's backup and restore window is written into `docs/deployment.md`.
+## T3 — Production back up on paid services  ✅ 2026-12-26
+- who: Robert, Claude checks
+- cause, confirmed: the free database had expired, so the backend could not start properly.
+- done: new paid Postgres `called-to-the-fire-db` and `DATABASE_URL` pointed at it; backend on the $7 plan. `/health` 200 in
+  under 0.3 s, a bogus login 401; `api.` and `images.` addresses connected; restore window (3 days) in deployment.md.
+- [x] Robert: deleted the expired `dnd-app-db`.
+- [x] Robert: confirmed the new database's inbound IP rules are empty.
+- [x] Claude: `/health` answered in 0.4 s after 27 idle minutes (no cold start).
 
-## T4 — Robert tests what is about to be released  ⬜
-- deps: none · who: Robert tests, Claude fixes
-- scope: Organizations ([organizations.md](organizations.md) T4) and the world-building pages on a real phone, locally.
-- guard: a regression test per bug found.
-- done: Robert says it is good; organizations.md T1–T4 marked tested.
+## T4 — removed (Robert, 2026-12-26)
+Testing Organizations is feature work, not production setup, so it no longer blocks the release. It stays open in
+[organizations.md](organizations.md) T4.
 
 ## T5 — Rules left out of the production build  🔎 built 2026-12-26, on `main`, not released
 - built: rules routes moved to `rulesRoutes.jsx`, swapped for `rulesRoutes.off.jsx` by `vite.config.js` when the switch is
@@ -96,33 +98,46 @@ inside T2 is the only wait nobody here controls.
 - guard: backend tests (blank, right, wrong, missing, rate limit); `Login.test.jsx`; the responsive sweep.
 - done: locally, no account can be made without the code and one can be made with it.
 
+## T6b — Name the app  🔎 built 2026-12-26, on `main`, not released
+- who: Claude
+- built: login page name and tagline ("Come sit by the fire, and let's tell stories together."), browser tab title and flame icon
+  (`public/flame.svg`), and the name in every account email, read from `settings.app_name`.
+- guard: `Login.test.jsx`; the subjects in `test_password_reset.py`.
+
 ## T7 — Release, on the new domain  ⬜
-- deps: T2 (domain), T3, T4, T5, T6 · who: Claude, Robert's yes
-- scope: `/release` (`main` was 23 commits and 9 migration files past v0.8.0 on 2026-12-26). Custom domains on the site and API,
-  then `ALLOWED_ORIGINS`, `FRONTEND_URL`, `VITE_API_URL`, `SIGNUP_CODE` and both rules switches. **No seed scripts.**
+- deps: T3, T5, T6, T6b · who: Claude, Robert's yes
+- scope: `/release` (`main` was 23 commits and 9 migration files past v0.8.0 on 2026-12-26). Then set `SIGNUP_CODE`, both
+  rules switches, `ALLOWED_ORIGINS` and `FRONTEND_URL` (`https://calledtothefire.com`), `VITE_API_URL`
+  (`https://api.calledtothefire.com`) and `VITE_UPLOADS_URL` (`https://images.calledtothefire.com`). **No seed scripts.**
+- order: connect `calledtothefire.com` and `www` to the site **only after** the rules-free build is live and checked.
+- also: the addresses in `.claude/commands/release.md` and deployment.md.
 - done: the site works at the new domain over HTTPS; the live bundle has none of T5's phrases; sign-up without the code fails.
 
 ## T8 — Email live  ⬜
-- deps: T2 (approved), T7 · who: both
-- scope: `EMAIL_BACKEND=postmark`, `POSTMARK_SERVER_TOKEN`, `EMAIL_FROM`, `ADMIN_NOTIFY_EMAIL` (the new Gmail). The code exists.
-- fallback: if approval is late, reset links are in Render's backend logs and Robert can pass one on by hand.
+- deps: T7 · who: both
+- scope: `EMAIL_BACKEND=postmark`, `POSTMARK_SERVER_TOKEN` (Robert has it saved), `EMAIL_FROM` (`Called to the Fire
+  <hello@calledtothefire.com>`), `ADMIN_NOTIFY_EMAIL` (the app's Gmail). The code exists and Postmark is approved.
+- after: once real mail arrives reliably, consider tightening DMARC from `p=none` to `p=quarantine`.
 - done: a real reset email reaches a Gmail and a non-Gmail inbox, not in spam; the link works once; the old password fails.
 
 ## T9 — Robert's account, admin, and proven backups  ⬜
 - deps: T7 · who: both. **Before any real world data goes in.**
+- code needed: only the small R2 copy script below; it doesn't block T7.
 - scope: Robert registers and gets `is_admin` (temporary IP rule, one `UPDATE`, rule removed). Take a `pg_dump` and restore it
   into a local scratch database. A small script copies the R2 bucket to a folder on the laptop (outside OneDrive), because
-  the database backup does not include images. Never store a backup in GitHub: the repository is public.
+  the database backup does not include images. Render can only restore the past 3 days, so our own copies matter. Never store a backup in GitHub: the repository is public.
 - done: the restored copy holds the same row counts and a known record; an image restored from the copy opens;
   `/admin/feedback` opens for Robert; the steps and how often to do them are in `docs/deployment.md`.
 
 ## T10 — Full rehearsal as a player  ⬜
-- deps: T8 (or its fallback), T9 · who: both
+- deps: T8, T9 · who: both
 - scope: on a phone and a laptop, on the live site: sign up with the code → GM invites → accept → land in the right campaign →
-  see only what was shared → forgot password → send feedback. Check a hidden NPC, location and event stay hidden.
+  see only what was shared → forgot password → send feedback. Check a hidden NPC, location and event stay hidden, and that an
+  uploaded map loads from `images.calledtothefire.com`.
 - done: every step passes with no help from Claude; the test account and test world are deleted afterwards.
 
 ## T11 — Session 0 world in, players invited  ⬜
 - deps: T9 to start entering the world, T10 to invite · who: Robert
 - scope: rebuild the session 0 parts of Yaara by hand, share them, take a backup, then send players the address and the code.
+  Check the database's storage use afterwards: when it is full the app stops saving, and autoscaling is off.
 - done: every player has joined and seen the world; the sign-up code is changed once they are all in.

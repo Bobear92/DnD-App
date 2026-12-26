@@ -16,7 +16,7 @@ Agreed with Robert on 2026-11-15; first deployed 2026-11-18. Anything marked **(
 |---|---|---|
 | `frontend/` | Static Site | build `npm ci && npm run build`, publish `dist`, rewrite `/*` → `/index.html` (React Router) |
 | `backend/` | Web Service (Python) | root `backend`, build `pip install -r requirements.txt` (production deps only; tests use `requirements-dev.txt`), start `bash start.sh` (runs `alembic upgrade head`, then uvicorn on `$PORT` with proxy headers; never `--reload`) |
-| Postgres | Managed Postgres | **free for now** (see [Live services](#live-services)); paid before real players' data goes in — free databases expire ~30 days after creation and have no backups |
+| Postgres | Managed Postgres | **paid since 2026-12-26** (see [Live services](#live-services)). Free databases expire ~30 days after creation and have no backups |
 | Uploads | **Cloudflare R2** bucket (decided 2026-11-16) | Render's filesystem is wiped on every deploy, so uploads cannot live on the backend's disk. See [Uploads](#uploads-cloudflare-r2) |
 
 **Python version:** CI tests **3.12**. `.python-version` at the repo root says so, but the backend service's Root
@@ -30,19 +30,22 @@ fails the build instead of a deploy.
 Why Render: three pieces, one dashboard, deploy-on-push, managed HTTPS, no Docker or servers needed.
 Railway and Fly.io are the fallbacks if it doesn't work out.
 
-**Tier (decided 2026-11-18): free while in development.** The free web service sleeps after ~15 minutes idle (the
-next request waits up to a minute) and has no shell/SSH. Upgrade before real players: about $7/mo for the backend
-(Starter) and $6/mo for Postgres. **Render's create form pre-selects the $7 plan** — pick the plan deliberately on every
-new service.
+**Tier: paid since 2026-12-26.** Backend $7/mo (`0.5c-512mb`, formerly "Starter"; it doesn't sleep), Postgres $6/mo plus
+$0.30 per GB of storage (`0.1c-256mb`), the site free. Storage can grow but not shrink; autoscaling is off, and the create form
+pre-selects 15 GB. **Pick plan and storage deliberately on every new service.**
+
+**Outage, December 2026:** the free database expired (~30 days after 2026-11-18) and the backend stopped answering, while the site
+itself still loaded and Render's list still said "Deployed". Fixed by creating a paid database. An API that times out while the
+site is fine: check the database first.
 
 ### Live services
 
 | | Name | URL / detail |
 |---|---|---|
-| Frontend | Static Site `dnd-app` | https://dnd-app-ginj.onrender.com (`dnd-app` was taken, hence the suffix) |
-| Backend | Web Service `dnd-app-api` | https://dnd-app-api.onrender.com (`/health` to check it's up; `/docs` is off in production) |
-| Database | Postgres `dnd-app-db` | free; created 2026-11-18, so it **expires around 2026-12-18** unless upgraded first (Render emails before) |
-| Uploads | R2 bucket `dnd-app-uploads` | public URL `https://pub-a1ce541f177b4225b2ae82461e297fe2.r2.dev` |
+| Frontend | Static Site `dnd-app` | https://dnd-app-ginj.onrender.com (`dnd-app` was taken, hence the suffix); `calledtothefire.com` is connected in production-ready T7 |
+| Backend | Web Service `dnd-app-api` | https://api.calledtothefire.com, also https://dnd-app-api.onrender.com (`/health` to check it's up; `/docs` is off in production) |
+| Database | Postgres 18 `called-to-the-fire-db` | paid; created empty 2026-12-26. **Restores to any moment in the past 3 days**, nothing older |
+| Uploads | R2 bucket `dnd-app-uploads` | public URL `https://images.calledtothefire.com`, also `https://pub-a1ce541f177b4225b2ae82461e297fe2.r2.dev` (used by the live site until T7; rate-limited) |
 
 All Render services are in **Virginia (US East)**. They must share a region: the backend reaches the database by its
 *internal* URL, which only works inside one region's private network. Every service deploys from the **`production`**
@@ -52,7 +55,26 @@ branch, never `main`.
 nothing outside Render can connect, even with the password; the backend is unaffected because it uses the internal
 URL. To run something from a laptop (seeding, a dump), add that one IP there, do the job, and delete the rule again.
 
+### Domain and email
+
+`calledtothefire.com` is registered at Cloudflare ($11.17 a year, auto-renew) and its DNS is there too. Records that matter:
+
+| Name | Type | For |
+|---|---|---|
+| `calledtothefire.com` | 3 MX, SPF TXT, `cf2024-1._domainkey` | Cloudflare Email Routing: `hello@` is forwarded to the app's Gmail; catch-all is off |
+| `20261226200602pm._domainkey` | TXT | Postmark DKIM (proves the app's mail is ours) |
+| `pm-bounces` | CNAME `pm.mtasv.net` | Postmark Return-Path (bounces) |
+| `_dmarc` | TXT `v=DMARC1; p=none;` | policy for faked mail; monitoring only until real mail is proven |
+| `api` | CNAME `dnd-app-api.onrender.com` | the backend |
+| `images` | created by R2 | uploads; the only proxied one |
+
+`pm-bounces` and `api` must stay **DNS only** (grey cloud). **Postmark** (approved 2026-12-26, free: 100 emails a month) may send from
+any address on the domain; the app doesn't use it until `EMAIL_BACKEND=postmark` (production-ready T8).
+
 ### Accounts and cost guards
+
+- **One mailbox made for the app owns the hosting accounts**; GitHub stays personal. Don't write its address, or how the logins
+  are stored, in this repository: it is public.
 
 - **Two-factor is on** for Render and Cloudflare (an authenticator app), with backup codes kept off the phone.
   An account created with "Sign in with GitHub" has **no password of its own**; Cloudflare needed one set through
@@ -61,8 +83,8 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 - **Cloudflare budget alert at $1** (Manage account → Notifications; it was auto-created at $10). It only emails —
   Cloudflare has no hard spending cap for R2. Free allowance: 10 GB, 1M writes, 10M reads a month, Standard class only.
 - **Kill switch** if R2 usage ever runs away: disable the bucket's public URL and delete the API token. Nothing is lost.
-- **Never screenshot a screen that shows a secret**: a two-factor QR code, a database URL, an API key. Twice in the
-  first deploy one went into a chat by screenshot and had to be replaced or locked down.
+- **Never screenshot a screen that shows a secret**: a two-factor QR code, a database URL, an API key. It has
+  happened several times and each one had to be replaced. Postmark's *Send an email* page shows the token in its sample code.
 
 ---
 
@@ -83,8 +105,8 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 | backend | `PYTHON_VERSION` | `3.12.8` (see Hosting) |
 | backend | `EMAIL_BACKEND` | `postmark` once a sender domain is verified (default `console` = nothing is sent; the message is only logged) |
 | backend | `POSTMARK_SERVER_TOKEN` | Postmark → Server → API Tokens. **Secret** — don't screenshot that page. Startup fails if `EMAIL_BACKEND=postmark` and this is missing |
-| backend | `EMAIL_FROM` | e.g. `Tavern <noreply@yourdomain>` — a Postmark-verified sender on a domain you own (Postmark refuses Yahoo/Gmail senders) |
-| backend | `FRONTEND_URL` | `https://dnd-app-ginj.onrender.com` — used to build the reset link in emails |
+| backend | `EMAIL_FROM` | `Called to the Fire <hello@calledtothefire.com>` — must be on the Postmark-verified domain |
+| backend | `FRONTEND_URL` | the site's address, used to build the reset link in emails; `https://calledtothefire.com` from T7 |
 | backend | `ADMIN_NOTIFY_EMAIL` | where "new account" notices go (blank = none) |
 | frontend | `NODE_VERSION` | `22` |
 | frontend | `VITE_RULES_ENABLED` | `false`, together with the backend's `RULES_ENABLED`. Build time: changing it needs a rebuild |
@@ -287,7 +309,7 @@ In order of danger for this app:
 
 ## Data operations
 
-- **Seeding** — the free tier has **no Render shell**, so run the scripts from a laptop: add your IP to the database's
+- **Seeding** — the database accepts no outside connections, so to run the scripts from a laptop, add your IP to the database's
   inbound rules, set `DATABASE_URL` to the database's **External** URL in that terminal only (never in `backend/.env`),
   run them, then remove the IP rule. Render hides the External URL while the inbound rules are empty, so add the
   rule first. Keep the URL in a file outside the repo and out of OneDrive (Notepad's Save As defaults to the synced
@@ -304,7 +326,7 @@ In order of danger for this app:
   and test users; it now refuses any non-local database. `scripts/seed_5e_srd.py` is a legacy dev seeder whose
   `--clear` flag wipes system records.
 - **Admin account:** register through the live app, then `UPDATE users SET is_admin = true WHERE email = '…';`.
-- **Backups:** Render Postgres paid tier takes daily backups with point-in-time restore; **the free tier has none**. Also take a manual
+- **Backups:** Render restores the database to any moment in the past **3 days**. A mistake noticed later needs our own copy. Also take a manual
   `pg_dump` before any release with a migration.
 - **Never point a local tool at the production database** unless it is a deliberate, one-off operation.
 - **No ad-hoc SQL against prod** beyond the admin flag; a fix to data goes through a reviewed script.
@@ -316,6 +338,6 @@ In order of danger for this app:
 - **Token expiry ends the session, it doesn't renew it.** Production tokens last 12 hours (`ACCESS_TOKEN_EXPIRE_MINUTES=720`).
   When one expires, the shared client (`frontend/src/lib/apiClient.js`) sees the 401, clears the login and sends the
   player to `/login?expired=1` ("Your session expired"). Unsaved sheet edits are still lost; refresh tokens would fix that.
-- **Open registration.** Anyone with the URL can sign up. The admin gets a "new account" email (ADMIN_NOTIFY_EMAIL) and players can reset a forgotten password — but only once `EMAIL_BACKEND=postmark` is set up (a domain you own + Postmark DNS records + account approval); until then emails are only logged and a lost password still needs SQL.
+- **Open registration until T7 sets `SIGNUP_CODE`.** Until then anyone with the URL can sign up.
+- **Emails are only logged until T8 sets `EMAIL_BACKEND=postmark`.** Until then a player's reset link has to be copied from Render's backend log.
 - **No error monitoring** (Sentry or similar) and no uptime check.
-- **Free-tier cold starts**: the backend sleeps after ~15 idle minutes, so the first request after a break takes up to a minute (until the Starter upgrade).

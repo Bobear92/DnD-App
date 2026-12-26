@@ -133,9 +133,11 @@ const Login = () => {
       <div className="relative z-10 w-full max-w-xl p-4 sm:p-8 2xl:max-w-2xl">
         <div className="mb-6 text-center sm:mb-10">
           <h1 className="mb-2 font-['Cinzel',serif] text-[1.75rem] font-bold leading-tight tracking-wide text-primary [text-shadow:0_0_30px_rgba(212,175,55,0.15)] sm:text-[2.5rem] 2xl:text-5xl">
-            The Adventurer's Codex
+            Called to the Fire
           </h1>
-          <p className="text-sm italic text-secondary-foreground sm:text-base">Your digital companion for epic tales</p>
+          <p className="text-sm italic text-secondary-foreground sm:text-base">
+            Come sit by the fire, and let&apos;s tell stories together.
+          </p>
         </div>
 
         <div className="relative overflow-hidden rounded-xl border border-primary/20 bg-[#1a1612] p-5 shadow-[0_10px_40px_rgba(0,0,0,0.5),0_0_0_1px_rgba(212,175,55,0.1)] before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[linear-gradient(90deg,transparent,#d4af37,transparent)] before:opacity-50 before:content-[''] sm:p-10">

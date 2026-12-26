@@ -3,14 +3,14 @@ session_id: b12b599d-d922-4d87-90e5-2340a52e68bb
 title: Production-ready T6 — sign-up code
 date: 2026-12-26
 started: 13:34
-branch: feature/signup-code
+branch: main
 area: backend
 tags: [build, auth, security, deployment, e2e-sweep, worldbuilding-demo]
 issues: []
 summary: SIGNUP_CODE - no account without the code; wrong codes limited per IP; form asks only when needed
-turns: 5
+turns: 6
 stepped_in: false
-last_uuid: 9f81ae94-46c0-4c45-8fa2-6d26f118e4f5
+last_uuid: 31887a4e-0e3f-4352-8e29-7433014b3cf1
 ---
 
 # Production-ready T6 — sign-up code
@@ -136,3 +136,23 @@ last_uuid: 9f81ae94-46c0-4c45-8fa2-6d26f118e4f5
 > The new "Sign-up code" box sits under Password, with the hint "Your Game Master gives you this. Capital letters …
 
 **Commands run:** 3
+
+### 6. 2026-12-26 15:39
+
+**Robert:**
+> yes we will QA phone stuff later after the site is user ready. Itll be fine for now.
+
+**Claude:**
+> **T6 is shipped.** It's on `main` as `1e0b86a` and pushed, and the feature branch is deleted. T5's GitHub run passed. T6's hadn't shown up yet when I looked; the last one took about 30 minutes, and I'm not watching this one.
+> 
+> The live site hasn't changed. Sign-up stays open there until T7 releases this and sets `SIGNUP_CODE`.
+> 
+> **For the T1–T3 session:**
+> - **It can edit files now.** T6 is done with the folder, so that session can make its list of doc updates, starting from a new branch.
+> - **Keep its log private.** The log (`1333_production-ready-tickets-t1-t3-walkthrough.md`) is still uncommitted on your PC. You can paste this there:
+> 
+> > T6 is on main, so you can branch and edit files now. Don't commit your session log as it is: the repo is public and the log covers my Gmail name and my password and two-factor setup. Trim those parts first, or leave it out.
+> 
+> **Before players join:** check …
+
+**Commands run:** 2

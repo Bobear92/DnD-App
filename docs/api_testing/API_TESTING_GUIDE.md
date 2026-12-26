@@ -1,4 +1,4 @@
-# D&D RPG API - Testing Guide
+# Called to the Fire API - Testing Guide
 
 Complete guide for testing all API endpoints via Swagger UI.
 
