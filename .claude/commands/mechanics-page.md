@@ -42,7 +42,7 @@ Action Economy. Suggested order: Armor Class → Hit Dice → Action Economy.
   registry-driven "What changes it" section.
 - **Registry** — `frontend/src/encyclopedia/data/mechanicsRegistry.js`. Flip the entry to
   `available: true` (or add a new one). `MechanicsTab.jsx` renders it; no edit to the tab needed.
-- **Route** — `frontend/src/App.jsx`, beside the jump route:
+- **Route** — `frontend/src/rulesRoutes.jsx`, beside the jump route:
   `…/encyclopedia/mechanics/<slug>` → `<MechanicPage />`, wrapped `ProtectedRoute > MainLayout`.
 - **Computed surface (Flow A only)** — a small dedicated card
   (`frontend/src/characters/components/combat/<Mechanic>Card.jsx` + `.test.jsx`, template `JumpCard.jsx`) wired
@@ -70,12 +70,12 @@ Action Economy. Suggested order: Armor Class → Hit Dice → Action Economy.
 ## Workflow — Flow A (new mechanic)
 1. Ground (grep app data). 2. `<mechanic>Data.js` + test (formulas + `*_SOURCES`). 3. `<Mechanic>Card.jsx`
 + test; wire into the relevant `CharacterDetail` tab. 4. `<Mechanic>Page.jsx` + test (worked example via
-the helper; registry-driven "what changes it"). 5. Registry `available: true`. 6. Route in `App.jsx`.
+the helper; registry-driven "what changes it"). 5. Registry `available: true`. 6. Route in `rulesRoutes.jsx`.
 7. Docs + tests.
 
 ## Workflow — Flow B (page-only; AC, Action Economy, …)
 1. Ground (grep the existing helper for the real formula). 2. `<Mechanic>Page.jsx` + test, sourcing its
-worked example from the **existing** helper. 3. Registry `available: true`. 4. Route in `App.jsx`. 5. Add
+worked example from the **existing** helper. 3. Registry `available: true`. 4. Route in `rulesRoutes.jsx`. 5. Add
 the "Learn more" link to the existing surface (`InventoryTab`, `ActionEconomyTab`, …). 6. Docs + tests.
 
 ## Two gotchas that bite every time you flip a mechanic to `available` (do these proactively)

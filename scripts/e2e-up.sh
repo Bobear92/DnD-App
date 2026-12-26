@@ -8,6 +8,8 @@
 #   bash scripts/e2e-up.sh --lan            # also reachable from a phone on the same Wi-Fi (real-device checks):
 #                                           #   both servers listen on every interface, the app calls the API by this
 #                                           #   PC's LAN address, and CORS allows that origin. Still the e2e data only.
+#   bash scripts/e2e-up.sh --rules-off      # serve it as production is served for now: no D&D rules (docs/deployment.md ›
+#                                           #   Rules left out). The data is still built with them. Sweep only world pages.
 #
 # One slot per git worktree lets parallel sessions sweep at once (docs/tickets/responsive-design.md › Running in
 # parallel). The database URL comes ONLY from `seed_e2e.py --print-url`, which refuses any name but *_e2e / *_e2e_<n>
@@ -31,11 +33,13 @@ mkdir -p "$LOG_DIR"
 RESEED_SYSTEM=0
 DOWN=0
 LAN=0
+RULES=true
 for arg in "$@"; do
   case "$arg" in
     --reseed-system) RESEED_SYSTEM=1 ;;
     --down) DOWN=1 ;;
     --lan) LAN=1 ;;
+    --rules-off) RULES=false ;;
     *) echo "unknown option: $arg" >&2; exit 1 ;;
   esac
 done
@@ -99,13 +103,13 @@ fi
 
 echo "Starting the backend on http://$API_HOST:$BACKEND_PORT ..."
 DATABASE_URL="$E2E_URL" UPLOADS_DIR="$UPLOADS_DIR" STORAGE_BACKEND=local EMAIL_BACKEND=console ADMIN_NOTIFY_EMAIL= \
-  ALLOWED_ORIGINS="$ORIGINS" API_DOCS=false \
+  ALLOWED_ORIGINS="$ORIGINS" API_DOCS=false RULES_ENABLED="$RULES" \
   nohup uvicorn main:app "${BIND_ARGS[@]}" --port "$BACKEND_PORT" > "$LOG_DIR/backend.log" 2>&1 &
 disown
 
 echo "Starting Vite on http://$API_HOST:$VITE_PORT ..."
 cd "$REPO_ROOT/frontend"
-VITE_API_URL="http://$API_HOST:$BACKEND_PORT" nohup npx vite "${VITE_BIND_ARGS[@]}" --port "$VITE_PORT" --strictPort > "$LOG_DIR/vite.log" 2>&1 &
+VITE_API_URL="http://$API_HOST:$BACKEND_PORT" VITE_RULES_ENABLED="$RULES" nohup npx vite "${VITE_BIND_ARGS[@]}" --port "$VITE_PORT" --strictPort > "$LOG_DIR/vite.log" 2>&1 &
 disown
 
 for _ in $(seq 1 60); do

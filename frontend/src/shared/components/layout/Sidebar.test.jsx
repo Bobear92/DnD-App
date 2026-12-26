@@ -50,6 +50,18 @@ describe('Sidebar — campaign mode', () => {
   });
 });
 
+describe('Sidebar — rules-off build (VITE_RULES_ENABLED=false)', () => {
+  beforeEach(() => vi.stubEnv('VITE_RULES_ENABLED', 'false'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('drops the rules links in a campaign, whatever its mode says', () => {
+    mockCampaign = { id: 3, userRole: 'gm', campaign_mode: 'full' };
+    renderSidebar();
+    LORE_LINKS.forEach(l => expect(screen.getByText(l)).toBeInTheDocument());
+    RULES_LINKS.forEach(l => expect(screen.queryByText(l)).toBeNull());
+  });
+});
+
 describe('Sidebar — drawer variant', () => {
   function renderDrawer(onNavigate) {
     return render(

@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     # so production doesn't publish a map of every route. Liveness checks use /health, never /docs.
     api_docs: bool = False
 
+    # D&D rules (characters, encounters, compendium, loot tables). false = their routes don't exist and every campaign is
+    # world-building only, for admins too. Production sets false until the rules are ready; the frontend build has its own
+    # twin, VITE_RULES_ENABLED.
+    rules_enabled: bool = True
+
     # CORS — comma-separated origins allowed to call the API from a browser (ALLOWED_ORIGINS).
     # A plain string, not a list, so the env var is "https://a.com,https://b.com" rather than JSON.
     allowed_origins: str = DEV_ORIGINS

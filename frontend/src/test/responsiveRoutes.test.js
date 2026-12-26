@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROUTES, SKIPPED, DIALOGS, WIDTHS, fillPath, expandRoute } from '../../e2e/routes.js';
 
-const APP = fs.readFileSync(path.resolve(__dirname, '../App.jsx'), 'utf8');
+// The routes live in two files: App.jsx, and rulesRoutes.jsx for everything that needs the D&D rules.
+const APP = ['../App.jsx', '../rulesRoutes.jsx'].map((f) => fs.readFileSync(path.resolve(__dirname, f), 'utf8')).join('\n');
 
 export function appPaths(source) {
   return [...source.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);

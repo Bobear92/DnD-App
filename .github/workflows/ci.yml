@@ -27,6 +27,11 @@ jobs:
       # class-coverage ratchet (coverage-ratchet.test.js) — a malformed config or a mechanization
       # regression fails here.
       - run: npm test
+      # Production ships without the D&D rules (docs/deployment.md): build it that way and prove no rules text is inside.
+      - name: Rules-off build carries no rules text
+        run: npm run build && node scripts/check-no-rules.mjs
+        env:
+          VITE_RULES_ENABLED: 'false'
 
   backend:
     name: Backend (pytest + feat-coverage gate)

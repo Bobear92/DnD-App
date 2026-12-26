@@ -3,6 +3,7 @@ from fastapi import HTTPException, status
 from gm.campaigns.models import Campaign, CampaignMember, CampaignInvite
 from gm.campaigns.schemas import CampaignCreate, CampaignUpdate
 from auth.models import User
+from config import settings
 from gm.worlds.access import require_world_gm
 from gm.worlds.models import World
 
@@ -18,13 +19,18 @@ def _world_for_new_campaign(campaign_data: CampaignCreate, creator_id: int, db: 
     db.flush()
     return world.id
 
+def _allowed_mode(mode: str) -> str:
+    """World-building is the only mode while the server's rules are off (RULES_ENABLED=false)."""
+    return mode if settings.rules_enabled else "worldbuilding"
+
+
 def create_campaign(campaign_data: CampaignCreate, creator_id: int, db: Session) -> Campaign:
     new_campaign = Campaign(
         world_id=_world_for_new_campaign(campaign_data, creator_id, db),
         name=campaign_data.name,
         description=campaign_data.description,
         edition=campaign_data.edition,
-        campaign_mode=campaign_data.campaign_mode,
+        campaign_mode=_allowed_mode(campaign_data.campaign_mode),
         created_by=creator_id
     )
     db.add(new_campaign)
@@ -91,7 +97,7 @@ def update_campaign(campaign_id: int, campaign_data: CampaignUpdate, db: Session
     if campaign_data.asi_feat_mode is not None:
         campaign.asi_feat_mode = campaign_data.asi_feat_mode
     if campaign_data.campaign_mode is not None:
-        campaign.campaign_mode = campaign_data.campaign_mode
+        campaign.campaign_mode = _allowed_mode(campaign_data.campaign_mode)
     if campaign_data.status is not None:
         campaign.status = campaign_data.status
 

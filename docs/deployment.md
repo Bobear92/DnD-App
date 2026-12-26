@@ -74,6 +74,7 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 | backend | `SECRET_KEY` | long random value, generated once — Render's **Generate** button, or `python -c "import secrets; print(secrets.token_urlsafe(64))"` — never the dev value |
 | backend | `ALLOWED_ORIGINS` | comma-separated frontend origin(s) for CORS. Set **after** the Static Site exists (its URL isn't known before); saving it needs a backend redeploy |
 | backend | `DEBUG` | `false` |
+| backend | `RULES_ENABLED` | `false` until the D&D rules are ready for players (default `true`). See [Rules left out](#rules-left-out-of-production) |
 | backend | `API_DOCS` | **leave unset** (default off): `/docs`, `/redoc`, `/openapi.json` would publish every route. Set `true` only locally |
 | backend | `ACCESS_TOKEN_EXPIRE_MINUTES` | `720` (12 h: a long game night, a fresh login each day). Default 30. Longer = a stolen token works longer, and tokens can't be revoked, so don't go far past a day |
 | backend | `STORAGE_BACKEND` | `r2` (default `local`, which production must not use) |
@@ -85,10 +86,26 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 | backend | `FRONTEND_URL` | `https://dnd-app-ginj.onrender.com` — used to build the reset link in emails |
 | backend | `ADMIN_NOTIFY_EMAIL` | where "new account" notices go (blank = none) |
 | frontend | `NODE_VERSION` | `22` |
+| frontend | `VITE_RULES_ENABLED` | `false`, together with the backend's `RULES_ENABLED`. Build time: changing it needs a rebuild |
 | frontend | `VITE_API_URL` | the backend's public URL. Vite bakes it in at **build** time, so changing it needs a rebuild |
 | frontend | `VITE_UPLOADS_URL` | the R2 bucket's public URL (r2.dev subdomain or custom domain); uploaded images and music load from here |
 
 Nothing secret ever goes into the frontend: anything prefixed `VITE_` ends up in the public JS bundle.
+
+## Rules left out of production
+
+Decided by Robert on 2026-12-26: the first player release is world-building only, and the D&D rules are absent, for the
+admin too. Two switches, set together, both on by default so local work is unchanged:
+
+- **`VITE_RULES_ENABLED=false`** (frontend build): `App.jsx` mounts `rulesRoutes.off.jsx` in place of `rulesRoutes.jsx`, so
+  no page that imports rules code is in the bundle, and `campaignFeatures()` turns every rules feature off. The bundle is
+  public (browsers download it before login), so hiding a page would not be enough. CI builds it this way and
+  `frontend/scripts/check-no-rules.mjs` fails if rules text is inside.
+- **`RULES_ENABLED=false`** (backend): character, encounter, loot-table and compendium routes don't exist, and every campaign
+  is world-building only. **Don't run the seed scripts** while it is off. Nothing is deleted.
+
+To bring the rules back: set both to `true`, redeploy both services, seed the compendium. Campaigns made meanwhile stay
+world-building until their GM changes the mode. The GitHub repository is public and still shows the rules text (accepted).
 
 ## Uploads (Cloudflare R2)
 

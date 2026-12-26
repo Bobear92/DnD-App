@@ -8,8 +8,14 @@ export const CAMPAIGN_MODES = {
   worldbuilding: 'worldbuilding',
 };
 
+/** False in a build with VITE_RULES_ENABLED=false (production, until the rules are ready): no D&D rules for anyone, admin
+ * included. The backend's twin is RULES_ENABLED. A function, so tests can stub the variable. */
+export function rulesEnabled() {
+  return import.meta.env.VITE_RULES_ENABLED !== 'false';
+}
+
 export function isWorldbuilding(campaign) {
-  return campaign?.campaign_mode === CAMPAIGN_MODES.worldbuilding;
+  return !rulesEnabled() || campaign?.campaign_mode === CAMPAIGN_MODES.worldbuilding;
 }
 
 /**

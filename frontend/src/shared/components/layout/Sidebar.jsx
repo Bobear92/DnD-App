@@ -43,7 +43,7 @@ const Sidebar = ({ collapsed: collapsedProp, toggleSidebar, variant = 'desktop',
   // The world as everyone sees it (T7): what shows on each page is what the user's grants allow, through any of
   // their campaigns or to them directly. Characters lists every campaign's characters they may read.
   const worldNavItems = [
-    { path: `${basePath}/characters`, icon: Users, label: 'Characters' },
+    { path: `${basePath}/characters`, icon: Users, label: 'Characters', feature: 'characters' },
     { path: `${basePath}/npcs`, icon: Drama, label: 'NPCs' },
     { path: `${basePath}/organizations`, icon: Landmark, label: 'Organizations' },
     { path: `${basePath}/locations`, icon: Map, label: 'Locations' },
@@ -52,10 +52,10 @@ const Sidebar = ({ collapsed: collapsedProp, toggleSidebar, variant = 'desktop',
   ];
 
   // World-building campaigns drop the rules features (see campaignFeatures).
-  const features = campaignFeatures(campaign);
-  const navItems = isWorld
-    ? worldNavItems
-    : (isGm ? gmNavItems : playerNavItems).filter(item => !item.feature || features[item.feature]);
+  // A world's pages have no campaign mode, so only a rules-off build turns anything off there.
+  const features = campaignFeatures(isWorld ? null : campaign);
+  const navItems = (isWorld ? worldNavItems : isGm ? gmNavItems : playerNavItems)
+    .filter(item => !item.feature || features[item.feature]);
 
   // The drawer (phones, below md) is always expanded and has no collapse toggle; its close button is the Sheet's own.
   const isDrawer = variant === 'drawer';

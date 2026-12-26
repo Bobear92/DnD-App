@@ -50,14 +50,20 @@ if isinstance(_storage, LocalStorage):
     os.makedirs(_storage.root, exist_ok=True)
     app.mount("/uploads", StaticFiles(directory=_storage.root), name="uploads")
 
+def include_rules_router(target: FastAPI, router, enabled: bool, **kwargs) -> None:
+    """Mount a router that serves D&D rules content, unless RULES_ENABLED=false (production, until they are ready)."""
+    if enabled:
+        target.include_router(router, **kwargs)
+
+
 # Include routers
 app.include_router(auth_router)
 app.include_router(worlds_router)
 app.include_router(anchors_router)
 app.include_router(campaigns_router)
-app.include_router(characters_router)
+include_rules_router(app, characters_router, settings.rules_enabled)
 app.include_router(npcs_router)
-app.include_router(loot_tables_router)
+include_rules_router(app, loot_tables_router, settings.rules_enabled)
 # World content (docs/systems/worlds-and-visibility.md) is mounted under BOTH addresses: inside a campaign, and directly
 # on the world so a GM can build it before any campaign exists. The routes take the world from scope_world_id
 # (gm/worlds/access.py); tests/test_worlds.py runs every one through both.
@@ -71,7 +77,7 @@ for _router, _segment in WORLD_CONTENT_ROUTERS:
     app.include_router(_router, prefix=f"/api/gm/campaigns/{{campaign_id}}/{_segment}")
     app.include_router(_router, prefix=f"/api/gm/worlds/{{world_id}}/{_segment}")
 app.include_router(session_notes_router)
-app.include_router(encounters_router)
+include_rules_router(app, encounters_router, settings.rules_enabled)
 app.include_router(feedback_router)
 app.include_router(feedback_admin_router)
 
@@ -84,7 +90,7 @@ COMPENDIUM_ROUTERS = [
     adventuring_gear_router, potions_router, food_drink_router, magic_items_router,
 ]
 for _router in COMPENDIUM_ROUTERS:
-    app.include_router(_router, dependencies=[Depends(require_campaign_query_member)])
+    include_rules_router(app, _router, settings.rules_enabled, dependencies=[Depends(require_campaign_query_member)])
 
 @app.get("/")
 def read_root():

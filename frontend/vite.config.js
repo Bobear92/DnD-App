@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
@@ -14,7 +14,13 @@ function appVersion() {
   }
 }
 
-export default defineConfig({
+// VITE_RULES_ENABLED=false leaves the D&D rules out: '#rules-routes' (App.jsx) becomes a stub, so nothing imports them.
+const rulesRoutes = (mode) => {
+  const off = loadEnv(mode, __dirname, 'VITE_').VITE_RULES_ENABLED === 'false'
+  return path.resolve(__dirname, off ? './src/rulesRoutes.off.jsx' : './src/rulesRoutes.jsx')
+}
+
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion()),
@@ -29,6 +35,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "#rules-routes": rulesRoutes(mode),
     },
   },
   test: {
@@ -37,4 +44,4 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.js'],
     css: false,
   },
-})
+}))

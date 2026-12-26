@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import MainLayout from '../../shared/components/layout/MainLayout';
 import campaignService from '../campaignService';
 import { useCampaign } from '../CampaignContext';
-import { campaignFeatures } from '../campaignFeatures';
+import { campaignFeatures, rulesEnabled } from '../campaignFeatures';
 import MembersPanel from '../components/MembersPanel';
 import TypeNameToConfirmDialog, { describeCounts } from '@/shared/components/TypeNameToConfirmDialog';
 
@@ -158,9 +158,11 @@ function GeneralTab({ campaignId }) {
     const playerShowsRules = campaignFeatures(campaign).ruleSettings;
     return (
       <div className="space-y-4">
-        <SettingRow label="Campaign Mode">
-          <span className="text-sm" data-testid="campaign-mode-readonly">{campaignModeLabel(campaign?.campaign_mode)}</span>
-        </SettingRow>
+        {rulesEnabled() && (
+          <SettingRow label="Campaign Mode">
+            <span className="text-sm" data-testid="campaign-mode-readonly">{campaignModeLabel(campaign?.campaign_mode)}</span>
+          </SettingRow>
+        )}
         <SettingRow label="Status">
           <span className="text-sm" data-testid="campaign-status-readonly">{campaignStatusLabel(campaign?.status)}</span>
         </SettingRow>
@@ -216,9 +218,9 @@ function GeneralTab({ campaignId }) {
         </SettingRow>
       </Section>
 
-      {/* Campaign Mode */}
-      <Section title="Campaign Mode">
-        <SettingRow
+      {/* Campaign Mode — a rules-off build has only world-building, so there is no mode to pick */}
+      <Section title={rulesEnabled() ? 'Campaign Mode' : 'Campaign Status'}>
+        {rulesEnabled() && <SettingRow
           label="Mode"
           description="World-building only hides character sheets, encounters, the encyclopedia, NPC combat stats and these rules settings. Nothing is deleted — switch back any time to bring it all back."
         >
@@ -234,7 +236,7 @@ function GeneralTab({ campaignId }) {
               <SelectItem value="worldbuilding">World-building only</SelectItem>
             </SelectContent>
           </Select>
-        </SettingRow>
+        </SettingRow>}
         <SettingRow
           label="Status"
           description="An ended campaign is read-only: no new invites and no character changes. Its players keep everything you shared with it. Reopen it any time."

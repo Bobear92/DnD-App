@@ -16,6 +16,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useCampaign } from '../CampaignContext';
 import PendingInvitations from '../components/PendingInvitations';
 import TypeNameToConfirmDialog, { describeCounts } from '@/shared/components/TypeNameToConfirmDialog';
+import { rulesEnabled } from '../campaignFeatures';
 
 /**
  * The entry page: the user's worlds, each with the campaigns they can enter. Any user can start a world (they become
@@ -361,7 +362,7 @@ const CampaignSelection = () => {
         nameLabel="Campaign Name"
         namePlaceholder="The Lost Mines of Phandelver"
         submitLabel="Create Campaign"
-        withEdition
+        withEdition={rulesEnabled()}
         onSubmit={handleCreateCampaign}
       />
       <DeleteWorldDialog

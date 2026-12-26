@@ -231,6 +231,17 @@ describe('CampaignSelection — adding a campaign to a world', () => {
     ));
   });
 
+  it('offers no edition in a rules-off build', async () => {
+    vi.stubEnv('VITE_RULES_ENABLED', 'false');
+    worldService.getWorlds.mockResolvedValue({ success: true, data: WORLDS });
+    renderPage();
+    const yaara = await screen.findByRole('region', { name: 'Yaara' });
+    fireEvent.click(within(yaara).getByRole('button', { name: /add campaign/i }));
+    expect(screen.getByLabelText('Campaign Name')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Edition' })).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
   it('a new world has no edition choice (editions belong to campaigns)', async () => {
     worldService.getWorlds.mockResolvedValue({ success: true, data: [] });
     renderPage();

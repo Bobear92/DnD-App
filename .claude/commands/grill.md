@@ -45,11 +45,29 @@ slice first, config-vs-sheet), **ask them with AskUserQuestion** — don't assum
 - Which files change, which tests get written/updated, which CLAUDE.md sections need editing? If
   that list is ≥3 files, restate it as a plan first (CLAUDE.md "Multi-file changes — plan first").
 
+### 6. Concurrency — how many tickets can run at once?
+Work this out for every plan of 2+ tickets, and state the number. Two tickets can run together only if ALL hold:
+- **No dependency** between them, direct or through another ticket.
+- **No shared files.** List each ticket's files and compare. A few lines in a shared doc is fine; the same component,
+  migration chain or baseline file is not. If one small shared edit blocks a pair, move it into an earlier ticket.
+- **No shared exclusive resource:** only one pytest run at a time (it drops the schema), one ticket adding migrations, one
+  owner of the dev servers (sweeps take their own `E2E_SLOT`), one release.
+- **The pattern is proven.** The vertical slice (T1) always runs alone; replication tickets wait for it.
+
+Count two lanes separately: **Claude** (at most 3 agents, each in its own worktree; rules in
+`docs/tickets/responsive-design.md` › Running in parallel) and **Robert** (dashboards, QA, approvals: one at a time, but
+alongside Claude's). Shipping is always one ticket at a time. Mark waits nobody controls (approvals, DNS) to start first.
+Running tickets in parallel is Robert's choice: report what is possible, don't start agents unasked.
+
+Give a table: `Wave | Claude | Robert | At once | Why the rest must wait`, then the longest dependency chain, which is what
+sets the finish date. "1 at a time" is a valid answer; name what forces it.
+
 ## Output
 
 End with one of:
 - **GO** — a proven-slice-first plan: the smallest slice, its test, then the scale step (data entry,
-  not fan-out). Then proceed (re-issue the blocked Write if the hook fired).
+  not fan-out), with the section 6 wave table when there are 2+ tickets. Then proceed (re-issue the blocked Write if the
+  hook fired).
 - **NO-GO / CONSOLIDATE** — the fan-out is premature or should be a shared abstraction; describe the
   consolidation and confirm direction with the user before writing code.
 

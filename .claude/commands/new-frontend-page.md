@@ -62,7 +62,7 @@ const myService = {
 export default myService;
 ```
 
-### 3. Register the route in `frontend/src/App.jsx`
+### 3. Register the route in `frontend/src/App.jsx` (a page that needs D&D rules goes in `frontend/src/rulesRoutes.jsx`)
 - Import the new component at the top with the other page imports
 - Add inside `<Routes>`, wrapped in `<ProtectedRoute>`:
   ```jsx

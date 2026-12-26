@@ -163,6 +163,26 @@ describe('CampaignSettingsPage — campaign mode', () => {
   });
 });
 
+describe('CampaignSettingsPage — rules-off build (VITE_RULES_ENABLED=false)', () => {
+  beforeEach(() => vi.stubEnv('VITE_RULES_ENABLED', 'false'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('gives the GM no mode to pick and no rules settings, and keeps the status', () => {
+    setCampaign({ userRole: 'gm', campaign_mode: 'full' });
+    render(<CampaignSettingsPage />);
+    expect(screen.getByTestId('campaign-status-select')).toBeInTheDocument();
+    expect(screen.queryByTestId('campaign-mode-select')).toBeNull();
+    expect(screen.queryByText('Edition')).toBeNull();
+  });
+
+  it('shows a player the status and no mode', () => {
+    setCampaign({ userRole: 'player', campaign_mode: 'worldbuilding' });
+    render(<CampaignSettingsPage />);
+    expect(screen.getByTestId('campaign-status-readonly')).toBeInTheDocument();
+    expect(screen.queryByTestId('campaign-mode-readonly')).toBeNull();
+  });
+});
+
 describe('CampaignSettingsPage — status (active | ended)', () => {
   it('GM sees the status select, defaulting to Active', () => {
     setCampaign({ userRole: 'gm' });
