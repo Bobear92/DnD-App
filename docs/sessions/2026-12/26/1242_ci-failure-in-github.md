@@ -3,14 +3,14 @@ session_id: 6cf73e39-9f29-48ae-8010-f1907f94cf13
 title: Production-ready plan; rules left out of production
 date: 2026-12-26
 started: 12:42
-branch: feature/production-ready
+branch: main
 area: tooling
 tags: [build, tooling, docs, deployment, campaign-mode, app-shell, campaign-settings, ci, e2e-sweep, guard-test, ai-workflow, worldbuilding-demo]
 issues: []
 summary: 11 tickets to a player-ready production; T5 built (no D&D rules in the live build); /grill plans concurrency
-turns: 10
+turns: 11
 stepped_in: true
-last_uuid: bcff34ae-51a4-4174-9846-f25563c67f1c
+last_uuid: 9ffdaa8d-ce40-4d0e-b5e7-2c22fabfc2b0
 ---
 
 # Production-ready plan; rules left out of production
@@ -243,5 +243,23 @@ last_uuid: bcff34ae-51a4-4174-9846-f25563c67f1c
 > Once you say yes, I'll commit, move `main` forward, push and delete the feature branch. The live site won't change. You can then open the two sessions, T1–T3 and T6.
 > 
 > Are you OK with those phone screens, and should I commit and push to ` …
+
+**Commands run:** 3
+
+### 11. 2026-12-26 13:32
+
+**Robert:**
+> yes commit and push.
+
+**Claude:**
+> **T5 is shipped.** It's on `main` as `a3bac5f` and pushed, and the feature branch is deleted. The live site hasn't changed: `production` is still at v0.8.0 until the T7 release.
+> 
+> GitHub's tests are running on it now, including the new check that no rules text gets into the live build. The last few runs took about 20 to 25 minutes. I'll tell you the result here, and if something fails I'll look into it.
+> 
+> **You can open both sessions now:**
+> 
+> > **Session A (your chain):** Guide me through T1, T2 and T3 in docs/tickets/production-ready.md, one step at a time. Another session is building T6 in this same folder, so don't edit files, switch branches, run tests or restart servers. Keep a list of doc updates to make after T6 ships.
+> 
+> > **Session B (T6):** Build T6 in docs/tickets/production-ready.md on a new branch from main. Another session is guiding me through T1 to T3 and won't edit files. Don …
 
 **Commands run:** 3

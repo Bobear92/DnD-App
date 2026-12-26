@@ -75,6 +75,7 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 | backend | `ALLOWED_ORIGINS` | comma-separated frontend origin(s) for CORS. Set **after** the Static Site exists (its URL isn't known before); saving it needs a backend redeploy |
 | backend | `DEBUG` | `false` |
 | backend | `RULES_ENABLED` | `false` until the D&D rules are ready for players (default `true`). See [Rules left out](#rules-left-out-of-production) |
+| backend | `SIGNUP_CODE` | the code players need to create an account. Blank = **anyone** can sign up. **Secret**, don't screenshot it. Use a long random one (`python -c "import secrets; print(secrets.token_urlsafe(12))"`): its length is the real protection, the wrong-code limit only slows guessing. Change it any time (needs a backend redeploy); existing accounts are never affected |
 | backend | `API_DOCS` | **leave unset** (default off): `/docs`, `/redoc`, `/openapi.json` would publish every route. Set `true` only locally |
 | backend | `ACCESS_TOKEN_EXPIRE_MINUTES` | `720` (12 h: a long game night, a fresh login each day). Default 30. Longer = a stolen token works longer, and tokens can't be revoked, so don't go far past a day |
 | backend | `STORAGE_BACKEND` | `r2` (default `local`, which production must not use) |

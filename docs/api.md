@@ -20,7 +20,8 @@ closes it again. Writes are unchanged (GM only). System rows stay readable by an
 ## Auth
 | Method | Endpoint | Auth Required |
 |--------|----------|---------------|
-| POST | /api/auth/register | No — also sends a welcome email and an admin notice (ADMIN_NOTIFY_EMAIL), after the response |
+| GET | /api/auth/signup | No — `{code_required}`: whether registering needs a code (`SIGNUP_CODE` is set); never the code itself |
+| POST | /api/auth/register | No — body `{email, username, password, signup_code?}`. With `SIGNUP_CODE` set, a missing or wrong code → 403, checked before the email/username are looked up; 10 wrong codes per IP in 15 min → 429 with `Retry-After`. Also sends a welcome email and an admin notice (ADMIN_NOTIFY_EMAIL), after the response |
 | POST | /api/auth/forgot-password | No — body `{email}`; ALWAYS the same 200 reply (no account enumeration); emails a one-time link; 5 per email per IP an hour → 429 |
 | POST | /api/auth/reset-password | No — body `{token, new_password}` (8+ chars); 400 if the link is invalid/used/expired; signs out every earlier session |
 | POST | /api/auth/login | No |

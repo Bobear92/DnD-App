@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 import hashlib
+import hmac
 import secrets
 from datetime import datetime, timezone
 
@@ -11,6 +12,18 @@ from auth.schemas import UserRegister, UserLogin
 from shared.security import hash_password, verify_password, create_access_token
 from datetime import timedelta
 from config import settings
+
+def signup_code_required() -> bool:
+    return bool(settings.signup_code.strip())
+
+
+def signup_code_matches(given: str | None) -> bool:
+    """True when sign-up is open or the code is right. Constant-time; spaces around a pasted code are ignored."""
+    if not signup_code_required():
+        return True
+    # Bytes, because compare_digest refuses a str with non-ASCII characters.
+    return hmac.compare_digest((given or "").strip().encode(), settings.signup_code.strip().encode())
+
 
 def register_user(user_data: UserRegister, db: Session) -> User:
     """Register a new user"""

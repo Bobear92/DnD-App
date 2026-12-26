@@ -30,7 +30,19 @@ const authService = {
       return {
         success: false,
         error: errorText(error, 'Registration failed'),
+        // 403 is only ever the sign-up code, so the form can ask for it even if signupCodeRequired() got no answer.
+        codeRequired: error?.response?.status === 403,
       };
+    }
+  },
+
+  // Does registering need a code? (the server's SIGNUP_CODE). False when the server can't be asked.
+  signupCodeRequired: async () => {
+    try {
+      const response = await api.get('/signup');
+      return response.data?.code_required === true;
+    } catch {
+      return false;
     }
   },
 

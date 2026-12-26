@@ -38,7 +38,7 @@ frontend/src/
 │   ├── pages/Login.jsx          # Login + Register (dual-mode toggle); Tailwind only — `Login.css` deleted in responsive T5 (it also held a global `html, body { overflow-x: hidden }` that hid sideways overflow app-wide) ✅
 │   ├── AuthContext.jsx          # Calls /api/auth/me on load; exposes {user, loading, logout}; `redirectOnTokenChange` — a login/logout in ANOTHER tab (the `storage` event on `token`) reloads this tab to /campaigns or /login
 │   ├── (lib/apiClient.js)          # THE axios factory `createApiClient(baseURL)` — token + 401-with-token → clear login, /login?expired=1 (once); every service uses it; guard `src/test/singleApiClient.test.js`; tests `lib/apiClient.test.js` (9)
-│   └── authService.js               # + errorText (FastAPI detail string OR 422 list → text) and PASSWORD_MIN_LENGTH; authService.test.js (4 tests)
+│   └── authService.js               # + errorText (FastAPI detail string OR 422 list → text) and PASSWORD_MIN_LENGTH; `signupCodeRequired()` (GET /auth/signup; false if unreachable), `register` returns `codeRequired` on a 403; authService.test.js (6 tests)
 ├── campaigns/
 │   ├── pages/CampaignSelection.jsx  # "Your Worlds": each world with its campaigns; Create New World; GM-only Build World (→ /worlds/:id/locations), Add Campaign and Delete World (the button row wraps on a phone) (`delete-world-{id}` → DeleteWorldDialog: getDeletePreview; while campaigns remain it only says to delete them first, else the type-the-name dialog → deleteWorld + reload); a player gets Explore World (same pages — T7: a player sees the world, not a campaign) (createCampaign with world_id + an Edition choice, 5e / 5.5e — it had none, so every campaign was 5e); enter → sets CampaignContext ✅
 │   ├── components/MembersPanel.jsx  # THE member list + pending invites (cancel) + invite search (→ Invite) + remove; GM-only controls; used by CampaignMembers + Settings › Members ✅
@@ -685,7 +685,7 @@ frontend/src/
 │       ├── Login.jsx
 │       ├── ForgotPassword.jsx / .test.jsx  # email → authService.forgotPassword (trimmed); shows the server's same-for-everyone reply; error keeps the form; back-to-login link (4 tests)
 │       ├── ResetPassword.jsx / .test.jsx   # token from ?token=; 8-char + confirm-match checked before the API; success → Go to login; expired link → request a new one; no token → explanation (5 tests)
-│       └── Login.test.jsx            # login flow, setUser call, navigation, error states, register 8-char minimum (hint + minLength, refused before the API), no length rule on login, `?expired=1` shows `session-expired`, Forgot-password link on login mode only (13 tests)
+│       └── Login.test.jsx            # login flow, setUser call, navigation, error states, register 8-char minimum (hint + minLength, refused before the API), no length rule on login, `?expired=1` shows `session-expired`, Forgot-password link on login mode only, sign-up code field (only when the server needs one, or after a 403) (17 tests)
 ├── campaigns/
 │   └── pages/
 │       ├── CampaignSelection.jsx

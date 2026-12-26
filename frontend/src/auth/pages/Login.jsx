@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import authService, { PASSWORD_MIN_LENGTH } from '../authService';
 import { useAuth } from '../AuthContext';
@@ -36,7 +36,17 @@ const Login = () => {
     email: '',
     username: '',
     password: '',
+    signupCode: '',
   });
+  const [codeRequired, setCodeRequired] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+    authService.signupCodeRequired().then((required) => {
+      if (!ignore && required) setCodeRequired(true);
+    });
+    return () => { ignore = true; };
+  }, []);
 
   const handleInputChange = (e) => {
     setFormData({
@@ -80,6 +90,7 @@ const Login = () => {
         email: formData.email,
         username: formData.username,
         password: formData.password,
+        ...(codeRequired ? { signup_code: formData.signupCode } : {}),
       });
 
       if (result.success) {
@@ -97,6 +108,7 @@ const Login = () => {
           }
         }
       } else {
+        if (result.codeRequired) setCodeRequired(true);
         setError(result.error);
       }
     }
@@ -107,7 +119,7 @@ const Login = () => {
   const toggleMode = () => {
     setIsLogin(!isLogin);
     setError('');
-    setFormData({ email: '', username: '', password: '' });
+    setFormData({ email: '', username: '', password: '', signupCode: '' });
   };
 
   return (
@@ -226,6 +238,31 @@ const Login = () => {
                 </p>
               )}
             </div>
+
+            {/* After the password: a password manager takes the text field BEFORE it as the username. */}
+            {!isLogin && codeRequired && (
+              <div className="flex flex-col gap-2">
+                <label htmlFor="signupCode" className={LABEL}>Sign-up code</label>
+                <input
+                  type="text"
+                  id="signupCode"
+                  name="signupCode"
+                  value={formData.signupCode}
+                  onChange={handleInputChange}
+                  required
+                  maxLength={200}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-describedby="signup-code-hint"
+                  className={INPUT}
+                />
+                <p id="signup-code-hint" className="mt-1 text-xs text-muted-foreground">
+                  Your Game Master gives you this. Capital letters matter.
+                </p>
+              </div>
+            )}
 
             <button
               type="submit"

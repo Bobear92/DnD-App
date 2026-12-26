@@ -23,6 +23,7 @@ backend/tests/
                                     #   (also for unknown emails); reset works once, expired/garbage fail, 8-char min (refusal doesn't
                                     #   spend the link), earlier sessions signed out; welcome + admin notice (no email in it), failing
                                     #   email never fails a request; postmark config fail-fast + request shape
+├── test_signup_code.py             # SIGNUP_CODE (production-ready T6): blank = open; right/wrong/missing code; no email enumeration without it; wrong-code limit per IP; existing accounts unaffected
 ├── test_rules_switch.py            # RULES_ENABLED=false (production-ready T5): a real switched-off start has no rules routes and keeps every other one; campaigns forced to world-building, admins too
 ├── test_hardening.py               # 16 tests: post-deploy T2 slice 3 — upload Content-Type/extension come from the allow-list
                                     #   (music by ext, images by validated type; a client text/html or .html never stored); login

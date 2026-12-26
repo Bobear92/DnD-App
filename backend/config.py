@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     # twin, VITE_RULES_ENABLED.
     rules_enabled: bool = True
 
+    # The code a new account needs (SIGNUP_CODE). Blank = anyone can sign up (local dev, tests, e2e). Only registering
+    # checks it, so changing it never affects an existing account.
+    signup_code: str = ""
+
     # CORS — comma-separated origins allowed to call the API from a browser (ALLOWED_ORIGINS).
     # A plain string, not a list, so the env var is "https://a.com,https://b.com" rather than JSON.
     allowed_origins: str = DEV_ORIGINS

@@ -17,6 +17,7 @@ vi.mock('../authService', () => ({
     login: vi.fn(),
     getCurrentUser: vi.fn(),
     register: vi.fn(),
+    signupCodeRequired: vi.fn(),
   },
 }));
 
@@ -43,6 +44,7 @@ const FAKE_USER = { id: 1, email: 'gm@dnd.com', username: 'gm' };
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  authService.signupCodeRequired.mockResolvedValue(false);
 });
 
 // ── Login tests ──────────────────────────────────────────────────────────────
@@ -194,6 +196,70 @@ describe('Login — registration', () => {
 
     await waitFor(() => expect(screen.getByText('Email already taken')).toBeInTheDocument());
     expect(mockSetUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('Login — sign-up code (production-ready T6)', () => {
+  async function fillRegister() {
+    await userEvent.type(screen.getByLabelText(/email/i), 'new@dnd.com');
+    await userEvent.type(screen.getByLabelText(/username/i), 'newplayer');
+    await userEvent.type(screen.getByLabelText(/password/i), 'password123');
+  }
+  const submit = () => userEvent.click(screen.getByRole('button', { name: /begin your journey/i }));
+
+  beforeEach(() => {
+    authService.register.mockResolvedValue({ success: true });
+    authService.login.mockResolvedValue({ success: true, data: { access_token: 'tok' } });
+    authService.getCurrentUser.mockResolvedValue({ success: true, data: FAKE_USER });
+  });
+
+  it('asks for the code when the server needs one, and sends it', async () => {
+    authService.signupCodeRequired.mockResolvedValue(true);
+    renderLogin();
+    await userEvent.click(screen.getByRole('button', { name: /create an account/i }));
+    const code = await screen.findByLabelText(/sign-up code/i);
+    expect(code).toBeRequired();
+    await fillRegister();
+    await userEvent.type(code, 'Dragon-42');
+    await submit();
+    await waitFor(() => expect(authService.register).toHaveBeenCalledWith({
+      email: 'new@dnd.com', username: 'newplayer', password: 'password123', signup_code: 'Dragon-42',
+    }));
+  });
+
+  it('has no code field and sends no code when sign-up is open', async () => {
+    renderLogin();
+    await userEvent.click(screen.getByRole('button', { name: /create an account/i }));
+    await fillRegister();
+    await submit();
+    await waitFor(() => expect(authService.register).toHaveBeenCalledWith({
+      email: 'new@dnd.com', username: 'newplayer', password: 'password123',
+    }));
+    expect(screen.queryByLabelText(/sign-up code/i)).toBeNull();
+  });
+
+  it('never shows the code field on the login form', async () => {
+    authService.signupCodeRequired.mockResolvedValue(true);
+    renderLogin();
+    // Prove the answer has arrived (the register form shows the field) before asserting login does not.
+    await userEvent.click(screen.getByRole('button', { name: /create an account/i }));
+    await screen.findByLabelText(/sign-up code/i);
+    await userEvent.click(screen.getByRole('button', { name: /login here/i }));
+    expect(screen.queryByLabelText(/sign-up code/i)).toBeNull();
+  });
+
+  it('shows the field after a refusal when the server could not be asked first, keeping what was typed', async () => {
+    authService.register.mockResolvedValue({
+      success: false, codeRequired: true, error: 'You need a sign-up code to create an account.',
+    });
+    renderLogin();
+    await userEvent.click(screen.getByRole('button', { name: /create an account/i }));
+    await fillRegister();
+    await submit();
+    expect(await screen.findByLabelText(/sign-up code/i)).toBeInTheDocument();
+    expect(screen.getByText('You need a sign-up code to create an account.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/email/i)).toHaveValue('new@dnd.com');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 });
 

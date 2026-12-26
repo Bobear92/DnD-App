@@ -10,6 +10,12 @@ class UserRegister(BaseModel):
     email: EmailStr
     username: str
     password: str = Field(..., min_length=PASSWORD_MIN_LENGTH)
+    signup_code: Optional[str] = Field(None, max_length=200)  # needed only when the server has a SIGNUP_CODE
+
+
+class SignupInfo(BaseModel):
+    code_required: bool
+
 
 class UserLogin(BaseModel):
     email: EmailStr

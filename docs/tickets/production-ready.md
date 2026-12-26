@@ -3,7 +3,7 @@
 **Goal:** Robert's players can sign up on the live site, accept an invite to the session 0 campaign and see exactly what
 was shared with them, on a database that is paid for, backed up and proven restorable. **Target: early January 2027.**
 **Source list:** the `/grill` of 2026-12-26 (GO) + the open items in [post-deploy-followups.md](post-deploy-followups.md).
-**Status:** 0/11 done; T5 built 2026-12-26, not shipped.
+**Status:** 0/11 done; T5 and T6 on `main`; both reach players with T7.
 
 **Start here:** T1 and T2 (Robert, dashboards). T5 and T6 are code and can run at the same time.
 
@@ -65,7 +65,7 @@ inside T2 is the only wait nobody here controls.
 - guard: a regression test per bug found.
 - done: Robert says it is good; organizations.md T1–T4 marked tested.
 
-## T5 — Rules left out of the production build  🔎 built 2026-12-26, not shipped
+## T5 — Rules left out of the production build  🔎 built 2026-12-26, on `main`, not released
 - built: rules routes moved to `rulesRoutes.jsx`, swapped for `rulesRoutes.off.jsx` by `vite.config.js` when the switch is
   off. Bundle 2.8 MB → 1.3 MB with no rules phrase in it. Walked every page and tab as GM and player on
   `bash scripts/e2e-up.sh --rules-off`: no failed request, page error or link to a rules page. How it works:
@@ -86,7 +86,9 @@ inside T2 is the only wait nobody here controls.
   tell Robert before continuing.
 - done: a switched-off build runs locally; a GM and a player can use every world-building page with no broken link.
 
-## T6 — Sign-up code  ⬜
+## T6 — Sign-up code  🔎 built 2026-12-26, on `main`, not released
+- built: `GET /api/auth/signup` tells the form whether to ask; register refuses with 403 before looking at the email. Try it
+  locally: `E2E_SIGNUP_CODE=<code> bash scripts/e2e-up.sh`. T7 sets a long random `SIGNUP_CODE` ([deployment.md](../deployment.md)).
 - deps: none · who: Claude
 - scope: `SIGNUP_CODE` env var (blank = open sign-up, so dev, tests and e2e are unchanged). `POST /api/auth/register` checks it
   on the server with a constant-time compare and rate-limits wrong codes. The register form in `Login.jsx` shows the field

@@ -3,9 +3,11 @@ from sqlalchemy.orm import Session
 from typing import List
 from auth.schemas import (
     UserRegister, UserLogin, UserResponse, TokenResponse, UserSearchResult,
-    ForgotPasswordRequest, ResetPasswordRequest, MessageResponse,
+    ForgotPasswordRequest, ResetPasswordRequest, MessageResponse, SignupInfo,
 )
-from auth.service import register_user, login_user, create_password_reset, reset_password
+from auth.service import (
+    register_user, login_user, create_password_reset, reset_password, signup_code_matches, signup_code_required,
+)
 from auth import emails
 from auth import rate_limit
 from shared.database import get_db
@@ -14,10 +16,35 @@ from auth.models import User
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
+@router.get("/signup", response_model=SignupInfo)
+def signup_info():
+    """Whether registering needs a code, so the form knows to ask. Never says what the code is."""
+    return {"code_required": signup_code_required()}
+
+
+def _check_signup_code(ip: str | None, given: str | None) -> None:
+    """403 without the right SIGNUP_CODE; 429 after too many wrong ones from one IP. No-op when sign-up is open."""
+    if not signup_code_required():
+        return
+    wait = rate_limit.SIGNUP_CODE.retry_after(ip)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many wrong sign-up codes. Try again later.",
+            headers={"Retry-After": str(wait)},
+        )
+    if not (given or "").strip():  # not a guess, so it doesn't count toward the limit
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You need a sign-up code to create an account.")
+    if not signup_code_matches(given):
+        rate_limit.SIGNUP_CODE.record(ip)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="That sign-up code isn't right.")
+
+
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register(user_data: UserRegister, background: BackgroundTasks, db: Session = Depends(get_db)):
+def register(user_data: UserRegister, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)):
     """Register a new user. Sends a welcome email and tells the admin (after the response; a failed email never fails
-    registration)."""
+    registration). With SIGNUP_CODE set, the code is checked first: without it, nobody learns which emails are taken."""
+    _check_signup_code(request.client.host if request.client else None, user_data.signup_code)
     user = register_user(user_data, db)
     background.add_task(emails.send_welcome, user.email, user.username)
     background.add_task(emails.send_new_account_notice, user.username)

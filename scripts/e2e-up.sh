@@ -8,6 +8,7 @@
 #   bash scripts/e2e-up.sh --lan            # also reachable from a phone on the same Wi-Fi (real-device checks):
 #                                           #   both servers listen on every interface, the app calls the API by this
 #                                           #   PC's LAN address, and CORS allows that origin. Still the e2e data only.
+#   E2E_SIGNUP_CODE=x bash scripts/e2e-up.sh  # registering needs the code "x", as in production (default: open)
 #   bash scripts/e2e-up.sh --rules-off      # serve it as production is served for now: no D&D rules (docs/deployment.md ›
 #                                           #   Rules left out). The data is still built with them. Sweep only world pages.
 #
@@ -65,6 +66,7 @@ E2E_URL="$(python seed_e2e.py --print-url)"
 python seed_e2e.py --ensure-db
 
 export DATABASE_URL="$E2E_URL"
+export SIGNUP_CODE=  # the seed registers its accounts; never inherit a code from backend/.env
 echo "Applying migrations ..."
 alembic upgrade head
 
@@ -103,7 +105,7 @@ fi
 
 echo "Starting the backend on http://$API_HOST:$BACKEND_PORT ..."
 DATABASE_URL="$E2E_URL" UPLOADS_DIR="$UPLOADS_DIR" STORAGE_BACKEND=local EMAIL_BACKEND=console ADMIN_NOTIFY_EMAIL= \
-  ALLOWED_ORIGINS="$ORIGINS" API_DOCS=false RULES_ENABLED="$RULES" \
+  ALLOWED_ORIGINS="$ORIGINS" API_DOCS=false RULES_ENABLED="$RULES" SIGNUP_CODE="${E2E_SIGNUP_CODE:-}" \
   nohup uvicorn main:app "${BIND_ARGS[@]}" --port "$BACKEND_PORT" > "$LOG_DIR/backend.log" 2>&1 &
 disown
 
