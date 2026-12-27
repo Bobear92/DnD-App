@@ -4,6 +4,7 @@ Moved out of CLAUDE.md on 2026-11-23: what is genuinely missing or deferred. Des
 
 ## Frontend
 
+- **A refused create shows its message behind the open dialog** (found 2026-12-27): `NPCList.jsx` puts the error on the page, dimmed under the New NPC dialog. Show it inside the dialog; check the other create dialogs too.
 - **Images in an NPC backstory** (Robert, 2026-12-11): the Backstory tab uses the session-notes `RichTextEditor` without its image button — it needs an NPC image upload route (an `uploads/npcs/{world}/{id}/` folder via `shared/file_storage.py`) that a can-edit player may also use (same check as the portrait, player-legend-editing T2).
 
 

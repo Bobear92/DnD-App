@@ -1,3 +1,5 @@
+import pytest
+
 from gm.campaigns.campaign_tools.npcs.models import NPCRelationship
 from tests.conftest import _SessionLocal, make_user, make_campaign, invite_player, share_npc_with_campaign, share_with_campaign
 
@@ -67,6 +69,25 @@ class TestCreateNPC:
         assert data["languages"] == ["Common", "Dwarvish"]
         assert data["status"] == "alive"
         assert data["gm_notes"] == "Secret: informant for the thieves guild"
+
+    @pytest.mark.parametrize("race", [{}, {"race": ""}, {"race": None}])
+    def test_only_a_name_is_needed(self, client, race):
+        # The New NPC form sends "" for an empty Race, the session page's form null. Both were a 422 in v0.9.0.
+        h, _ = make_user(client, 1)
+        body = {"name": "Bob", "campaign_id": make_campaign(client, h), **race}
+        resp = client.post("/api/gm/campaigns/npcs", json=body, headers=h)
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["race"] == ""
+
+    @pytest.mark.parametrize("race", ["", None])
+    def test_race_can_be_cleared_and_is_kept_when_not_sent(self, client, race):
+        h, _ = make_user(client, 1)
+        npc_id = make_npc(client, h, make_campaign(client, h))
+        url = f"/api/gm/campaigns/npcs/{npc_id}"
+        assert client.put(url, json={"occupation": "Smith"}, headers=h).json()["race"] == "Human"
+        resp = client.put(url, json={"race": race}, headers=h)
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["race"] == ""
 
     def test_player_cannot_create_npc(self, client):
         h_gm, _ = make_user(client, 1)

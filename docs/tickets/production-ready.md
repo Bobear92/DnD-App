@@ -121,12 +121,26 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   and DMARC all pass, most likely because the domain is new. Accepted by Robert; T11 tells players to look there.
 - later: once mail arrives reliably, consider tightening DMARC from `p=none` to `p=quarantine`. It does not fix the spam folder.
 
-## T9 — Robert's account, admin, and proven backups  ⬜
+## T9 — Robert's account, admin, and proven backups  🔨 in progress (2026-12-27)
 - deps: T7 · who: both. **Before any real world data goes in.**
 - code needed: only the small R2 copy script below; it doesn't block T7.
 - scope: Robert registers and gets `is_admin` (temporary IP rule, one `UPDATE`, rule removed). Take a `pg_dump` and restore it
   into a local scratch database. A small script copies the R2 bucket to a folder on the laptop (outside OneDrive), because
   the database backup does not include images. Render can only restore the past 3 days, so our own copies matter. Never store a backup in GitHub: the repository is public.
+- built: `backend/backup_uploads.py` (13 tests); steps in [deployment.md](../deployment.md#backups). Dump, restore and row-count
+  commands rehearsed on the local e2e database first.
+- [x] Robert: a small test world on the live site with one NPC portrait, so the backup has something to prove.
+- found here (v0.9.0 bug): creating or saving an NPC with an empty Race crashed the page (a 422's `detail` list put on the screen).
+  Fixed on this branch: race is optional everywhere, and `lib/apiClient.js` turns any validation list into text. Checked in a browser. Needs a release;
+  until then, fill in Race.
+- [x] Live dump taken and restored locally: 56 tables with identical row counts, same constraints, the test NPC present, `alembic
+  check` clean. A plain `pg_restore` fails on Render's `pg_attver` column setting; the working steps are in deployment.md.
+- [x] Claude: admin `UPDATE` (one row).
+- [x] Robert: IP rule removed; Claude checked from the laptop that the database refuses connections.
+- [x] Robert: read-only R2 token in the env file; Claude: 5 files copied, a second run copied none, the test NPC's portrait opens
+  and is identical to the live one, and the token is refused when it tries to write. 4 of the 5 files (2 character images, 2 maps)
+  are leftovers of the old database that nothing in the app refers to.
+- [ ] Robert: `/admin/feedback` opens on the live site (the Admin button shows; the page itself is not confirmed yet).
 - done: the restored copy holds the same row counts and a known record; an image restored from the copy opens;
   `/admin/feedback` opens for Robert; the steps and how often to do them are in `docs/deployment.md`.
 

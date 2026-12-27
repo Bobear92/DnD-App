@@ -47,9 +47,9 @@ git diff LAST..origin/main -- frontend/src | grep -nE "character_data|updateChar
 
 Skip if Step 2 listed no migration files. Otherwise, before Step 4:
 1. **Backup.** Render restores only the past 3 days. Take a `pg_dump` through the laptop-job procedure
-   (deployment.md › Data operations: temporary IP rule → External URL in `C:\Users\<user>\dnd-prod-db.env`, never
+   (deployment.md › Backups, files included: temporary IP rule → External URL in `C:\Users\<user>\dnd-prod-db.env`, never
    printed → dump → remove the rule). Tell Robert *before* the step that shows the URL not to screenshot it.
-2. **Rehearse.** Restore that dump into a scratch local database, run `alembic upgrade head` against it, and check real
+2. **Rehearse.** Restore that dump into a scratch local database (deployment.md › Backups step 3; a plain `pg_restore` fails), run `alembic upgrade head` against it, and check real
    rows came through (counts before/after for the touched tables). Drop the scratch database afterwards.
 3. If either fails, stop.
 

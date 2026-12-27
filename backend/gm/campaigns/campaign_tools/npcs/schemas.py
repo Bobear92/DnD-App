@@ -1,11 +1,15 @@
-from pydantic import BaseModel, Field, HttpUrl, model_validator
-from typing import Optional, Dict, Any, List
+from pydantic import BaseModel, BeforeValidator, Field, HttpUrl, model_validator
+from typing import Annotated, Optional, Dict, Any, List
 from datetime import datetime
+
+# Optional for the GM (an NPC needs only a name), but the column is NOT NULL: an empty form field, sent as "" or null,
+# is stored as "".
+Race = Annotated[str, BeforeValidator(lambda v: "" if v is None else v), Field(max_length=100)]
 
 
 class NPCBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
-    race: str = Field(..., min_length=1, max_length=100)
+    race: Race = ""
     occupation: Optional[str] = Field(None, max_length=200)
     alignment: Optional[str] = Field(None, max_length=50)
     status: Optional[str] = Field(None, description="alive / dead / missing / unknown")
@@ -63,7 +67,7 @@ class NPCCreate(NPCBase):
 
 class NPCUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
-    race: Optional[str] = Field(None, min_length=1, max_length=100)
+    race: Race = None  # None = not sent (the default skips the validator)
     occupation: Optional[str] = Field(None, max_length=200)
     alignment: Optional[str] = Field(None, max_length=50)
     status: Optional[str] = None

@@ -79,6 +79,23 @@ describe('createApiClient — the one client every service uses', () => {
   });
 });
 
+describe('a 422 validation error reaches pages as text', () => {
+  // v0.9.0: creating an NPC with no race put FastAPI's list on the screen and React error #31 took the page down.
+  const failing = (detail) => clientWith(reply(422, { detail })).post('/npcs', {}).catch((e) => e.response.data.detail);
+
+  it('names the field and joins several problems', async () => {
+    expect(await failing([
+      { type: 'string_too_short', loc: ['body', 'race'], msg: 'String should have at least 1 character', input: '', ctx: { min_length: 1 } },
+      { type: 'value_error', loc: ['body'], msg: 'Value error, Give exactly one of world_id or campaign_id', input: {} },
+    ])).toBe('race: String should have at least 1 character; Give exactly one of world_id or campaign_id');
+  });
+
+  it('leaves ordinary text alone, and an unreadable list becomes empty so the page shows its own message', async () => {
+    expect(await failing('Unknown mode')).toBe('Unknown mode');
+    expect(await failing([{}])).toBe('');
+  });
+});
+
 describe('isExpiredSessionError / handleSessionExpired', () => {
   const err = (status, url, auth = 'Bearer x') => ({
     response: { status }, config: { baseURL: 'http://api.test/api', url, headers: auth ? { Authorization: auth } : {} },

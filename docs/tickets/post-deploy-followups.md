@@ -63,7 +63,7 @@ hardening (upload Content-Type, login rate limit/password minimum, /docs).
 - [x] One shared axios client + token-expiry handling. (`lib/apiClient.js` `createApiClient`: all 13 services + SpellList's
   raw fetch moved onto it; a 401 on a request that carried a token → clear login, `/login?expired=1`, once. Guard:
   `src/test/singleApiClient.test.js`.)
-- [ ] R2 backups / versioning for uploads.
+- [x] R2 backups for uploads: `backend/backup_uploads.py`, run and checked 2026-12-27 ([deployment.md](../deployment.md#backups)).
 - [ ] Local venv is Python 3.14; production is 3.12.
 - [ ] Optional app-level upload quota.
 - [x] The two near-identical invite/member UIs are one `campaigns/components/MembersPanel.jsx` (T2 slice 2).

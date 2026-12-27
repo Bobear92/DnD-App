@@ -159,8 +159,7 @@ anywhere, so they can't be guessed — the same exposure as today's `/uploads` m
 GM hides is hidden in the app, but its file URL still works for anyone who already has it. If that ever matters, the
 fix is short-lived signed URLs, not a different store.
 
-**Backups:** R2 has no automatic snapshots. The bucket is durable, but a bug that deletes objects deletes them. Worth
-revisiting (object versioning or a periodic copy) once real campaigns depend on it.
+**Backups:** R2 has no automatic snapshots, so a file deleted by a bug is gone unless we copied it: see [Backups](#backups).
 
 ---
 
@@ -328,10 +327,58 @@ In order of danger for this app:
   and test users; it now refuses any non-local database. `scripts/seed_5e_srd.py` is a legacy dev seeder whose
   `--clear` flag wipes system records.
 - **Admin account:** register through the live app, then `UPDATE users SET is_admin = true WHERE email = '…';`.
-- **Backups:** Render restores the database to any moment in the past **3 days**. A mistake noticed later needs our own copy. Also take a manual
-  `pg_dump` before any release with a migration.
+- **Backups:** see [Backups](#backups).
 - **Never point a local tool at the production database** unless it is a deliberate, one-off operation.
 - **No ad-hoc SQL against prod** beyond the admin flag; a fix to data goes through a reviewed script.
+
+---
+
+## Backups
+
+Render restores the database to any moment in the past **3 days**, and never the uploaded files. Anything noticed later needs
+our own copies. They live in `dnd-backups` in the laptop's home folder: outside OneDrive, and **never in GitHub, which is
+public** (a dump holds players' emails and password hashes).
+
+**When:** once a week while the world is being written, after every session, and before any release with a migration. Take the
+database and the files together: a dump without its files restores a world with broken images.
+
+**1. Files (any time; no dashboard step).** From `backend/`, with the venv active: `python backup_uploads.py`. It copies what is
+new and never deletes, so a file wrongly deleted from the bucket is still here. It reads `~/dnd-prod-r2.env` (`R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`), which must hold its own **Object Read only** token for that one
+bucket, never the backend's read-and-write one.
+
+**2. Database.** Render › the database › *Networking*: add this laptop's IP. Put `DATABASE_URL=` + the **External** URL in
+`~/dnd-prod-db.env` (secret: don't screenshot that page). Then, in Git Bash:
+
+```bash
+PATH="/c/Program Files/PostgreSQL/18/bin:$PATH"     # pg_dump must not be older than the server (18)
+LIVE=$(sed -n 's/^DATABASE_URL=//p' ~/dnd-prod-db.env | tr -d '\r"')
+DUMP=~/dnd-backups/dnd-prod-$(date +%Y%m%d-%H%M).dump
+pg_dump -Fc --no-owner --no-acl -f "$DUMP" "$LIVE"
+```
+
+**3. Prove it restores** (every time; a dump nobody restored is only a hope). `LOCAL` is the local server's URL with no database name:
+
+```bash
+COUNTS="select table_name || ' ' || (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from public.%I', table_name), false, true, '')))[1] from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by table_name"
+createdb --maintenance-db="$LOCAL/postgres" dnd_restore_check
+STRIP='^ALTER TABLE ONLY [^ ]+ ALTER COLUMN [^ ]+ SET \(pg_attver=[0-9]+\);'      # Render-only, see below
+pg_restore --no-owner --no-acl --section=pre-data -f - "$DUMP" | grep -vE "$STRIP" | psql "$LOCAL/dnd_restore_check" -q -v ON_ERROR_STOP=1
+pg_restore --no-owner --no-acl --exit-on-error --section=data --section=post-data -d "$LOCAL/dnd_restore_check" "$DUMP"
+diff <(psql "$LIVE" -Atc "$COUNTS") <(psql "$LOCAL/dnd_restore_check" -Atc "$COUNTS") && echo "same rows in every table"
+dropdb --maintenance-db="$LOCAL/postgres" dnd_restore_check      # it holds real emails: always drop it
+```
+
+**Why not a plain `pg_restore`:** Render's Postgres puts a private setting (`pg_attver`) on every column, and any other server
+refuses the first table with `unrecognized parameter "pg_attver"`, restoring nothing (first seen 2026-12-27, server 18.7).
+Only those lines are left out, and only from the table definitions; the data is loaded straight from the dump.
+
+**4. Delete the IP rule** in Render, so the list is empty again.
+
+**Restoring for real:** within 3 days, use Render's own restore. It creates a **new** database, so `DATABASE_URL` on the backend
+must then point to it. Older than that: load our dump into a new, empty Render database with the same three
+restore lines as step 3 (not yet tried on Render itself). Files go back to the bucket
+under the same keys (the paths below `dnd-backups`, starting `uploads/`).
 
 ---
 
