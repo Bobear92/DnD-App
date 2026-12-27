@@ -9,7 +9,8 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 
 | Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
 |---|---|---|---|---|---|---|---|---|
-| 2026-12-26 | 16:51 | [Production-ready T7 — v0.9.0 on calledtothefire.com](2026-12/26/1651_t7.md) | tooling | docs, tooling, deployment, migration, security, guard-test, user-rule, worldbuilding-demo |  | v0.9.0 released, rules-free with a sign-up code, and live at calledtothefire.com | 19 | ⚠ |
+| 2026-12-27 | 04:24 | [T8](2026-12/27/0424_t8.md) | — |  |  | lets start T8 | 9 |  |
+| 2026-12-26 | 16:51 | [Production-ready T7 — v0.9.0 on calledtothefire.com](2026-12/26/1651_t7.md) | tooling | docs, tooling, deployment, migration, security, guard-test, user-rule, worldbuilding-demo |  | v0.9.0 released, rules-free with a sign-up code, and live at calledtothefire.com | 20 | ⚠ |
 | 2026-12-26 | 13:34 | [Production-ready T6 — sign-up code](2026-12/26/1334_t6-chain.md) | backend | build, auth, security, deployment, e2e-sweep, worldbuilding-demo |  | SIGNUP_CODE - no account without the code; wrong codes limited per IP; form asks only when needed | 6 |  |
 | 2026-12-26 | 13:33 | [Production-ready T1–T3 and naming the app](2026-12/26/1333_production-ready-tickets-t1-t3-walkthrough.md) | tooling | build, docs, deployment, security, auth, worldbuilding-demo, user-rule | rework | Domain, email and paid database set up for production; app named Called to the Fire (T6b) | 82 | ⚠ |
 | 2026-12-26 | 12:42 | [Production-ready plan; rules left out of production](2026-12/26/1242_ci-failure-in-github.md) | tooling | build, tooling, docs, deployment, campaign-mode, app-shell, campaign-settings, ci, e2e-sweep, guard-test, ai-workflow, worldbuilding-demo |  | 11 tickets to a player-ready production; T5 built (no D&D rules in the live build); /grill plans concurrency | 11 | ⚠ |

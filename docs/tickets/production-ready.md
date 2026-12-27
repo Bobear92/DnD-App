@@ -3,9 +3,9 @@
 **Goal:** Robert's players can sign up on the live site, accept an invite to the session 0 campaign and see exactly what
 was shared with them, on a database that is paid for, backed up and proven restorable. **Target: early January 2027.**
 **Source list:** the `/grill` of 2026-12-26 (GO) + the open items in [post-deploy-followups.md](post-deploy-followups.md).
-**Status (2026-12-26):** T1, T2, T3, T5, T6, T6b and T7 done: v0.9.0 is live at https://calledtothefire.com.
+**Status (2026-12-27):** T1, T2, T3, T5, T6, T6b, T7 and T8 done: v0.9.0 is live at https://calledtothefire.com.
 
-**Start here:** T8 and T9 (they can run side by side).
+**Start here:** T9.
 
 ## Decisions (Robert, 2026-12-26)
 - **One new Gmail account owns the app's services.** Change the email on the EXISTING Render and Cloudflare accounts; do
@@ -30,11 +30,11 @@ was shared with them, on a database that is paid for, backed up and proven resto
 ## Running in parallel
 | Wave | Claude | Robert | At once | Why the rest must wait |
 |---|---|---|---|---|
-| 1, 2 | done (T5, T6, T6b, T7) | done (T1, T2, T3) | – | – |
-| 3 | T9 | T8 and T9 dashboard steps | 2 | T10 needs both |
+| 1, 2 | done (T5, T6, T6b, T7) | done (T1, T2, T3, T8) | – | – |
+| 3 | T9 | T9 dashboard steps | 1 | T10 needs it |
 | 4 | T10 | T10; can start entering the world (T11) after T9 | 1 | invites wait for the rehearsal |
 
-Only one session may run pytest at a time. **Longest chain now:** T8 → T10 → T11.
+Only one session may run pytest at a time. **Longest chain now:** T9 → T10 → T11.
 Postmark is already approved, so no wait outside our control is left.
 
 ## Rules for every ticket
@@ -114,12 +114,12 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   code or with a wrong one 403; database migrated and answering. Not checked by a person yet: logging in and using it (T9, T10).
 - done: the site works at the new domain over HTTPS; the live bundle has none of T5's phrases; sign-up without the code fails.
 
-## T8 — Email live  ⬜
-- deps: T7 · who: both
-- scope: `EMAIL_BACKEND=postmark`, `POSTMARK_SERVER_TOKEN` (Robert has it saved), `EMAIL_FROM` (`Called to the Fire
-  <hello@calledtothefire.com>`), `ADMIN_NOTIFY_EMAIL` (the app's Gmail). The code exists and Postmark is approved.
-- after: once real mail arrives reliably, consider tightening DMARC from `p=none` to `p=quarantine`.
-- done: a real reset email reaches a Gmail and a non-Gmail inbox, not in spam; the link works once; the old password fails.
+## T8 — Email live  ✅ 2026-12-27
+- who: both (settings only, no code)
+- done: the four Render variables are set. Welcome, reset, password-changed and new-account emails all arrive; the reset link works
+  once and the old password is refused. **Gmail:** everything in the inbox. **Yahoo:** the first two went to spam although SPF, DKIM
+  and DMARC all pass, most likely because the domain is new. Accepted by Robert; T11 tells players to look there.
+- later: once mail arrives reliably, consider tightening DMARC from `p=none` to `p=quarantine`. It does not fix the spam folder.
 
 ## T9 — Robert's account, admin, and proven backups  ⬜
 - deps: T7 · who: both. **Before any real world data goes in.**
@@ -135,10 +135,12 @@ Testing Organizations is feature work, not production setup, so it no longer blo
 - scope: on a phone and a laptop, on the live site: sign up with the code → GM invites → accept → land in the right campaign →
   see only what was shared → forgot password → send feedback. Check a hidden NPC, location and event stay hidden, and that an
   uploaded map loads from `images.calledtothefire.com`.
+- the player is the throwaway Gmail account made in T8. The app cannot delete a user, so it goes with a reviewed database step at the end.
 - done: every step passes with no help from Claude; the test account and test world are deleted afterwards.
 
 ## T11 — Session 0 world in, players invited  ⬜
 - deps: T9 to start entering the world, T10 to invite · who: Robert
-- scope: rebuild the session 0 parts of Yaara by hand, share them, take a backup, then send players the address and the code.
+- scope: rebuild the session 0 parts of Yaara by hand, share them, take a backup, then send players the address and the code, with this line:
+  "The welcome email may land in your spam folder. If it does, mark it Not spam so password resets reach you."
   Check the database's storage use afterwards: when it is full the app stops saving, and autoscaling is off.
 - done: every player has joined and seen the world; the sign-up code is changed once they are all in.

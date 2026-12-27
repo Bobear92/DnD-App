@@ -70,7 +70,8 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 | `images` | created by R2 | uploads; the only proxied one |
 
 `pm-bounces`, `api`, `@` and `www` must stay **DNS only** (grey cloud). **Postmark** (approved 2026-12-26, free: 100 emails a month) may send from
-any address on the domain; the app doesn't use it until `EMAIL_BACKEND=postmark` (production-ready T8).
+any address on the domain; the app has sent through it since 2026-12-27. Gmail delivers to the inbox; Yahoo put the first emails in
+spam although SPF, DKIM and DMARC pass (new domain).
 
 ### Accounts and cost guards
 
@@ -339,5 +340,6 @@ In order of danger for this app:
 - **Token expiry ends the session, it doesn't renew it.** Production tokens last 12 hours (`ACCESS_TOKEN_EXPIRE_MINUTES=720`).
   When one expires, the shared client (`frontend/src/lib/apiClient.js`) sees the 401, clears the login and sends the
   player to `/login?expired=1` ("Your session expired"). Unsaved sheet edits are still lost; refresh tokens would fix that.
-- **Emails are only logged until T8 sets `EMAIL_BACKEND=postmark`.** Until then a player's reset link has to be copied from Render's backend log.
+- **A failed email is only logged**: search Render's backend log for `Sending email`. The player sees no error.
+- **The app can't delete a user account**, not even as admin.
 - **No error monitoring** (Sentry or similar) and no uptime check.
