@@ -4,6 +4,8 @@
 //
 // Several events of exactly the same date share ONE dot (a pill with the date) and sit side by side: first the ones of
 // a moment, in a box across the line, then the long ones either side of the line, so their bars run down unbroken.
+// A long event ENDING on exactly that date belongs to it too (Robert, 2026-12-27): its bar runs into the box, where its
+// "ends" card comes first. So do two long events that end together.
 
 const OPPOSITE = { left: 'right', right: 'left' };
 
@@ -41,6 +43,23 @@ export function startsBy(event, end) {
 const compareEnds = (a, b) => (a.year - b.year)
   || ((a.month ?? Infinity) === (b.month ?? Infinity) ? 0 : (a.month ?? Infinity) - (b.month ?? Infinity))
   || ((a.day ?? Infinity) === (b.day ?? Infinity) ? 0 : (a.day ?? Infinity) - (b.day ?? Infinity));
+
+/** The end's date as `era_dates` entries (the shape the server gives a start), for a date label. */
+export function endEraDates(event, eras = [], months = []) {
+  const end = spanEnd(event, eras);
+  const month = end?.month ?? event.end_month_order ?? null;
+  const era = eras.find(x => x.id === (event.end_era_id ?? event.era_id));
+  if (!era) return [];
+  return [{
+    era_id: era.id, era_name: era.name, abbreviation: era.abbreviation, year: event.end_year ?? event.year,
+    day: event.end_day ?? null,
+    month_name: month != null ? (months.find(m => m.order_index === month)?.name || `Month ${month}`) : null,
+  }];
+}
+
+// Is `end` exactly the date `event` starts on? A loose date (before / after / c.) is never exactly another.
+const endsOnStartOf = (end, event) => (event.date_qualifier ?? 'on') === 'on' && event.absolute_year === end.year
+  && (event.month_order ?? null) === end.month && (event.day ?? null) === end.day;
 
 /** Where one era gives way to another: [{ year, begins: [era], ends: [era] }] in order; `year` is the first after it. */
 export function eraBoundaries(eras) {
@@ -102,15 +121,10 @@ export function asPlayersSee(event) {
 export function placeableEvents(events, eras = [], months = []) {
   const placed = events.filter(e => e.absolute_year != null);
   events.filter(e => e.absolute_year == null && e.end_absolute_year != null).forEach(e => {
-    const era = eras.find(x => x.id === e.end_era_id);
-    const month = months.find(m => m.order_index === e.end_month_order);
     const at = {
       ...e, endOnly: true, date_qualifier: 'on',
       absolute_year: e.end_absolute_year, month_order: e.end_month_order ?? null, day: e.end_day ?? null,
-      era_dates: era ? [{
-        era_id: era.id, era_name: era.name, abbreviation: era.abbreviation, year: e.end_year, day: e.end_day ?? null,
-        month_name: e.end_month_order != null ? (month?.name || `Month ${e.end_month_order}`) : null,
-      }] : [],
+      era_dates: endEraDates(e, eras, months),
       description: [e.description, e.end_description].filter(Boolean).join('\n\n') || null,
       end_era_id: null, end_year: null, end_month_order: null, end_day: null, end_absolute_year: null, end_description: null,
     };
@@ -135,8 +149,9 @@ export function groupByDate(events) {
  * The rows of the timeline, top to bottom. `events` are dated and in the server's order.
  *   { type: 'event', event, side, indent, bars }
  *   { type: 'end', event, side, indent, bars }
- *   … of a shared date: { type: 'date', event, bars }, then { type: 'moments', events, bars, lastOfDate }, then 'event'
- *   rows with { sameDate: true, lastOfDate, also }: `also` is a second long event on the other side of the line
+ *   … of a shared date: { type: 'date', event, atEnd, bars }, then { type: 'moments', ends, events, bars, lastOfDate },
+ *   then 'event' rows with { sameDate: true, lastOfDate, also }: `also` is a second long event on the other side of the
+ *   line. `ends` are the long events that end on the date; `atEnd`: the date is `event`'s end (nothing starts on it)
  *   { type: 'era', begins, ends, bars }              an era break, between two rows on either side of it
  * `bars`: the long events running through the row — { event, side, lane, thin, part: 'start' | 'through' | 'end' }.
  * `indent`: how many lanes a card (or label) on that side must clear.
@@ -150,19 +165,38 @@ export function layoutTimeline(events, eras = [], { oneSide = false } = {}) {
 
   const lanes = (s) => Math.max(0, ...active.filter(b => b.side === s).map(b => b.lane + 1));
   const bar = ({ event, side: s, lane, thin }, part) => ({ event, side: s, lane, thin, part });
-  const close = (finished) => {
-    // Earliest end first; of two that end together, the one that started later closes first
-    const order = [...finished].reverse().sort((a, b) => compareEnds(a.end, b.end));
-    order.forEach(done => {
-      rows.push({
-        type: 'end', year: done.end.year, event: done.event, side: done.side, indent: done.lane, // in line with its own card
-        bars: active.map(b => bar(b, b === done ? 'end' : 'through')),
-      });
-      active = active.filter(b => b !== done);
+  const through = () => active.map(b => bar(b, 'through'));
+  // The box under a shared date: the long events that end on it, whose bars stop there, then what happened on it
+  const pushMoments = (year, ending, moments, lastOfDate) => {
+    rows.push({
+      type: 'moments', year, ends: ending.map(b => b.event), events: moments, lastOfDate,
+      bars: active.map(b => bar(b, ending.includes(b) ? 'end' : 'through')),
     });
+    active = active.filter(b => !ending.includes(b));
+  };
+  const close = (finished) => {
+    // Earliest end first; those that end on the same date share it, the one that started later first
+    const order = [...finished].reverse().sort((a, b) => compareEnds(a.end, b.end));
+    while (order.length > 0) {
+      const [done] = order;
+      const together = order.filter(b => compareEnds(b.end, done.end) === 0);
+      order.splice(0, together.length);
+      // One that also STARTED on this date has had its date said already: its end keeps a row of its own
+      if (together.length > 1 && !together.some(b => endsOnStartOf(b.end, b.event))) {
+        rows.push({ type: 'date', year: done.end.year, event: done.event, atEnd: true, bars: through() });
+        pushMoments(done.end.year, together, [], true);
+      } else {
+        together.forEach(one => {
+          rows.push({
+            type: 'end', year: one.end.year, event: one.event, side: one.side, indent: one.lane, // in line with its own card
+            bars: active.map(b => bar(b, b === one ? 'end' : 'through')),
+          });
+          active = active.filter(b => b !== one);
+        });
+      }
+    }
   };
 
-  const through = () => active.map(b => bar(b, 'through'));
   // `opensRow`: the first of a row of same-date events, which read left to right (the GM's arrows rely on it)
   const pickSide = (opensRow) => {
     if (oneSide) return 'right';
@@ -188,9 +222,10 @@ export function layoutTimeline(events, eras = [], { oneSide = false } = {}) {
     const [first] = group;
     const year = first.absolute_year;
     close(active.filter(b => !startsBy(first, b.end)));
-    const thin = active.length > 0;
+    const ending = active.filter(b => endsOnStartOf(b.end, first)).reverse();
+    const thin = active.length > ending.length;
 
-    if (group.length === 1) {
+    if (group.length === 1 && ending.length === 0) {
       const before = through();
       const placed = place(first, spanEnd(first, eras), thin);
       rows.push({ type: 'event', year, ...placed, bars: barsWithStarts(before, [first]) });
@@ -199,10 +234,8 @@ export function layoutTimeline(events, eras = [], { oneSide = false } = {}) {
 
     const long = group.filter(e => spanEnd(e, eras));
     const moments = group.filter(e => !long.includes(e));
-    rows.push({ type: 'date', year, event: first, bars: through() });
-    if (moments.length > 0) {
-      rows.push({ type: 'moments', year, events: moments, bars: through(), lastOfDate: long.length === 0 });
-    }
+    rows.push({ type: 'date', year, event: first, atEnd: false, bars: through() });
+    if (moments.length + ending.length > 0) pushMoments(year, ending, moments, long.length === 0);
     let waiting = null; // the row still open for a second long event on its other side
     long.forEach((event, i) => {
       const before = through();

@@ -25,7 +25,7 @@ import RevealControl from '@/shared/components/RevealControl';
 import VisibilityButton from '@/shared/components/VisibilityButton';
 import RevisionHistory from '@/shared/components/RevisionHistory';
 import { DATE_QUALIFIERS, dateQualifierPrefix } from '../dateQualifier';
-import { asPlayersSee, groupByDate, layoutTimeline, placeableEvents, spanEnd } from '../timelineLayout';
+import { asPlayersSee, endEraDates, groupByDate, layoutTimeline, placeableEvents, spanEnd } from '../timelineLayout';
 
 // ── Era date helpers ──────────────────────────────────────────────────────────
 
@@ -195,7 +195,8 @@ function SharedDatePill({ eraDates, qualifier, bars, isFirst }) {
   );
 }
 
-// The ones that lasted a moment: side by side in one box across the line, wrapping when there are many.
+// The ones that lasted a moment, after the ends of long events: side by side in one box across the line, wrapping when
+// there are many. A bar that ends here runs into the top of the box.
 function MomentsRow({ bars, isLast, lastOfDate, boxed, children }) {
   return (
     <div className="relative pb-3" data-testid="same-date-events">
@@ -247,19 +248,25 @@ function MoveArrows({ title, onMove, isFirst, isLast }) {
   );
 }
 
-// The row where a long event's bar stops: a card of its own, with the bar running into its top edge.
-function SpanEndRow({ row, eras, calendarMonths, isGm, isLast }) {
-  const { event, side, indent, bars } = row;
-  const end = endDateText(event, eras, calendarMonths);
-  const card = (
+// "<title> ends": `date` is left out when a shared date pill has said it.
+function SpanEndCard({ event, side, date, isGm }) {
+  return (
     <div className={cn(
       'relative z-10 w-full max-w-xs bg-card border border-border rounded-lg shadow-sm p-3 text-xs text-muted-foreground',
       side === 'left' && 'text-right',
     )}>
-      <p><span className="font-medium text-foreground">{event.title}</span> ends{end && ` · ${end.text}`}</p>
+      <p><span className="font-medium text-foreground">{event.title}</span> ends{date && ` · ${date}`}</p>
       <EventText text={event.end_description} />
       {isGm && partHidden(event, 'end') && <div className="mt-2"><HiddenPart>End not shared</HiddenPart></div>}
     </div>
+  );
+}
+
+// The row where a long event's bar stops: a card of its own, with the bar running into its top edge.
+function SpanEndRow({ row, eras, calendarMonths, isGm, isLast }) {
+  const { event, side, indent, bars } = row;
+  const card = (
+    <SpanEndCard event={event} side={side} date={endDateText(event, eras, calendarMonths)?.text} isGm={isGm} />
   );
   return (
     <div className={ROW_GRID} data-testid={`span-end-${event.id}`}>
@@ -1210,7 +1217,7 @@ function VisualTimeline({
       return;
     }
     if (row.type === 'moments' || row.sameDate) {
-      const { id } = (row.events ?? [row.event])[0];
+      const { id } = (row.events ? [...row.events, ...row.ends] : [row.event])[0];
       renderItems.push({ type: row.type, key: `${row.type}-${id}`, row });
       return;
     }
@@ -1219,10 +1226,10 @@ function VisualTimeline({
       renderItems.push({ type: 'end', key: `end-${event.id}`, row });
       return;
     }
-    const visibleEraDates = filterEraDates(event.era_dates);
+    const visibleEraDates = filterEraDates(row.atEnd ? endEraDates(event, eras, calendarMonths) : event.era_dates);
     if (row.type === 'date') {
-      renderItems.push({ type: 'date', key: `date-${event.id}`, row, visibleEraDates });
-      lastYearKey = String(event.absolute_year); // the pill has said the year
+      renderItems.push({ type: 'date', key: `date-${row.atEnd ? 'end-' : ''}${event.id}`, row, visibleEraDates });
+      lastYearKey = String(row.atEnd ? spanEnd(event, eras).year : event.absolute_year); // the pill has said the year
       return;
     }
     const hasDetail = visibleEraDates.some(d => d.month_name || d.day != null);
@@ -1246,6 +1253,7 @@ function VisualTimeline({
   });
   const arrowsFor = (event) => {
     const parts = dateGroups.find(g => g.some(part => part.includes(event)));
+    if (!parts) return null; // it shares its date only with the end of a long event, which has no order to change
     const part = parts.find(p => p.includes(event));
     // An event known only by its end has a different date on the server, so its group cannot be ordered
     if (!isGm || !onReorder || part.length < 2 || part.some(e => e.endOnly)) return null;
@@ -1304,14 +1312,19 @@ function VisualTimeline({
             const { row } = item;
             if (item.type === 'date') {
               return (
-                <SharedDatePill key={item.key} eraDates={item.visibleEraDates} qualifier={row.event.date_qualifier}
+                <SharedDatePill key={item.key} eraDates={item.visibleEraDates} qualifier={row.atEnd ? 'on' : row.event.date_qualifier}
                   bars={row.bars} isFirst={itemIdx === 0} />
               );
             }
             if (item.type === 'moments') {
               return (
                 <MomentsRow key={item.key} bars={row.bars} isLast={isLast} lastOfDate={row.lastOfDate}
-                  boxed={row.events.length > 1}>
+                  boxed={row.ends.length + row.events.length > 1}>
+                  {row.ends.map(e => (
+                    <div key={`end-${e.id}`} data-testid={`span-end-${e.id}`} className="flex flex-1 basis-60 max-w-xs">
+                      <SpanEndCard event={e} side="right" isGm={isGm} />
+                    </div>
+                  ))}
                   {row.events.map(e => (
                     <div key={e.id} className="flex flex-1 basis-60 max-w-xs">
                       {renderCard(e, 'right', { sharesDate: true, arrows: arrowsFor(e) })}

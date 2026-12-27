@@ -96,6 +96,48 @@ describe('events of the same date', () => {
   });
 });
 
+describe('a long event ending on the date of something else (Robert, 2026-12-27)', () => {
+  const show = (r) => (r.type === 'moments' ? `moments [${r.ends.map(e => e.id)}] ${r.events.map(e => e.id)}`
+    : `${r.type} ${r.event.id}${r.side ? `:${r.side}` : ''}`);
+
+  it("Robert's case: the war's end and the old gods' slumber share one date, the bar running into their box", () => {
+    [{}, { oneSide: true }].forEach(options => {
+      const rows = layoutTimeline([ev('war', -12365, -10157), ev('belthil', -10310), ev('slumber', -10157), ev('z', 5)], [], options);
+      expect(rows.map(show).slice(2, 4)).toEqual(['date slumber', 'moments [war] slumber']);
+      expect(rows).toHaveLength(5); // no row of its own for the end
+      expect(rows[2].bars.map(b => b.part)).toEqual(['through']);
+      expect(rows[3].bars.map(b => b.part)).toEqual(['end']);
+      expect(rows[4].bars).toEqual([]);
+    });
+  });
+
+  it('one war ends as the next begins: the end first, then the new bar, which is not thin', () => {
+    const rows = layoutTimeline([ev('one', 1, 10), ev('two', 10, 20)]);
+    expect(rows.map(show)).toEqual(['event one:left', 'date two', 'moments [one] ', 'event two:left', 'end two:left']);
+    expect(barsOf(rows, 3)).toEqual(['two:left:0:start']);
+  });
+
+  it('two that end together share the date, while a third runs on', () => {
+    const rows = layoutTimeline([ev('long', 1, 90), ev('a', 2, 10), ev('b', 3, 10)]);
+    expect(rows.map(show).slice(3)).toEqual(['date b', 'moments [b,a] ', 'end long:left']);
+    expect(rows[3].atEnd).toBe(true);
+    expect(rows[4].bars.map(b => `${b.event.id}:${b.part}`)).toEqual(['long:through', 'a:end', 'b:end']);
+  });
+
+  it('not when the dates only might be the same: a loose date, or a month known for just one of them', () => {
+    [{ date_qualifier: 'before' }, { date_qualifier: 'after' }, { month_order: 2 }].forEach(extra => {
+      const rows = layoutTimeline([ev('war', 1, 10), ev('x', 10, null, extra)]);
+      expect(rows.map(r => r.type).sort()).toEqual(['end', 'event', 'event']);
+    });
+  });
+
+  it('events that begin and end on one date say it once', () => {
+    const rows = layoutTimeline([ev('a', 5, 5), ev('b', 5, 5)]);
+    expect(rows.filter(r => r.type === 'date')).toHaveLength(1);
+    expect(rows.filter(r => r.type === 'end')).toHaveLength(2);
+  });
+});
+
 describe('oneSide (a phone): every card right of the line', () => {
   it("Robert's case: the war still holds a lane, and what happens meanwhile moves one lane out", () => {
     const rows = layoutTimeline([

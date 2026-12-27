@@ -706,6 +706,34 @@ describe('TimelinePage — a long event holds its side (Robert, 2026-12-21)', ()
   });
 });
 
+describe('TimelinePage — a long event ending on the date of something else (Robert, 2026-12-27)', () => {
+  const SLUMBER = { ...POINT_EVENT, id: 15, title: 'Old Gods Slumber', year: 150, absolute_year: 150,
+    era_dates: [{ ...POINT_EVENT.era_dates[0], year: 150 }] };
+  beforeEach(() => { settingsService.getCalendar.mockResolvedValue(CALENDAR); });
+
+  it('says the date once, with the end and the event side by side under it', async () => {
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT, SLUMBER]);
+    renderPage();
+    await screen.findByText('Old Gods Slumber');
+    expect(screen.getByTestId('shared-date')).toHaveTextContent('150 AK');
+    expect(screen.getAllByText(/150 AK/)).toHaveLength(1);
+    const box = screen.getByTestId('same-date-events');
+    expect(within(box).getByText('Old Gods Slumber')).toBeInTheDocument();
+    expect(within(box).getByTestId('span-end-11')).toHaveTextContent(/^The Long War ends/);
+    expect(within(box).getByTestId('span-bar-11')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Move / })).toBeNull(); // nothing to put in order
+  });
+
+  it('two that end together share a pill with the date they end on', async () => {
+    settingsService.getEvents.mockResolvedValue([SPAN_EVENT, { ...SPAN_EVENT, id: 16, title: 'The Siege', year: 120, absolute_year: 120 }]);
+    renderPage();
+    expect(await screen.findByTestId('shared-date')).toHaveTextContent('150 AK');
+    const box = screen.getByTestId('same-date-events');
+    expect(within(box).getByTestId('span-end-11')).toBeInTheDocument();
+    expect(within(box).getByTestId('span-end-16')).toBeInTheDocument();
+  });
+});
+
 describe('TimelinePage — on a phone every card is on one side of the line (responsive T9)', () => {
   const DURING = { ...POINT_EVENT, id: 13, title: 'The Siege', year: 120, absolute_year: 120 };
   const LATER = { ...POINT_EVENT, id: 14, title: 'The Peace', year: 200, absolute_year: 200 };
