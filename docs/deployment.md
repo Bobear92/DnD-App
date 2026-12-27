@@ -77,7 +77,7 @@ any address on the domain; the app doesn't use it until `EMAIL_BACKEND=postmark`
 - **One mailbox made for the app owns the hosting accounts**; GitHub stays personal. Don't write its address, or how the logins
   are stored, in this repository: it is public.
 
-- **Two-factor is on** for Render and Cloudflare (an authenticator app), with backup codes kept off the phone.
+- **Two-factor is on** for Render and Cloudflare, with backup codes kept offline.
   An account created with "Sign in with GitHub" has **no password of its own**; Cloudflare needed one set through
   *Forgot password* before it would enable two-factor. A social login is only as safe as the GitHub/Google account.
 - **The Render GitHub app sees only the DnD-App repository.**

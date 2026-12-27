@@ -50,3 +50,9 @@ docs/sessions/_raw/
 backend/uploads_e2e*/
 frontend/e2e/screenshots/
 frontend/e2e/fixture.slot-*.json
+
+# Covers account and login setup, so it stays local (Robert)
+docs/sessions/2026-12/26/1333_production-ready-tickets-t1-t3-walkthrough.md
+
+# Exact private words for .claude/hooks/personal-info.mjs
+.claude/personal-info.local.txt

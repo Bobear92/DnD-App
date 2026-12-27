@@ -33,7 +33,7 @@ Complete guide for testing all API endpoints via Swagger UI.
 ### Start the Backend Server
 
 ```cmd
-cd C:\Users\<user> PC\Documents\Projects\dnd-app\backend
+cd C:\Users\<user>\Documents\Projects\dnd-app\backend
 venv\Scripts\activate
 uvicorn main:app --reload
 ```

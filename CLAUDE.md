@@ -100,10 +100,11 @@ When unsure whether a tripwire applies, raise it anyway — a 10-second flag is 
 
 Commit messages end with `Co-Authored-By: Claude <model you are running on> <noreply@anthropic.com>` — name the current model (e.g. `Claude Opus 5.5`), never a hardcoded one. Keep merges fast-forward (no merge commits); if `--ff-only` fails because `main` moved, rebase the feature branch on `main`, re-run tests, then merge.
 
-**Enforced** (a whole feature once landed as a direct commit on `main`): `.claude/hooks/feature-branch-guard.mjs` blocks
-the FIRST repo edit on `main`/`master`/`production` once per session — a backstop, not the trigger; branching at session
-start is Claude's job. `.githooks/pre-commit` refuses commits on `main`/`production` whatever drives git (one-time per
-clone: `git config core.hooksPath .githooks`; escape hatch `--no-verify`). Both tested by `src/test/branchGuards.test.js`.
+**Enforced:** `.claude/hooks/feature-branch-guard.mjs` blocks the FIRST repo edit on `main`/`production` per session (a
+backstop; branching is Claude's job). `.githooks/pre-commit` refuses commits there (once per clone: `git config core.hooksPath .githooks`).
+
+**No personal information in the repo, ever (it is public):** emails, IPs, home paths, account setup. One pattern list,
+`.claude/hooks/personal-info.mjs`, cleans the session logs and blocks the commit; `noPersonalInfo.test.js` scans every file.
 
 Uncommitted work carries across `git checkout -b`, so branching late is always safe — nothing already edited is lost.
 

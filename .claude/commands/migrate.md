@@ -16,7 +16,7 @@ Run the Alembic migration workflow for this project.
    ```
    Then start fresh (Bash, background):
    ```bash
-   cd "c:/Users/<user>/Documents/Projects/dnd-app/backend" && source venv/Scripts/activate && uvicorn main:app --reload &
+   cd backend && source venv/Scripts/activate && uvicorn main:app --reload &
    sleep 4 && curl -s http://localhost:8000/health > /dev/null && echo "Server up"
    ```
 

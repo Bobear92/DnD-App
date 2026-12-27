@@ -42,4 +42,13 @@ if [ "$branch" = "main" ] || [ "$branch" = "master" ]; then
   exit 1
 fi
 
+# Personal information never reaches GitHub: the repository is public. The patterns live in one file, shared with the
+# session-log hook and noPersonalInfo.test.js.
+if command -v node >/dev/null 2>&1; then
+  node "$(dirname "$0")/../.claude/hooks/personal-info.mjs" --staged || exit 1
+else
+  echo "⛔ node is not on PATH, so the personal-information check cannot run. Commit from a shell that has node."
+  exit 1
+fi
+
 exit 0

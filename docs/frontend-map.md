@@ -26,6 +26,7 @@ frontend/src/
 │   │                            #   uploadUrl(path) for every uploads/... image/audio URL — from VITE_UPLOADS_URL (the R2 bucket)
 │   │                            #   when set, else the backend's /uploads. Tested by api.test.js;
 │   │                            #   src/test/noHardcodedApiUrl.test.js fails on a backend URL hardcoded anywhere else
+├── test/noPersonalInfo.test.js  # 6 tests: no tracked file holds personal info; redact(); pre-commit refuses it, and a personal author address
 ├── test/branchGuards.test.js    # 8 tests: .githooks/pre-commit refuses commits on production/main (allows feature branches
 │                                #   and ff merges); feature-branch-guard.mjs blocks edits on production/main — run in throwaway repos
 ├── components/

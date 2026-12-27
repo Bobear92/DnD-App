@@ -36,6 +36,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { redact } from './personal-info.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SESSIONS = path.join(ROOT, 'docs', 'sessions');
@@ -429,7 +430,7 @@ function regenerateIndex() {
     }
   }
   fs.mkdirSync(SESSIONS, { recursive: true });
-  fs.writeFileSync(INDEX, lines.join('\n'));
+  fs.writeFileSync(INDEX, redact(lines.join('\n')));
 }
 
 // ---------- modes ----------
@@ -478,11 +479,12 @@ function onStop(input) {
   // The session's own name (the tab title) names the file and, until /log writes one, the title.
   const name = sessionTitle(entries);
   if (name && !fm.title) fm.title = name;
-  fs.writeFileSync(file, serializeLog(fm, newBody.endsWith('\n') ? newBody : `${newBody}\n`));
+  // The logs are committed to a public repository: personal information is removed here, not left to whoever ships.
+  fs.writeFileSync(file, redact(serializeLog(fm, newBody.endsWith('\n') ? newBody : `${newBody}\n`)));
 
   // File name: HHMM_<session name>, falling back to the branch. Re-checked every turn, because
   // the title is generated after the first prompt and may change later (or be renamed by Robert).
-  const slug = titleSlug(name) || branchSlug(branch);
+  const slug = titleSlug(redact(name)) || branchSlug(branch);
   const stamp = path.basename(file).split('_')[0];
   if (slug && path.basename(file, '.md') !== `${stamp}_${slug}`) {
     let renamed = path.join(path.dirname(file), `${stamp}_${slug}.md`);
