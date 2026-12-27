@@ -3,9 +3,9 @@
 **Goal:** Robert's players can sign up on the live site, accept an invite to the session 0 campaign and see exactly what
 was shared with them, on a database that is paid for, backed up and proven restorable. **Target: early January 2027.**
 **Source list:** the `/grill` of 2026-12-26 (GO) + the open items in [post-deploy-followups.md](post-deploy-followups.md).
-**Status (2026-12-26):** T1, T2 and T3 done; T5, T6 and T6b on `main`, reaching players with T7.
+**Status (2026-12-26):** T1, T2, T3, T5, T6, T6b and T7 done: v0.9.0 is live at https://calledtothefire.com.
 
-**Start here:** T7.
+**Start here:** T8 and T9 (they can run side by side).
 
 ## Decisions (Robert, 2026-12-26)
 - **One new Gmail account owns the app's services.** Change the email on the EXISTING Render and Cloudflare accounts; do
@@ -16,9 +16,9 @@ was shared with them, on a database that is paid for, backed up and proven resto
   Players use that domain, not onrender.com, and the same domain sends the email.
   | Address | Used for | Connected |
   |---|---|---|
-  | `calledtothefire.com` (`www` redirects to it) | the site | in T7, **not before**: today's live build still has the rules text |
+  | `calledtothefire.com` (`www` redirects to it) | the site | yes, since T7 |
   | `api.calledtothefire.com` | the backend | yes |
-  | `images.calledtothefire.com` | uploads (R2) | yes; the site starts using it in T7 |
+  | `images.calledtothefire.com` | uploads (R2) | yes |
   | `hello@calledtothefire.com` | sends the app's email; replies are forwarded to the app's Gmail | yes |
 - **Signing up needs a code** that Robert gives his players.
 - **The first player release is world-building only, and the rules are left out entirely**, for the admin too: no rules
@@ -30,12 +30,11 @@ was shared with them, on a database that is paid for, backed up and proven resto
 ## Running in parallel
 | Wave | Claude | Robert | At once | Why the rest must wait |
 |---|---|---|---|---|
-| 1 | done (T5, T6, T6b) | done (T1, T2, T3) | – | T7 releases all of it |
-| 2 | T7 | says yes | 1 | one release at a time |
+| 1, 2 | done (T5, T6, T6b, T7) | done (T1, T2, T3) | – | – |
 | 3 | T9 | T8 and T9 dashboard steps | 2 | T10 needs both |
 | 4 | T10 | T10; can start entering the world (T11) after T9 | 1 | invites wait for the rehearsal |
 
-Only one session may run pytest at a time. **Longest chain now:** T7 → T8 → T10 → T11.
+Only one session may run pytest at a time. **Longest chain now:** T8 → T10 → T11.
 Postmark is already approved, so no wait outside our control is left.
 
 ## Rules for every ticket
@@ -67,7 +66,7 @@ Postmark is already approved, so no wait outside our control is left.
 Testing Organizations is feature work, not production setup, so it no longer blocks the release. It stays open in
 [organizations.md](organizations.md) T4.
 
-## T5 — Rules left out of the production build  🔎 built 2026-12-26, on `main`, not released
+## T5 — Rules left out of the production build  ✅ released in v0.9.0
 - built: rules routes moved to `rulesRoutes.jsx`, swapped for `rulesRoutes.off.jsx` by `vite.config.js` when the switch is
   off. Bundle 2.8 MB → 1.3 MB with no rules phrase in it. Walked every page and tab as GM and player on
   `bash scripts/e2e-up.sh --rules-off`: no failed request, page error or link to a rules page. How it works:
@@ -88,7 +87,7 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   tell Robert before continuing.
 - done: a switched-off build runs locally; a GM and a player can use every world-building page with no broken link.
 
-## T6 — Sign-up code  🔎 built 2026-12-26, on `main`, not released
+## T6 — Sign-up code  ✅ released in v0.9.0
 - built: `GET /api/auth/signup` tells the form whether to ask; register refuses with 403 before looking at the email. Try it
   locally: `E2E_SIGNUP_CODE=<code> bash scripts/e2e-up.sh`. T7 sets a long random `SIGNUP_CODE` ([deployment.md](../deployment.md)).
 - deps: none · who: Claude
@@ -98,19 +97,21 @@ Testing Organizations is feature work, not production setup, so it no longer blo
 - guard: backend tests (blank, right, wrong, missing, rate limit); `Login.test.jsx`; the responsive sweep.
 - done: locally, no account can be made without the code and one can be made with it.
 
-## T6b — Name the app  🔎 built 2026-12-26, on `main`, not released
+## T6b — Name the app  ✅ released in v0.9.0
 - who: Claude
 - built: login page name and tagline ("Come sit by the fire, and let's tell stories together."), browser tab title and flame icon
   (`public/flame.svg`), and the name in every account email, read from `settings.app_name`.
 - guard: `Login.test.jsx`; the subjects in `test_password_reset.py`.
 
-## T7 — Release, on the new domain  ⬜
+## T7 — Release, on the new domain  ✅ 2026-12-26 (v0.9.0, `06d3232`)
 - deps: T3, T5, T6, T6b · who: Claude, Robert's yes
 - scope: `/release` (`main` was 23 commits and 9 migration files past v0.8.0 on 2026-12-26). Then set `SIGNUP_CODE`, both
   rules switches, `ALLOWED_ORIGINS` and `FRONTEND_URL` (`https://calledtothefire.com`), `VITE_API_URL`
   (`https://api.calledtothefire.com`) and `VITE_UPLOADS_URL` (`https://images.calledtothefire.com`). **No seed scripts.**
 - order: connect `calledtothefire.com` and `www` to the site **only after** the rules-free build is live and checked.
 - also: the addresses in `.claude/commands/release.md` and deployment.md.
+- checked from outside: HTTPS and the `www` redirect; no rules phrase in the live files; rules routes and `/docs` 404; register without a
+  code or with a wrong one 403; database migrated and answering. Not checked by a person yet: logging in and using it (T9, T10).
 - done: the site works at the new domain over HTTPS; the live bundle has none of T5's phrases; sign-up without the code fails.
 
 ## T8 — Email live  ⬜

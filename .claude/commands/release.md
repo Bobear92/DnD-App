@@ -46,7 +46,7 @@ git diff LAST..origin/main -- frontend/src | grep -nE "character_data|updateChar
 ## Step 3 — Migrations need a backup and a rehearsal
 
 Skip if Step 2 listed no migration files. Otherwise, before Step 4:
-1. **Backup.** The free database has no Render backups. Take a `pg_dump` through the laptop-job procedure
+1. **Backup.** Render restores only the past 3 days. Take a `pg_dump` through the laptop-job procedure
    (deployment.md › Data operations: temporary IP rule → External URL in `C:\Users\<user>\dnd-prod-db.env`, never
    printed → dump → remove the rule). Tell Robert *before* the step that shows the URL not to screenshot it.
 2. **Rehearse.** Restore that dump into a scratch local database, run `alembic upgrade head` against it, and check real
@@ -81,10 +81,10 @@ touch is skipped on purpose, silently — a docs/tooling-only release deploys no
 
 ## Step 6 — Verify the live site from outside
 
-Wait for the new frontend bundle and a healthy backend (the free backend may be asleep: allow ~60 s per request):
+Wait for the new frontend bundle and a healthy backend:
 
 ```bash
-SITE=https://dnd-app-ginj.onrender.com; API=https://dnd-app-api.onrender.com
+SITE=https://calledtothefire.com; API=https://api.calledtothefire.com
 curl -s $SITE/ | grep -o 'assets/index-[^"]*\.js'          # changes when the new frontend is live — unless no frontend/src change shipped (same build, same name)
 curl -s -o /dev/null -w "%{http_code}\n" $API/health         # 200
 curl -s -o /dev/null -w "%{http_code}\n" $API/docs           # 404 — API docs must stay OFF in production (API_DOCS unset)
@@ -93,6 +93,8 @@ curl -s -X POST $API/api/auth/login -H "Content-Type: application/json" \
 curl -s -o /dev/null -D - -X OPTIONS $API/api/auth/login -H "Origin: $SITE" \
   -H "Access-Control-Request-Method: POST" | grep -i access-control-allow-origin  # the site is allowed
 curl -s -o /dev/null -w "%{http_code}\n" $SITE/campaigns/1/characters            # 200 = SPA rewrite intact
+curl -s $API/api/auth/signup                                 # {"code_required":true} = sign-up is closed without the code
+curl -s -o /dev/null -w "%{http_code}\n" $API/api/classes    # 404 while RULES_ENABLED=false
 ```
 
 Record the frontend bundle name **before** Step 5 so the change is visible. If the backend fails to start (a

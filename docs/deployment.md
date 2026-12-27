@@ -42,10 +42,10 @@ site is fine: check the database first.
 
 | | Name | URL / detail |
 |---|---|---|
-| Frontend | Static Site `dnd-app` | https://dnd-app-ginj.onrender.com (`dnd-app` was taken, hence the suffix); `calledtothefire.com` is connected in production-ready T7 |
+| Frontend | Static Site `dnd-app` | https://calledtothefire.com (since 2026-12-26; `www` redirects to it), also https://dnd-app-ginj.onrender.com |
 | Backend | Web Service `dnd-app-api` | https://api.calledtothefire.com, also https://dnd-app-api.onrender.com (`/health` to check it's up; `/docs` is off in production) |
 | Database | Postgres 18 `called-to-the-fire-db` | paid; created empty 2026-12-26. **Restores to any moment in the past 3 days**, nothing older |
-| Uploads | R2 bucket `dnd-app-uploads` | public URL `https://images.calledtothefire.com`, also `https://pub-a1ce541f177b4225b2ae82461e297fe2.r2.dev` (used by the live site until T7; rate-limited) |
+| Uploads | R2 bucket `dnd-app-uploads` | public URL `https://images.calledtothefire.com`, also `https://pub-a1ce541f177b4225b2ae82461e297fe2.r2.dev` (no longer used by the site; rate-limited) |
 
 All Render services are in **Virginia (US East)**. They must share a region: the backend reaches the database by its
 *internal* URL, which only works inside one region's private network. Every service deploys from the **`production`**
@@ -66,9 +66,10 @@ URL. To run something from a laptop (seeding, a dump), add that one IP there, do
 | `pm-bounces` | CNAME `pm.mtasv.net` | Postmark Return-Path (bounces) |
 | `_dmarc` | TXT `v=DMARC1; p=none;` | policy for faked mail; monitoring only until real mail is proven |
 | `api` | CNAME `dnd-app-api.onrender.com` | the backend |
+| `@` and `www` | CNAME `dnd-app-ginj.onrender.com` | the site |
 | `images` | created by R2 | uploads; the only proxied one |
 
-`pm-bounces` and `api` must stay **DNS only** (grey cloud). **Postmark** (approved 2026-12-26, free: 100 emails a month) may send from
+`pm-bounces`, `api`, `@` and `www` must stay **DNS only** (grey cloud). **Postmark** (approved 2026-12-26, free: 100 emails a month) may send from
 any address on the domain; the app doesn't use it until `EMAIL_BACKEND=postmark` (production-ready T8).
 
 ### Accounts and cost guards
@@ -106,7 +107,7 @@ any address on the domain; the app doesn't use it until `EMAIL_BACKEND=postmark`
 | backend | `EMAIL_BACKEND` | `postmark` once a sender domain is verified (default `console` = nothing is sent; the message is only logged) |
 | backend | `POSTMARK_SERVER_TOKEN` | Postmark → Server → API Tokens. **Secret** — don't screenshot that page. Startup fails if `EMAIL_BACKEND=postmark` and this is missing |
 | backend | `EMAIL_FROM` | `Called to the Fire <hello@calledtothefire.com>` — must be on the Postmark-verified domain |
-| backend | `FRONTEND_URL` | the site's address, used to build the reset link in emails; `https://calledtothefire.com` from T7 |
+| backend | `FRONTEND_URL` | the site's address, used to build the reset link in emails; `https://calledtothefire.com` |
 | backend | `ADMIN_NOTIFY_EMAIL` | where "new account" notices go (blank = none) |
 | frontend | `NODE_VERSION` | `22` |
 | frontend | `VITE_RULES_ENABLED` | `false`, together with the backend's `RULES_ENABLED`. Build time: changing it needs a rebuild |
@@ -338,6 +339,5 @@ In order of danger for this app:
 - **Token expiry ends the session, it doesn't renew it.** Production tokens last 12 hours (`ACCESS_TOKEN_EXPIRE_MINUTES=720`).
   When one expires, the shared client (`frontend/src/lib/apiClient.js`) sees the 401, clears the login and sends the
   player to `/login?expired=1` ("Your session expired"). Unsaved sheet edits are still lost; refresh tokens would fix that.
-- **Open registration until T7 sets `SIGNUP_CODE`.** Until then anyone with the URL can sign up.
 - **Emails are only logged until T8 sets `EMAIL_BACKEND=postmark`.** Until then a player's reset link has to be copied from Render's backend log.
 - **No error monitoring** (Sentry or similar) and no uptime check.
