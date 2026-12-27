@@ -386,7 +386,7 @@ in the agreed order. Shipped as one commit on `feature/fighter-consolidation-rev
 > </task-notification>
 
 **Claude:**
-> Shipped. `main` is at **`892ce4a`** and pushed; the feature branch is deleted.
+> Shipped. `main` is at **`c403f2d`** and pushed; the feature branch is deleted.
 > 
 > ## What was verified before the push
 > 
@@ -480,7 +480,7 @@ in the agreed order. Shipped as one commit on `feature/fighter-consolidation-rev
 > okay /ship
 
 **Claude:**
-> Shipped. `main` is at **`63bd96a`** and pushed, and `feature/fighter-retro-learnings` is deleted.
+> Shipped. `main` is at **`2429e33`** and pushed, and `feature/fighter-retro-learnings` is deleted.
 > 
 > **What went in:** the retro (extended through Nov 15), the new `docs/learnings.md`, the CLAUDE.md Docs-index row, the `/retro` skill step, and this session's log. Before shipping, the full frontend suite passed (3912 tests, including the other session's in-progress code); there was nothing runtime to check, since it's all docs.
 > 
@@ -504,7 +504,7 @@ in the agreed order. Shipped as one commit on `feature/fighter-consolidation-rev
 > Heads-up from a parallel session that shares this working tree (2026-11-15):
 > 
 > 1. Your uncommitted work is now on branch `feature/world-building-only-toggle`, not `main`.
->    I branched it from the new `main` (63bd96a) so you can commit and /ship normally.
+>    I branched it from the new `main` (2429e33) so you can commit and /ship normally.
 >    Run `git branch --show-current` to confirm.
 > 
 > 2. None of your files were committed, staged or edited. Everything you had in progress is

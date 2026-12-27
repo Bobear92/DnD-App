@@ -26,7 +26,7 @@ last_uuid: 8ada297f-ad1a-402f-8a34-385aa5fb8d8d
 - Saves grid colours each proficiency by source (`saveProficiencySource`: Gold class · Blue feat · Rose feature · Slate by hand) with a `saves-source-legend`.
 - `<html class="dark">`: all ~550 `dark:` classes were dead (the theme is dark at `:root`, but the variant keys on `.dark`); guarded by `src/test/darkTheme.test.js`.
 - `docs/fighter-subclass-retro.md`: §4 status table, §5 (Rune Knight finish + Samurai, measured from session logs), §6 (Wizard carry-over and predicted missing models). Phase 0 RAW check, moment-of-use and contract-fit columns, the derived-effect check and the player read-through written into `/subclass-features`.
-- Shipped as `3bd8c3a`. Follow-up: the open items became the Wizard pre-work worklist `docs/tickets/wizard-subclasses.md`.
+- Shipped as `db62e43`. Follow-up: the open items became the Wizard pre-work worklist `docs/tickets/wizard-subclasses.md`.
 - Verified in the running app (read-only Playwright, GM account): html has `dark`, the WIS save shows source `feature` with the legend, racial save traits listed, 0 console errors. Frontend 3,562 tests; build green.
 
 ## Where Claude struggled / where Robert stepped in
@@ -315,7 +315,7 @@ last_uuid: 8ada297f-ad1a-402f-8a34-385aa5fb8d8d
 > okay lets /ship and merge to main
 
 **Claude:**
-> Shipped. The work is on `main` at **`3bd8c3a`** and pushed, and the `feature/samurai-qa` branch is deleted.
+> Shipped. The work is on `main` at **`db62e43`** and pushed, and the `feature/samurai-qa` branch is deleted.
 > 
 > - **Tests and build:** all 3,562 frontend tests pass and the production build succeeds. Nothing in the backend changed, so the backend checks didn't apply.
 > - **Checked in the running app:** I logged in as the test GM and only looked, changing nothing. The Samurai's Wisdom save shows the Elegant Courtier colour with the legend "Gold = class save · Rose = from Elegant Courtier". The Halfling traits Brave, Lucky and Stout Resilience appear in Features Affecting Saves. Dark mode is on and there were no console errors.
@@ -350,7 +350,7 @@ last_uuid: 8ada297f-ad1a-402f-8a34-385aa5fb8d8d
 > /ship
 
 **Claude:**
-> Shipped. The Wizard to-do list is on `main` at **`4a54f0a`** and pushed, and the `feature/wizard-prework-todos` branch is deleted.
+> Shipped. The Wizard to-do list is on `main` at **`f6c5b92`** and pushed, and the `feature/wizard-prework-todos` branch is deleted.
 > 
 > - It was docs only, so I skipped the runtime check and the test run. No code changed since the last green run of all 3,562 tests.
 > - I added a line to the session log saying the open items now live in `docs/tickets/wizard-subclasses.md`.

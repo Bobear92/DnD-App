@@ -150,7 +150,7 @@ Agreed before the first deploy. The full reasoning is in [`docs/deployment.md`](
 | **Cross-language copies are checked by a committed fixture** both suites read, never a "keep in sync" comment | guard test (`maxHpParity`, `restResourceContract`) | Retro §7d |
 | Gate data rows with **declarative keys** checked by `matchesGate`; `applies(ctx)` only for what keys can't say | rule, guard test (edition part of `noDuplicateHelpers`) | Retro §7a |
 | Base formulas live only in `shared/abilityMath.js` | guard test (`noDuplicateHelpers`) | Retro §7a |
-| **Ship a guard with every consolidation** so the duplicate can't grow back | none as a rule — followed in `892ce4a` | Retro §7d |
+| **Ship a guard with every consolidation** so the duplicate can't grow back | none as a rule — followed in `c403f2d` | Retro §7d |
 | Don't scale an unproven pattern (24 class sheets became 24× reworks) | rule (tripwires), hook (`nth-variant-nudge.mjs`), skill step (`/grill`) | `docs/character-system-backlog.md` |
 | **Never declare a component inside a component** | guard test (`noNestedComponents`) | CLAUDE.md Testing |
 
@@ -161,7 +161,7 @@ Agreed before the first deploy. The full reasoning is in [`docs/deployment.md`](
 | **Tests check Claude's model of the feature, not the rules**: a green suite can confirm a wrong blurb | skill step (Phase 0) | Retro §2 |
 | **Write tests with the feature**, never in a later pass | rule, hook (Stop hook runs `npm test`), memory `feedback_testing_cadence` | CLAUDE.md |
 | **Turn QA findings into guard tests**, so a whole category stops recurring | none as a rule — consistently followed | Retro §3 |
-| **Every guard carries positive and negative self-tests**, so it cannot pass vacuously | none as a rule — followed by `noLevelAnnotations`, the option-pool guard and the guards added in `892ce4a` | Retro §3, §7d |
+| **Every guard carries positive and negative self-tests**, so it cannot pass vacuously | none as a rule — followed by `noLevelAnnotations`, the option-pool guard and the guards added in `c403f2d` | Retro §3, §7d |
 | Mocks must match the real contract (the FeatPicker mock once hid a "feats stored with no effects" bug) | none | `FeatsSubTab.test.jsx` header |
 | **Await what the assertion depends on**, not what renders first; `SLOW_MOCKS=1` surfaces it | rule | CLAUDE.md Testing |
 | **Never run two pytest sessions at once** (a collision looks like 427 failures) | rule | CLAUDE.md Testing |

@@ -189,7 +189,7 @@ last_uuid: c70a7bde-c541-47c6-a699-4b6db682afc3
 > everything looks good. /ship-it
 
 **Claude:**
-> Shipped: player legend editing (ticket T1) and the Backstory tab are on `main` and pushed, at commit **`162a80d`**. The feature branch is deleted. Production is untouched; it only moves when you run `/release`.
+> Shipped: player legend editing (ticket T1) and the Backstory tab are on `main` and pushed, at commit **`8a47b09`**. The feature branch is deleted. Production is untouched; it only moves when you run `/release`.
 > 
 > **Checks before shipping:**
 > - **Tests:** all 4161 frontend tests pass. The backend suite passed (1434 passed, 1 skipped) after T1, and no backend code changed afterwards.

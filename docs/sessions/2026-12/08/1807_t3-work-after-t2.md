@@ -63,7 +63,7 @@ last_uuid: dff5c299-5d60-4830-a952-2c9656f038ff
 - T4 next (timeline eras/events → grants), then T5 sessions, T6 characters — drop flags with no grant backfill.
 - `?location_id=` filters on other modules can confirm a hidden location exists (noted in the ticket for T4/T5).
 - A–Z/search cards for the top-level location go via its address and redirect to the hierarchy view (fine, not ideal).
-- Not yet released: production is still 9f2ceb9; T1–T3 ship together on `/release`.
+- Not yet released: production is still d12d8b5; T1–T3 ship together on `/release`.
 
 ## Turn log
 
@@ -372,7 +372,7 @@ last_uuid: dff5c299-5d60-4830-a952-2c9656f038ff
 > </task-notification>
 
 **Claude:**
-> T3 is shipped. `main` is at **fd3c4c7** and pushed, and the feature branch is deleted.
+> T3 is shipped. `main` is at **554bdf7** and pushed, and the feature branch is deleted.
 > 
 > **Checks**
 > - Frontend: all 4095 tests pass, and the production build succeeds.
@@ -383,7 +383,7 @@ last_uuid: dff5c299-5d60-4830-a952-2c9656f038ff
 > - I updated the security-review agent and the new-backend-module command, which still described only the old visibility flag.
 > - I wrote the session log. It records the problems that came up: the backend wasn't restarted after the migration, the migrations shared everything with every campaign, the map share icon was hard to find, and the map preview was replaced soon after I built it.
 > 
-> Production is still on 9f2ceb9, so T1–T3 go out together when you run `/release`. T4 (timeline eras and events moving to grants) is next.
+> Production is still on d12d8b5, so T1–T3 go out together when you run `/release`. T4 (timeline eras and events moving to grants) is next.
 
 **Commands run:** 2
 
@@ -393,6 +393,6 @@ last_uuid: dff5c299-5d60-4830-a952-2c9656f038ff
 > Okay we will do T4 in another session if you are all done here with this one
 
 **Claude:**
-> I'm all done here. T3 is merged to `main` (fd3c4c7) and pushed. The backend is restarted and healthy, and the session log is written.
+> I'm all done here. T3 is merged to `main` (554bdf7) and pushed. The backend is restarted and healthy, and the session log is written.
 > 
 > The next session can start from a fresh branch off `main` and pick up T4 (timeline eras and events moving to grants) from `docs/tickets/world-vs-campaign.md`.

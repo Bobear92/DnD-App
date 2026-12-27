@@ -21,7 +21,7 @@ last_uuid: 8810f5b5-a0ba-43f7-aeaf-96d10a44045f
 - `visibility.require_upload(view, id, field)` is the one upload guard. `image_path` came out of `player_never_edits`, so it sits in `editable_fields` when Appearance is shared. `require_editable` now refuses any `file_fields` key on a normal save.
 - NPC image upload and delete go through the guard and record a revision. The new file is saved before the old one is deleted. Theme music stays GM-only.
 - NPCDetail: the portrait controls follow `canChangePortrait` (= not view-only and `image_path` editable). A player's save drops keys the form doesn't hold.
-- Shipped as `df14b7e`.
+- Shipped as `1db90b0`.
 - Robert widened the plan: players also create NPCs/locations/events from their own character sheet. `/grill` → GO: ONE `create_from_anchor` + `ANCHORS` table (starting points: character, npc) and one `LinkedContentBlock`; the sheet's two hand-copied create paths get moved onto it. Ticket T3–T6 rewritten; project memory updated.
 - Tests: `TestLeakNpcPortrait` (5), `TestPlayerPortrait` (4), 3 NPCDetail tests. Results: 4164/4164 frontend; the four related backend files 206 passed; build OK. Robert checked it in the app.
 
@@ -94,7 +94,7 @@ last_uuid: 8810f5b5-a0ba-43f7-aeaf-96d10a44045f
 > Lets /ship-it
 
 **Claude:**
-> T2 is shipped: commit `df14b7e` is on `main` and pushed, and the feature branch is deleted. It is not on production; that only moves when you run `/release`.
+> T2 is shipped: commit `1db90b0` is on `main` and pushed, and the feature branch is deleted. It is not on production; that only moves when you run `/release`.
 > 
 > **Checks before shipping:**
 > - All 4164 frontend tests pass and the production build succeeds.
@@ -160,7 +160,7 @@ last_uuid: 8810f5b5-a0ba-43f7-aeaf-96d10a44045f
 > okay lets /ship-it first then
 
 **Claude:**
-> The re-plan is shipped: commit `4a1cf4c` is on `main` and pushed. It holds the rewritten T3–T6 ticket and the session log, and the `feature/shared-create-path` branch is deleted.
+> The re-plan is shipped: commit `6c524e0` is on `main` and pushed. It holds the rewritten T3–T6 ticket and the session log, and the `feature/shared-create-path` branch is deleted.
 > 
 > All 4164 frontend tests passed beforehand. The change was docs only, so the in-app check and the feat-coverage gate didn't apply.
 > 

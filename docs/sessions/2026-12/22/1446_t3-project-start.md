@@ -114,7 +114,7 @@ last_uuid: 171fa1d4-988b-4a4c-a47e-63c935414278
 > /ship-it
 
 **Claude:**
-> T3 is merged into `main` and pushed, at **`5f34107`**, and the feature branch is deleted.
+> T3 is merged into `main` and pushed, at **`423bb70`**, and the feature branch is deleted.
 > 
 > - **Checks before shipping:** the production build succeeded and all 4,425 tests pass. On the character pages the sweep finds nothing cut off or scrolling sideways at any of the four widths, and you checked it on your phone. No backend code changed.
 > - **One extra change in the commit:** the git hook tests in `branchGuards.test.js` now have a 30-second time limit. Each one runs about 8 git commands, and under the load of the full test run they went past the default 5-second limit. They failed that way twice today, though each passed when run on its own. This changes only the test file.

@@ -28,7 +28,7 @@ last_uuid: 1a0f9a5f-fc2c-4d23-8847-252810994d78
 - Backfill: **no Fighter-subclass transcript survived.** The 30-day cleanup ran 2026-10-26 13:17, minutes before this session; the only dnd-app transcript is this one.
 - Wrote `docs/fighter-subclass-retro.md` from the 78 commit messages + feedback memories.
 - Planned the rest of the Rune Knight (plan only); Robert then started a separate "Rune knight subclass QA" session to work from it.
-- Commit `cc811c0`: the hook install. The ship commit adds the rest:
+- Commit `5fa9671`: the hook install. The ship commit adds the rest:
   - **Day folders:** logs live at `YYYY-MM/DD/HHMM_<session-name>.md`.
   - **File names:** taken from the session's tab title (the transcript's `custom-title` / `ai-title`), re-checked every turn, falling back to the branch.
   - **`docs/sessions/TAGS.md`:** the controlled tag vocabulary, which `/log` must pick from and extend.

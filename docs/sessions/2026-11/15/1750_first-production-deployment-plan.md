@@ -17,7 +17,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 
 ## Summary
 
-- Planned the app's first production deploy (docs shipped as c463eba), then built T1.
+- Planned the app's first production deploy (docs shipped as 0447f00), then built T1.
 - New `docs/deployment.md`: Render hosting (Static Site + Python Web Service + managed Postgres), env vars,
   `main` → `production` + `vX.Y.Z` tag release/rollback/hotfix flow, rollback-safe (expand → contract) migrations,
   how data persists between deploys, how a deploy can lose data, data operations.
@@ -51,18 +51,18 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
   for shared rows (Artificer tag in seed_spells; starting items own their categories; API duplicate names: first wins);
   `seed_data.py` (known-password admin, was on the prod list) now refuses non-local DBs and no longer create_all's.
   Real API + dev DB: spells/classes/feats exact; items normalised legacy-format rows once, then stable. Backend 1061 green.
-  Shipped as 1bac949 (CI green).
+  Shipped as 3524465 (CI green).
 - **Accounts (2026-11-18, walked through screen by screen):** Render (GitHub sign-in, 2FA + backup codes, GitHub app limited
   to DnD-App), Cloudflare (password set via Forgot password, 2FA), R2 activated (payment method on file, $0), budget alert
   lowered $10 → $1, bucket `dnd-app-uploads`, public r2.dev URL, Account API token scoped to the bucket.
-- **T6:** `production` branch pushed from `main` (1bac949). Postgres `dnd-app-db` + Web Service `dnd-app-api` (free, Virginia,
+- **T6:** `production` branch pushed from `main` (3524465). Postgres `dnd-app-db` + Web Service `dnd-app-api` (free, Virginia,
   root `backend`, `bash start.sh`, `PYTHON_VERSION=3.12.8`). Verified from outside: `/docs` 200, unknown-user login 401 (DB
   reached + migrated), `/api/auth/me` 401, `/uploads/*` 404, foreign CORS origin refused. Database inbound IP rules emptied.
 - **T7:** Static Site `dnd-app` → https://dnd-app-ginj.onrender.com (`NODE_VERSION=22`, rewrite `/*` → `/index.html`),
   `ALLOWED_ORIGINS` set on the backend. Verified: `/` and a deep link 200; bundle has the API + R2 URLs and no localhost;
   CORS preflight from the site allowed, others 400.
 - Docs: deployment.md (Live services, Accounts and cost guards, free tier, env vars, real R2 steps, no-shell seeding),
-  ticket (T6/T7 done, 9/12; T8 rewritten for the free tier; T10 GitHub 2FA), learnings (7 rows), 2 memories. Shipped fcaf673.
+  ticket (T6/T7 done, 9/12; T8 rewritten for the free tier; T10 GitHub 2FA), learnings (7 rows), 2 memories. Shipped 09663ae.
 - **T8 (2026-11-20):** Robert registered (`BobearDM`); temporary IP rule; External URL in `C:\Users\<user>\dnd-prod-db.env`
   read by a scratch runner that never printed it; all seeds run; `is_admin` set; IP rule removed and the laptop connection
   confirmed refused. Prod counts match dev except potions (dev legacy seeder) and one dev duplicate.
@@ -72,7 +72,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
   seed_spells abort on a failed list and exit non-zero naming failed records (`failed`, never `skipped`). 6 tests
   (`TestNetworkSeedsNeverFailSilently`); backend 1067 + 1 skipped, frontend 3932; real-API seed_spells on dev exit 0.
 - Robert's feature notes recorded in CLAUDE.md › Not Yet Built: account emails + password reset, player Locations view
-  matching the GM's world-map preview, items deep dive (potions), the sticky "Upload failed" banner. Shipped 24c6ea8 (CI green).
+  matching the GM's world-map preview, items deep dive (potions), the sticky "Upload failed" banner. Shipped 68e7f0f (CI green).
 - **T9 (release flow):** `.claude/commands/release.md` (`/release`: preconditions incl. CI green and production an ancestor of
   main; data check that stops on destructive migrations / drop+add / character_data save changes; backup + rehearsal for
   migrations; version + notes + Robert's explicit yes; ff production, annotated tag, push; outside verification; seeds +
@@ -87,7 +87,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
   fields deleting any upload (`file_storage.delete_owned_upload`); hidden eras sent to players (`_player_calendar`
   response copy); hidden NPCs via relationship endpoints (`_require_npc_visible`). `test_security_review.py` (15, all
   fail on pre-fix code). Backend 1082 + 1 skipped, frontend 3953, build OK, live 404 on a cross-campaign location.
-  Shipped af5b16a; **released v0.1.1** (2026-11-23). Render did not auto-deploy — Robert deployed manually; live bundle
+  Shipped a7823d5; **released v0.1.1** (2026-11-23). Render did not auto-deploy — Robert deployed manually; live bundle
   `index-82I08alL.js` carries the sanitizer. Fix: `ci.yml` runs on pushes to `production` too (+ deployment.md,
   `/release` fallback, learnings row). Robert's live smoke test (GM + SmokeTestPlayer, private window) passed incl.
   a manual API redeploy; 2FA confirmed. **Deploy ticket 12/12 complete.** New to-dos in CLAUDE.md (see Open threads).
@@ -187,11 +187,11 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 
 - **All open items below are collected in `docs/tickets/post-deploy-followups.md`** (2026-11-23) — start there;
   Robert plans to begin with T1, cleaning up CLAUDE.md.
-- **v0.1.0 released** (production + tag at 2ad9779; Render Auto-Deploy "After CI Checks Pass" on both services). Verified
+- **v0.1.0 released** (production + tag at adda604; Render Auto-Deploy "After CI Checks Pass" on both services). Verified
   from outside: /docs 200, login 401, CORS, deep link 200; bundle unchanged (no frontend/src change). The first run aborted
   at `git checkout production` (dirty session logs) before pushing anything — `/release` Step 5 now uses
   `git fetch . origin/main:production`. Robert's browser smoke test (save + reload a character, map still shows) pending.
-- **Auto-deploy: explained, still to observe.** v0.1.2 (`d34a834`, docs/CI only) deployed nothing because each service's
+- **Auto-deploy: explained, still to observe.** v0.1.2 (`67a4252`, docs/CI only) deployed nothing because each service's
   Root Directory (`backend`/`frontend`) was untouched — Render skips silently. Claude first misreported it as fixed, then
   chased the GitHub app before Robert's settings screenshot showed Root Directory. The next release that changes app
   code should deploy with no manual click — watch it.
@@ -362,7 +362,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > yep lets ship the docs now. /ship
 
 **Claude:**
-> The deployment plan is on `main` as commit `c463eba` and pushed. `feature/production-deploy-plan` is deleted, and the working tree is clean.
+> The deployment plan is on `main` as commit `0447f00` and pushed. `feature/production-deploy-plan` is deleted, and the working tree is clean.
 > 
 > - **Checks:** all 3,914 frontend tests passed. I skipped the backend coverage gate and the run-the-app check because no code changed.
 > - **Commit contents:** `docs/deployment.md`, the 12-ticket worklist, the new "Production and data safety" section in `docs/learnings.md`, the docs-index line in CLAUDE.md, and the filled-in session log.
@@ -393,7 +393,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T1 is on `main` as commit `8e12151` and pushed. `feature/api-base-url` is deleted, and the working tree is clean.
+> T1 is on `main` as commit `67854b7` and pushed. `feature/api-base-url` is deleted, and the working tree is clean.
 > 
 > - **Tests:** all 172 test files and 3,923 tests pass.
 > - **Real-app check:** I started both servers, logged in as the test GM in a scripted browser, and opened characters, a character sheet, NPCs, locations, sessions, encounters, every encyclopedia tab, a class page and character creation. All 68 calls to the backend succeeded, across every group of API endpoints (auth, campaigns, characters, encyclopedia, classes and feats). There were no console errors, and the uploaded portrait and NPC images loaded. Separately, a production build with `VITE_API_URL` set contains that URL and no `localhost:8000`.
@@ -437,7 +437,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T2 is on `main` as commit `869e920` and pushed. `feature/env-cors-settings` is deleted, and the working tree is clean.
+> T2 is on `main` as commit `93f7289` and pushed. `feature/env-cors-settings` is deleted, and the working tree is clean.
 > 
 > - **Tests:** frontend 3,923 and backend 997, all passing. The feat-coverage gate passed with no change.
 > - **Real-server check:** on the restarted backend, a request from the dev frontend (`localhost:5173`) is allowed and one from an unknown website is refused.
@@ -486,7 +486,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T3 is on `main` as commit `e201ef5` and pushed. The branch `feature/prod-start-command` is deleted, and the working tree is clean.
+> T3 is on `main` as commit `514f8ce` and pushed. The branch `feature/prod-start-command` is deleted, and the working tree is clean.
 > 
 > - **Tests:** backend 1,002 pass (1 skipped: the Python-version check, which only runs in CI) and frontend 3,923 pass. The feat-coverage gate passed.
 > - **Real runs:** `bash start.sh` on an empty database migrated it, served the API and registered a user. The dev backend restarted with the new script and logins work.
@@ -522,7 +522,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > </task-notification>
 
 **Claude:**
-> The CI run for T3 (`e201ef5`) passed on GitHub. Both jobs succeeded, including the first runs of `requirements-dev.txt` and the new `alembic check` step. The T4 backend suite is still running locally.
+> The CI run for T3 (`514f8ce`) passed on GitHub. Both jobs succeeded, including the first runs of `requirements-dev.txt` and the new `alembic check` step. The T4 backend suite is still running locally.
 
 **Commands run:** 1
 
@@ -552,7 +552,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T4 is on `main` as commit `195f8ef` and pushed. `feature/r2-uploads` is deleted, and the working tree is clean.
+> T4 is on `main` as commit `dcddec7` and pushed. `feature/r2-uploads` is deleted, and the working tree is clean.
 > 
 > - **Before shipping:** backend 1,027 and frontend 3,925 tests passed. The feat-coverage gate passed, and the real upload round-trip worked on the dev server.
 > - **In the commit:** the new storage module and its tests, the five old storage modules deleted, the frontend `VITE_UPLOADS_URL` change, and all the docs plus the session log.
@@ -586,7 +586,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > </task-notification>
 
 **Claude:**
-> CI for the T4 push (`195f8ef`) passed: both jobs succeeded with `boto3` installed. The T5a backend suite is still running locally.
+> CI for the T4 push (`dcddec7`) passed: both jobs succeeded with `boto3` installed. The T5a backend suite is still running locally.
 
 **Commands run:** 1
 
@@ -639,7 +639,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T5a is on `main` as commit `bc5f351` and pushed. Saving a character now keeps any field the save didn't include, instead of erasing it. `feature/character-data-merge` is deleted, and the working tree is clean.
+> T5a is on `main` as commit `c5cc543` and pushed. Saving a character now keeps any field the save didn't include, instead of erasing it. `feature/character-data-merge` is deleted, and the working tree is clean.
 > 
 > **Checks:**
 > - **Tests:** backend 1,040 and frontend 3,932, all passing. The feat-coverage gate passed and the production build succeeded.
@@ -673,7 +673,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > </task-notification>
 
 **Claude:**
-> CI for the T5a push (`bc5f351`) passed on both jobs. The T5 backend suite is still running locally.
+> CI for the T5a push (`c5cc543`) passed on both jobs. The T5 backend suite is still running locally.
 
 **Commands run:** 1
 
@@ -704,7 +704,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T5 is on `main` as commit `35babca` and pushed. Production logins can now last 12 hours. `feature/token-lifetime` is deleted, and the working tree is clean.
+> T5 is on `main` as commit `70ffc90` and pushed. Production logins can now last 12 hours. `feature/token-lifetime` is deleted, and the working tree is clean.
 > 
 > Before the commit, the backend (1,045) and frontend (3,932) tests passed and so did the feat-coverage gate. Real logins got a 30-minute token by default and a 720-minute one with the environment variable set. The GitHub CI run for this push is still going, and I'll report the result.
 > 
@@ -758,7 +758,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T5b is on `main` as commit `1bac949` and pushed, so all the code work for the first deploy is now on `main`. `feature/seed-upsert` is deleted, and the working tree is clean.
+> T5b is on `main` as commit `3524465` and pushed, so all the code work for the first deploy is now on `main`. `feature/seed-upsert` is deleted, and the working tree is clean.
 > 
 > The backend (1,061, run on its own) and frontend (3,932) tests and the feat-coverage gate passed before the commit. Re-running every seed against the real API and your dev database now changes nothing. CI for the previous push (T5) passed, and the run for this one is still going; I'll report it.
 > 
@@ -783,7 +783,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > </task-notification>
 
 **Claude:**
-> The GitHub CI run for the T5b push (`1bac949`) passed, both frontend and backend. That makes every code ticket for the first deploy merged into `main` and green on CI.
+> The GitHub CI run for the T5b push (`3524465`) passed, both frontend and backend. That makes every code ticket for the first deploy merged into `main` and green on CI.
 > 
 > Nothing else is running. Next is your part: a Render account, a Cloudflare R2 bucket, and the tier decision. Then we start on T6.
 
@@ -1370,7 +1370,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > What do you need
 
 **Claude:**
-> I tried to create the **`production` branch** that Render will deploy from, but pushing a new branch to GitHub needs your OK first. It copies `main`'s current commit (`1bac949`, the one CI just passed) to a new branch called `production`. Nothing on `main` changes. Either:
+> I tried to create the **`production` branch** that Render will deploy from, but pushing a new branch to GitHub needs your OK first. It copies `main`'s current commit (`3524465`, the one CI just passed) to a new branch called `production`. Nothing on `main` changes. Either:
 > - **reply "yes, push production"** and I'll run it, or
 > - run it yourself from the repo folder:
 >   ```
@@ -1402,7 +1402,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > yes, push production
 
 **Claude:**
-> I pushed the new `production` branch to GitHub at commit `1bac949`, the same commit as `main`. Your local copy now tracks it too. Nothing on `main` changed.
+> I pushed the new `production` branch to GitHub at commit `3524465`, the same commit as `main`. Your local copy now tracks it too. Nothing on `main` changed.
 > 
 > Create the Web Service with the settings in the table above, choosing **Branch: `production`**. Then paste the service URL when it's live, or the error lines from the log if the build fails.
 
@@ -1762,13 +1762,13 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> It's shipped: `main` is at **`fcaf673`** and pushed. Nothing is left over.
+> It's shipped: `main` is at **`09663ae`** and pushed. Nothing is left over.
 > 
 > - **Those 5 were changed files, not commits.** All 5 went into the one commit: deployment.md, learnings.md, the deploy ticket, and the session log plus its index.
 > - **The working tree is clean:** no uncommitted changes, no stashes.
 > - **The branch is gone:** `feature/deploy-t6-t7` is deleted locally and wasn't on GitHub. Only `main` and `production` remain.
 > - **Tests:** frontend 3,932 passed. There were no code changes, so the backend tests and the live-app check were skipped.
-> - **`production` stays at `1bac949` on purpose.** This was docs only, so the live site doesn't need a redeploy. `production` moves only when we release, which is T9.
+> - **`production` stays at `3524465` on purpose.** This was docs only, so the live site doesn't need a redeploy. `production` moves only when we release, which is T9.
 > 
 > One expected leftover: the session-log hook adds this turn's entry to the session log after I reply, so that file will show as modified again. It goes into the next commit, as …
 
@@ -2119,7 +2119,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T8 is shipped: `main` is at **`24c6ea8`** and pushed, and the feature branch is deleted. Nothing was left uncommitted. The session log will show as modified again after this reply, because the logging hook adds this turn to it; that's normal and goes into the next commit.
+> T8 is shipped: `main` is at **`68e7f0f`** and pushed, and the feature branch is deleted. Nothing was left uncommitted. The session log will show as modified again after this reply, because the logging hook adds this turn to it; that's normal and goes into the next commit.
 > 
 > Checks before the commit:
 > - **Tests:** backend 1,067 passed (1 skipped), frontend 3,932 passed.
@@ -2147,7 +2147,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > </task-notification>
 
 **Claude:**
-> GitHub's CI check passed for `24c6ea8`, both frontend and backend. T8 is shipped. Next are T9 (release flow) and T10 (pre-public checks).
+> GitHub's CI check passed for `68e7f0f`, both frontend and backend. T8 is shipped. Next are T9 (release flow) and T10 (pre-public checks).
 
 **Commands run:** 1
 
@@ -2175,15 +2175,15 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> T9 is shipped: `main` is at **`2ad9779`** and pushed, the feature branch is deleted, and the working tree is clean. The new pre-commit hook ran on this commit and allowed it, since it was on a feature branch.
+> T9 is shipped: `main` is at **`adda604`** and pushed, the feature branch is deleted, and the working tree is clean. The new pre-commit hook ran on this commit and allowed it, since it was on a feature branch.
 > 
 > - **Tests:** frontend 3,940 passed. The backend gate and the live-app check were skipped because nothing in the backend or the app changed.
 > - **Agents:** none referred to "deployable trunk", so nothing to update.
 > - **Session log:** updated, and it records the `CalendarTab` flake as an open thread.
 > 
-> CI for `2ad9779` is running in the background; I'll report when it finishes. Production is still at `1bac949`.
+> CI for `adda604` is running in the background; I'll report when it finishes. Production is still at `3524465`.
 > 
-> **Before `/release`:** please confirm you've set **Auto-Deploy → "After CI Checks Pass"** on both **dnd-app-api** and **dnd-app**. Then run `/release`. It will show you the v0.1.0 notes and the data check (there are no migrations since `1bac949`), and nothing is pushed until yo …
+> **Before `/release`:** please confirm you've set **Auto-Deploy → "After CI Checks Pass"** on both **dnd-app-api** and **dnd-app**. Then run `/release`. It will show you the v0.1.0 notes and the data check (there are no migrations since `3524465`), and nothing is pushed until yo …
 
 **Files edited:** `../../../AppData/Local/Temp/claude/045254e682df5b07/4051bf53-b2cf-4078-9910-980ee08763c7/scratchpad/log_t9.py` · **Commands run:** 3
 
@@ -2195,10 +2195,10 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > lets /release
 
 **Claude:**
-> CI is green for `2ad9779` (backend and frontend). Every precondition is met, so here's the release proposal.
+> CI is green for `adda604` (backend and frontend). Every precondition is met, so here's the release proposal.
 > 
 > ## Proposed release: **v0.1.0**
-> **Commits:** `1bac949` → `2ad9779` (3 commits). This is the first tagged release, so the tag marks everything that's live.
+> **Commits:** `3524465` → `adda604` (3 commits). This is the first tagged release, so the tag marks everything that's live.
 > 
 > **Release notes**
 > - **Features:** none in this range. v0.1.0 marks the first production deployment as a whole: Render plus Cloudflare R2, a seeded compendium, and the admin account.
@@ -2245,7 +2245,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > 
 > From outside I can't tell whether Render actually redeployed, since the code is the same. **Please check two things for me:**
 > 
-> 1. **In Render:** open **dnd-app-api → Events** (and the same for **dnd-app**). The latest deploy should be commit **`2ad9779`** ("Add the /release flow…"). That confirms "Auto-Deploy after CI checks pass" works with the release flow.
+> 1. **In Render:** open **dnd-app-api → Events** (and the same for **dnd-app**). The latest deploy should be commit **`adda604`** ("Add the /release flow…"). That confirms "Auto-Deploy after CI checks pass" works with the release flow.
 > 2. **Smoke test** on https://dnd-app-ginj.onrender.com:
 >    - log in;
 >    - open your Test Fighter, change something small (for example inspiration), and let it save;
@@ -2259,14 +2259,14 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> This is shipped: `main` is now at **`dc1f8ed`**, pushed, and the feature branch is deleted.
+> This is shipped: `main` is now at **`7ad0d8d`**, pushed, and the feature branch is deleted.
 > 
 > - **What went in:** the `/release` fix, so it now moves `production` without switching branches. Also in: T9 marked done (the deploy ticket is at 11 of 12) and the session log updated to record the v0.1.0 release.
 > - **Checks:** all 3,940 frontend tests pass. I skipped the in-app check because only docs and the `/release` instructions changed.
-> - **Production** is still at v0.1.0 (`2ad9779`). This commit is only docs and tooling, so it can wait for the next `/release`; there's no need to release it on its own.
+> - **Production** is still at v0.1.0 (`adda604`). This commit is only docs and tooling, so it can wait for the next `/release`; there's no need to release it on its own.
 > 
 > Still waiting on you, from the release:
-> 1. **Render → Events** on both services: check that the latest deploy is commit `2ad9779`.
+> 1. **Render → Events** on both services: check that the latest deploy is commit `adda604`.
 > 2. **Smoke test** on https://dnd-app-ginj.onrender.com: save a character, reload it, and check that your map still shows.
 > 
 > After that, only **T10** is left: GitH …
@@ -2386,7 +2386,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> The security fixes are on `main` and pushed (`af5b16a`). The feature branch is deleted, both locally and on GitHub.
+> The security fixes are on `main` and pushed (`a7823d5`). The feature branch is deleted, both locally and on GitHub.
 > 
 > Checks before shipping:
 > - **Tests:** the backend suite passed (1,082, 1 skipped) and so did the frontend (3,953). The feat-coverage check also passed, and the frontend builds.
@@ -2406,12 +2406,12 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 
 **Claude:**
 > Everything is in place to release:
-> - `main` (`af5b16a`) is pushed, and its automated checks on GitHub passed.
+> - `main` (`a7823d5`) is pushed, and its automated checks on GitHub passed.
 > - `production` is directly behind `main`, so it can move straight forward.
 > - The only local changes are the session-log files, as expected.
 > - The live site's frontend file is currently `index-CwdyXj2K.js`. I noted it so I can see when the new version goes live.
 > 
-> **Proposed release: v0.1.1** (a fixes-only release). It covers `v0.1.0..af5b16a`, which is 2 commits.
+> **Proposed release: v0.1.1** (a fixes-only release). It covers `v0.1.0..a7823d5`, which is 2 commits.
 > 
 > **Fixes**
 > - Session notes no longer run scripts or other unsafe HTML a GM puts in them. They are cleaned before players see them.
@@ -2430,12 +2430,12 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 **Claude:**
 > v0.1.1 is pushed, but the live site isn't running it yet, so it isn't verified.
 > 
-> - **Pushed:** `production` and the `v0.1.1` tag both point at `af5b16a`. GitHub's backend and frontend checks for that commit both passed.
+> - **Pushed:** `production` and the `v0.1.1` tag both point at `a7823d5`. GitHub's backend and frontend checks for that commit both passed.
 > - **Not live yet:** after about 13 minutes the site still serves the old frontend file (`index-CwdyXj2K.js`), and that file has no sign of the new HTML cleaner.
 > - **Backend:** it answers, but it took 72 seconds, meaning it was asleep. That suggests it hasn't been redeployed either, though I can't tell from outside. Free-tier builds normally finish within a few minutes, so Render probably didn't pick up the push.
 > 
 > Could you check in the Render dashboard?
-> 1. Open the **dnd-app** static site and look at **Events**. Is there a deploy for `af5b16a` ("Fix T10 security review findings 1-5…"), and is it building, failed, or missing?
+> 1. Open the **dnd-app** static site and look at **Events**. Is there a deploy for `a7823d5` ("Fix T10 security review findings 1-5…"), and is it building, failed, or missing?
 > 2. Do the same for **dnd-app-api**.
 > 3. If eithe …
 
@@ -2452,7 +2452,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > **Likely cause:** Render's "After CI Checks Pass" deploys when GitHub reports that a check run has *finished* on the deployed branch. Our CI only runs on pushes to `main`. When I fast-forwarded `production` to the same commit, no new check run started, so Render never received a "checks passed" event. My docs say the deploy "starts at once"; that was wrong. v0.1.0 probably deployed only because you were changing the service settings around then.
 > 
 > **For now, deploy by hand:**
-> 1. Open **dnd-app-api**, choose **Manual Deploy → Deploy latest commit**, and confirm it shows `af5b16a`.
+> 1. Open **dnd-app-api**, choose **Manual Deploy → Deploy latest commit**, and confirm it shows `a7823d5`.
 > 2. Do the same for **dnd-app**.
 > 
 > Tell me when both show a new deploy, and I'll run the live-site checks.
@@ -2502,7 +2502,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > 
 > **Steps**
 > 
-> 1. **Before you start:** in Render, check that **dnd-app-api** shows a recent deploy of `af5b16a`.
+> 1. **Before you start:** in Render, check that **dnd-app-api** shows a recent deploy of `a7823d5`.
 > 2. **Player window:** open https://dnd-app-ginj.onrender.com and register a second account. Use a Gmail "+" address like (email removed); mail still reaches your normal inbox, but the app treats it as a different user.
 > 3. **GM window:**
 >    - Create a campaign called "Smoke test".
@@ -2661,7 +2661,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> Shipped: `main` is at `d34a834` and pushed, and the feature branch is deleted. This change touched no app code. I ran the CLAUDE.md size test and it passes; the full test suites weren't re-run.
+> Shipped: `main` is at `67a4252` and pushed, and the feature branch is deleted. This change touched no app code. I ran the CLAUDE.md size test and it passes; the full test suites weren't re-run.
 > 
 > **The first production deploy is finished:**
 > - **Ticket:** all 12 items are complete.
@@ -2687,13 +2687,13 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /release
 
 **Claude:**
-> CI passed for `d34a834`, and everything else is in place:
+> CI passed for `67a4252`, and everything else is in place:
 > - `main` is pushed.
 > - `production` is directly behind it, so it can move straight forward.
 > - The only local changes are the session-log files.
 > - The live frontend file is currently `index-82I08alL.js`.
 > 
-> **Proposed release: v0.1.2** (a tooling-only release). It covers `v0.1.1..d34a834`, which is 1 commit.
+> **Proposed release: v0.1.2** (a tooling-only release). It covers `v0.1.1..67a4252`, which is 1 commit.
 > 
 > **Behind the scenes**
 > - Pushing a release now starts a CI run on `production`, so Render should deploy by itself. This release is the test of that.
@@ -2702,7 +2702,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > 
 > **Data:** no database changes, no seed scripts, and no app code changed.
 > 
-> Because no app code changed, the live frontend file name will stay the same. To confirm the deploy, check Render for a new deploy of `d34a834` …
+> Because no app code changed, the live frontend file name will stay the same. To confirm the deploy, check Render for a new deploy of `67a4252` …
 
 **Commands run:** 2
 
@@ -2730,13 +2730,13 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 **Claude:**
 > v0.1.2 is pushed and the CI run on `production` passed at 14:37, but I can't yet confirm the point of this release: that Render deployed it by itself.
 > 
-> - **Tag and branch:** `production` and the tag `v0.1.2` are both at `d34a834`.
+> - **Tag and branch:** `production` and the tag `v0.1.2` are both at `67a4252`.
 > - **CI on `production`:** the push started a run on `production` this time, which v0.1.1 never got. That's the trigger Render waits for, and the run passed.
 > - **Live checks:** the API answers (docs page 200, bad login 401), the site is allowed to call it, and deep links load. The frontend file is unchanged, `index-82I08alL.js`, which is expected because no app code shipped.
 > 
 > Since no app code changed, I can't tell from outside whether Render redeployed. **Could you check Render?**
 > 1. Open **dnd-app-api** and **dnd-app**, and look at **Events** on each.
-> 2. Each should show a deploy of `d34a834` ("Run CI on production pushes…") that started on its own around 14:3 …
+> 2. Each should show a deploy of `67a4252` ("Run CI on production pushes…") that started on its own around 14:3 …
 
 **Commands run:** 1
 
@@ -2751,7 +2751,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > I've recorded the confirmation in the session log. It isn't committed; it goes in with the next ship.
 > 
 > **Where things stand:**
-> - **Live version:** v0.1.2 (`d34a834`). The first production deploy is done, all 12 items.
+> - **Live version:** v0.1.2 (`67a4252`). The first production deploy is done, all 12 items.
 > - **Next up, when you're ready:**
 >   - the security follow-ups under T10 (fix before inviting people beyond friends);
 >   - your smoke-test to-dos: invite by username list, the player's name on GM character cards, logins in other tabs, the player maps view;
@@ -2763,9 +2763,9 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 ### 138. 2026-11-23 18:34
 
 **Robert:**
-> Wait no this is still the af5b16a. I need to manually redeploy
+> Wait no this is still the a7823d5. I need to manually redeploy
 > 
-> No i am deploying the d34a834 one
+> No i am deploying the 67a4252 one
 
 **Claude:**
 > I was wrong: I took your earlier "yep" as confirming the automatic deploy, and called it fixed when it isn't. Thanks for catching it. I've corrected the session log.
@@ -2775,7 +2775,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > 1. **Settings → Build & Deploy → Branch:** it should say `production`.
 > 2. **Auto-Deploy:** it should say "After CI Checks Pass". If it says "Off", that alone explains everything.
 > 3. **Build Filters**, on the same page: are any included or ignored paths set? If so, a release that only touches docs or `.github/` would be skipped. That would explain v0.1.2, though not v0.1.1.
-> 4. **Events:** around 14:37, is there any entry for `d34a834`, such a …
+> 4. **Events:** around 14:37, is there any entry for `67a4252`, such a …
 
 **Commands run:** 1
 
@@ -2790,7 +2790,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > Your settings are right: branch `production`, Auto-Deploy "After CI Checks Pass", and no build filters. So Render isn't skipping the deploy; most likely it never hears about the push at all. Pushes reach Render through the Render app installed on your GitHub account, and if that app can't see the repository, nothing gets through.
 > 
 > Two quick checks:
-> 1. **Render → dnd-app-api → Events:** is there **any** entry for `d34a834` around 14:37 other than your manual deploy, such as "skipped" or "waiting for checks"? If there's nothing at all, Render never received the push.
+> 1. **Render → dnd-app-api → Events:** is there **any** entry for `67a4252` around 14:37 other than your manual deploy, such as "skipped" or "waiting for checks"? If there's nothing at all, Render never received the push.
 > 2. **GitHub → your avatar → Settings → Applications → Installed GitHub Apps → Render → Configure:** under **Repository access**, is it "All repositories", or "Only select repositories" with **DnD-App** listed? If DnD-App is missing, add it. That would explain why no push has ever deployed on its own.
 > 
 > **If both look fine:** Re …
@@ -2798,12 +2798,12 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 ### 140. 2026-11-23 18:38
 
 **Robert:**
-> No nothing for d34a834 until my manual deploy
+> No nothing for 67a4252 until my manual deploy
 > 
-> d34a834
+> 67a4252
 
 **Claude:**
-> That settles it: Render received nothing for `d34a834` until your manual deploy, so the push never reached it. It also looks as if every deploy so far was manual or set off by a settings change, which would mean automatic deploys have never worked.
+> That settles it: Render received nothing for `67a4252` until your manual deploy, so the push never reached it. It also looks as if every deploy so far was manual or set off by a settings change, which would mean automatic deploys have never worked.
 > 
 > That points at the GitHub connection. Please do check 2:
 > 
@@ -2866,7 +2866,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> Shipped: `main` is at `9f0728c` and pushed, and the feature branch is deleted. Since this was docs only, I didn't run the tests or check the running app.
+> Shipped: `main` is at `7c68067` and pushed, and the feature branch is deleted. Since this was docs only, I didn't run the tests or check the running app.
 > 
 > The session is wrapped up. The first production deploy is complete and the app is live at v0.1.2. Everything for next time is in the session log and the deploy ticket:
 > - **Watch the first app-code release:** it should deploy by itself.
@@ -2898,7 +2898,7 @@ last_uuid: c086236e-d154-4519-b18d-222b5ca31654
 > /ship
 
 **Claude:**
-> Shipped: `main` is at `073e7fb` and pushed, the feature branch is deleted, and nothing is left uncommitted.
+> Shipped: `main` is at `7cfb21c` and pushed, the feature branch is deleted, and nothing is left uncommitted.
 > 
 > Every to-do from this session is now in `docs/tickets/post-deploy-followups.md`. My memory points there too, so the next session will start with T1, cleaning up CLAUDE.md.
 

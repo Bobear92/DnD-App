@@ -127,7 +127,7 @@ Code changes (T1–T5b) go on a feature branch and ship to `main` as usual. T6 o
 
 ## T6 — Render: database and backend ✅
 - **Landed 2026-11-18.** Backend live at `https://dnd-app-api.onrender.com` (service `dnd-app-api`, free, Virginia),
-  database `dnd-app-db` (free). `production` branch created from `main` at `1bac949`. R2 bucket `dnd-app-uploads`,
+  database `dnd-app-db` (free). `production` branch created from `main` at `3524465`. R2 bucket `dnd-app-uploads`,
   public URL `https://pub-a1ce541f177b4225b2ae82461e297fe2.r2.dev` (→ `VITE_UPLOADS_URL` in T7), account API token
   `dnd-app-render-backend` scoped to that bucket, Object Read & Write. Checked from outside: `/docs` 200, a login for an
   unknown user → 401 (so the DB is reached and migrated), `/api/auth/me` → 401, `/uploads/*` → 404 (R2 mode), an
@@ -183,7 +183,7 @@ Code changes (T1–T5b) go on a feature branch and ship to `main` as usual. T6 o
 
 ## T9 — Release flow and repo docs ✅
 - [x] Render auto-deploy set to "after CI checks pass" on both services (Robert, 2026-11-20).
-- [x] Tag the first release `v0.1.0` on `production` — released 2026-11-20 with `/release`: production 1bac949 → 2ad9779,
+- [x] Tag the first release `v0.1.0` on `production` — released 2026-11-20 with `/release`: production 3524465 → adda604,
   annotated tag pushed. First run found `git checkout production` aborts on the always-dirty session logs; the skill now
   moves production with `git fetch . origin/main:production` (ff-only, no checkout).
 - [x] Update CLAUDE.md › Development Workflow: `main` is the develop line (no longer "the deployable trunk");
@@ -221,7 +221,7 @@ Code changes (T1–T5b) go on a feature branch and ship to `main` as usual. T6 o
   (maps/NPCs/links) are listable by id; era ids from another campaign are accepted on timeline/session dates; campaign
   classes are writable by anyone (latent — no API creates them); no login rate limit or password minimum; `/docs` public
   in production; every member's email in `CampaignResponse`.
-- [x] **v0.1.1 released** (2026-11-23, `af5b16a`). Render did NOT auto-deploy: "After CI checks pass" waits for a check
+- [x] **v0.1.1 released** (2026-11-23, `a7823d5`). Render did NOT auto-deploy: "After CI checks pass" waits for a check
   run to complete on `production`, and CI ran on `main` only. Robert deployed both services manually; live bundle
   `index-82I08alL.js` carries the sanitizer, /docs 200, login 401, CORS allowed, deep link 200. Fixed for next time:
   `ci.yml` now also runs on pushes to `production` (ships in the next release).

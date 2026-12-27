@@ -39,7 +39,7 @@ exemption on the `organization` row in `ANCHORS`. Written out in
 T2 rulings (Robert, 2026-12-18, same file): Members is its own sharing section; a private GM note per member; the GM sets
 the order; an owner sees their secret membership on the organization's page too; a moved character is listed once.
 
-## What the code allows (checked 2026-12-18 at `2a01372`)
+## What the code allows (checked 2026-12-18 at `75466d3`)
 - **Sharing:** one `REVEALABLE_TYPES` row in `gm/worlds/visibility.py` (model, sections → fields, `player_piece_fields`,
   `file_fields=("image_path",)`). `test_content_grants.py` fails without a `TestLeakOrganization` class in
   `tests/test_security_leaks.py`. `gm_notes` is never a section.

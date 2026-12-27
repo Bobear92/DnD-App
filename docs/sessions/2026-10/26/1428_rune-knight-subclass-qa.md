@@ -139,7 +139,7 @@ last_uuid: 53658dd8-ed80-449d-bd85-c754366410e3
 > Lets /ship
 
 **Claude:**
-> The Rune Knight work is shipped: `main` is at **`faa2b13`** and pushed to GitHub. The feature branch is deleted locally and on GitHub.
+> The Rune Knight work is shipped: `main` is at **`a65045d`** and pushed to GitHub. The feature branch is deleted locally and on GitHub.
 > 
 > - **Checks:** all 3,484 frontend tests pass, the production build succeeds, and you checked it in the running app. Nothing on the backend changed, so the feat-coverage check didn't apply.
 > - **Docs:** I removed leftover references to the deleted `attackDie` field from CLAUDE.md and the `/subclass-features` skill.

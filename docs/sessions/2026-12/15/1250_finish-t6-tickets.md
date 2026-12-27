@@ -181,7 +181,7 @@ last_uuid: 3add5380-214b-40ef-aa32-6de61021e777
 > </task-notification>
 
 **Claude:**
-> This session's work is now on `main` at **6c1b145** and pushed to GitHub, and the feature branch is deleted. It has not gone to production.
+> This session's work is now on `main` at **2901ed6** and pushed to GitHub, and the feature branch is deleted. It has not gone to production.
 > 
 > **Checks before committing:**
 > - **Tests:** all 4204 frontend tests and 1575 backend tests pass (one backend test skipped).
@@ -191,8 +191,8 @@ last_uuid: 3add5380-214b-40ef-aa32-6de61021e777
 > - **Frontend:** you checked the changes yourself in the app (tabs, separate trees, map naming), so I didn't run a separate scripted pass.
 > 
 > **Commits:**
-> - `6db1539`: T6 plus everything from QA (unplaced locations, separate trees, the parent-vs-Unknown fix, the Location page tabs, map naming).
-> - `6c1b145`: the session log. The logging hook added a turn after the first commit, so the log needed its own sma …
+> - `7e4fdf9`: T6 plus everything from QA (unplaced locations, separate trees, the parent-vs-Unknown fix, the Location page tabs, map naming).
+> - `2901ed6`: the session log. The logging hook added a turn after the first commit, so the log needed its own sma …
 
 **Commands run:** 2
 
@@ -204,7 +204,7 @@ last_uuid: 3add5380-214b-40ef-aa32-6de61021e777
 **Claude:**
 > I've prepared release **v0.7.0** but haven't pushed or tagged anything. I need two decisions from you first.
 > 
-> - **Range:** v0.6.0 (`2b8c5f3`) to `main` (`6c1b145`), 11 commits.
+> - **Range:** v0.6.0 (`0193b39`) to `main` (`2901ed6`), 11 commits.
 > - **CI:** still running for `main`'s latest commit; I'm watching it and won't push until it passes.
 > - **Live frontend file before release:** `index-RfLc0RKJ.js`, so I can tell when the new version is live.
 > 
@@ -232,7 +232,7 @@ last_uuid: 3add5380-214b-40ef-aa32-6de61021e777
 > Let me know when it goes through
 
 **Claude:**
-> Will do. I'll push v0.7.0 as soon as CI for `6c1b145` passes, check the live site, and let you know.
+> Will do. I'll push v0.7.0 as soon as CI for `2901ed6` passes, check the live site, and let you know.
 
 ### 12. 2026-12-15 14:01
 
@@ -246,6 +246,6 @@ last_uuid: 3add5380-214b-40ef-aa32-6de61021e777
 > </task-notification>
 
 **Claude:**
-> v0.7.0 has gone through: `production` and the `v0.7.0` tag on GitHub both point at `6c1b145`, but the live site isn't updated yet. Render deploys after the production CI run passes, usually about 10 minutes. I'm watching the live site and will tell you once the new version is up and the backend checks pass.
+> v0.7.0 has gone through: `production` and the `v0.7.0` tag on GitHub both point at `2901ed6`, but the live site isn't updated yet. Render deploys after the production CI run passes, usually about 10 minutes. I'm watching the live site and will tell you once the new version is up and the backend checks pass.
 
 **Commands run:** 3

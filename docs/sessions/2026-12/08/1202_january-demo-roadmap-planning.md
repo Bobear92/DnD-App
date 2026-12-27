@@ -153,7 +153,7 @@ last_uuid: 3b77ace1-8576-4468-a26c-25caffb6dca9
 > /ship-it
 
 **Claude:**
-> Shipped: `main` is now at **9a107f3** and pushed, and the feature branch is deleted.
+> Shipped: `main` is now at **5a79782** and pushed, and the feature branch is deleted.
 > 
 > - **Checks:** all 4,028 frontend tests passed. The backend coverage check and the in-app check were skipped because this change was docs, skills and one test, with nothing that runs in the app.
 > - **Session log:** written and included in the commit. It's in [docs/sessions/2026-12/08/](docs/sessions/2026-12/08/), and the questions for #2 are under Open threads.

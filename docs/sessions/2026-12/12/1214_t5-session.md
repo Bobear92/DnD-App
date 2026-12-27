@@ -29,7 +29,7 @@ last_uuid: b0fd47f5-9f22-41fd-b7b8-21aba0d046b6
 - Generic anchors.py additions: NOT NULL link text gets "", bounded text 400, no self-link 400, `LinkSpec.symmetric`.
 - QA fixes: relationships list on both NPCs; "Do you mean …?" names an already-linked match ("Already linked").
 - Tests: full backend 1568 passed / frontend 4186 passed; anchors matrix gained npc × both.
-- Shipped 3f9e08b. Re-QA'd 2026-12-15 on `feature/t5-qa` (Already-linked match, both-ways relationship, GM unlink from the far side): all good, docs-only ship.
+- Shipped ba91c2d. Re-QA'd 2026-12-15 on `feature/t5-qa` (Already-linked match, both-ways relationship, GM unlink from the far side): all good, docs-only ship.
 
 ## Where Claude struggled / where Robert stepped in
 
@@ -178,7 +178,7 @@ last_uuid: b0fd47f5-9f22-41fd-b7b8-21aba0d046b6
 > okay looks good lets /ship-it
 
 **Claude:**
-> T5 is shipped: `main` is at **3f9e08b** and pushed, and the feature branch is deleted. Production is untouched until you run `/release`.
+> T5 is shipped: `main` is at **ba91c2d** and pushed, and the feature branch is deleted. Production is untouched until you run `/release`.
 > 
 > Before committing I re-checked everything:
 > - **Tests:** the full frontend suite passes (4,186). The full backend run (1,568 passed, 1 skipped) finished before the two QA fixes. After them I re-ran the backend test files those fixes touch, and they all pass.
@@ -225,13 +225,13 @@ last_uuid: b0fd47f5-9f22-41fd-b7b8-21aba0d046b6
 > everything looks good. If we are ready lets /ship-it
 
 **Claude:**
-> Shipped: `main` is at **4fd219b** and pushed, and the QA branch is deleted.
+> Shipped: `main` is at **e492933** and pushed, and the QA branch is deleted.
 > 
 > Your QA pass needed no code changes, so this commit only updates docs:
 > - The ticket now marks T5 as QA'd on 2026-12-15.
 > - The session log records the re-check.
 > 
-> I didn't re-run the tests or check the running app for this one; the suites passed on the same code when T5 shipped at 3f9e08b.
+> I didn't re-run the tests or check the running app for this one; the suites passed on the same code when T5 shipped at ba91c2d.
 > 
 > Production is untouched until you run `/release`. Next is **T6**, the last ticket: a player sees an unplaced shared location under Unknown Locations. In-app QA for T1, T3 and T4 is still marked pending in the ticket.
 
@@ -246,7 +246,7 @@ last_uuid: b0fd47f5-9f22-41fd-b7b8-21aba0d046b6
 > Noted in my saved notes for this project: **T6 next, in a new session, then `/release` everything to production.**
 > 
 > Where things stand:
-> - `main` is at **4fd219b** and pushed, and the working tree is clean. T1–T5 are on `main` and T5 is QA'd. In-app QA for T1, T3 and T4 is still marked pending.
+> - `main` is at **e492933** and pushed, and the working tree is clean. T1–T5 are on `main` and T5 is QA'd. In-app QA for T1, T3 and T4 is still marked pending.
 > - To start T6, ask to "begin T6". It's in [docs/tickets/player-legend-editing.md](docs/tickets/player-legend-editing.md): a player sees an unplaced shared location under Unknown Locations until the GM places it.
 > - **Release:** production is still on v0.6.0 from 2026-12-10, so `/release` will carry all of T1–T6, including these migrations:
 >   - T3's player-legend migrations

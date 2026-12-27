@@ -143,7 +143,7 @@ last_uuid: 31887a4e-0e3f-4352-8e29-7433014b3cf1
 > yes we will QA phone stuff later after the site is user ready. Itll be fine for now.
 
 **Claude:**
-> **T6 is shipped.** It's on `main` as `1e0b86a` and pushed, and the feature branch is deleted. T5's GitHub run passed. T6's hadn't shown up yet when I looked; the last one took about 30 minutes, and I'm not watching this one.
+> **T6 is shipped.** It's on `main` as `38add38` and pushed, and the feature branch is deleted. T5's GitHub run passed. T6's hadn't shown up yet when I looked; the last one took about 30 minutes, and I'm not watching this one.
 > 
 > The live site hasn't changed. Sign-up stays open there until T7 releases this and sets `SIGNUP_CODE`.
 > 

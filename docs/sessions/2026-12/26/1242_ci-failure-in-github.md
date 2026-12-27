@@ -19,7 +19,7 @@ last_uuid: 9ffdaa8d-ce40-4d0e-b5e7-2c22fabfc2b0
 
 ## Summary
 
-- The red CI run (8ba35cf) was already fixed by ec56c0d; nothing to change.
+- The red CI run (70d3f2d) was already fixed by 0249ca7; nothing to change.
 - Grilled "production ready for players" → GO, 11 tickets: `docs/tickets/production-ready.md`.
 - Built T5: `RULES_ENABLED` / `VITE_RULES_ENABLED`, rules routes split into `rulesRoutes.jsx` with a stub for rules-off
   builds, a CI check that no rules text is in the bundle, `e2e-up.sh --rules-off`, a real browser tab title.
@@ -54,9 +54,9 @@ last_uuid: 9ffdaa8d-ce40-4d0e-b5e7-2c22fabfc2b0
 > It looks like the CI part of my project failed in github. Lets take a look and fix it.
 
 **Claude:**
-> The CI failure you saw is already fixed, and `main` is green, so I didn't change anything. The failed run was on the "Responsive close-out" commit (`8ba35cf`, Dec 23). The next commit, `ec56c0d`, fixed it about 3 hours later, and all five CI jobs passed on it. That commit is the current tip of `main`, both locally and on GitHub.
+> The CI failure you saw is already fixed, and `main` is green, so I didn't change anything. The failed run was on the "Responsive close-out" commit (`70d3f2d`, Dec 23). The next commit, `0249ca7`, fixed it about 3 hours later, and all five CI jobs passed on it. That commit is the current tip of `main`, both locally and on GitHub.
 > 
-> Two things had failed, and `ec56c0d` addresses both:
+> Two things had failed, and `0249ca7` addresses both:
 > 
 > | Job | What went wrong | Fix |
 > |---|---|---|
@@ -252,7 +252,7 @@ last_uuid: 9ffdaa8d-ce40-4d0e-b5e7-2c22fabfc2b0
 > yes commit and push.
 
 **Claude:**
-> **T5 is shipped.** It's on `main` as `a3bac5f` and pushed, and the feature branch is deleted. The live site hasn't changed: `production` is still at v0.8.0 until the T7 release.
+> **T5 is shipped.** It's on `main` as `d4a1c3d` and pushed, and the feature branch is deleted. The live site hasn't changed: `production` is still at v0.8.0 until the T7 release.
 > 
 > GitHub's tests are running on it now, including the new check that no rules text gets into the live build. The last few runs took about 20 to 25 minutes. I'll tell you the result here, and if something fails I'll look into it.
 > 

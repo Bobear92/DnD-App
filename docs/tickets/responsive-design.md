@@ -535,7 +535,7 @@ tablet, laptop, monitor. Guard baseline 8 hits in 6 files → 7 in 5 (TimelinePa
 
 ### Wave 3 close-out (2026-12-22, orchestrated with parallel agents)
 Six tickets shipped from one session, each agent in its own worktree and slot, reviewed and shipped one at a time:
-T5 (79c6313), T12 (bc2f5f8), T7 (6ee6e57), T9 (0adc674), T8 (77eeb9e + d3b5e77), T6 (40cc721).
+T5 (4058ccc), T12 (4ac75ff), T7 (faab9c9), T9 (a80185f), T8 (746f29a + 591da8a), T6 (fe21af6).
 - **Full sweep after T6, phone + tablet, 344 views: 8 overflow, all T10's** ("Explore Map" on every locations route at
   375px). Tablet 0; laptop and monitor 0 in T6's run. **Static guard baseline: 0 hits** (from 8 at T4).
 - **Robert's decisions:** wide data tables scroll inside a box marked `data-scroll-x` (option A, T8); `useMediaQuery`

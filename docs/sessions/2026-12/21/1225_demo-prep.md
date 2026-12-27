@@ -7,7 +7,7 @@ branch: main
 area: campaign-tools
 tags: [build, qa, campaign-tools, campaign-settings, visibility, migration, worldbuilding-demo, search-select, starting-points, organizations]
 issues: [rework, presentation]
-summary: Timeline rebuilt from QA (2d34e79); search picker, linked events in date order, NPC Links tab, org filter
+summary: Timeline rebuilt from QA (56aa315); search picker, linked events in date order, NPC Links tab, org filter
 turns: 23
 stepped_in: true
 last_uuid: ce7b8182-cdd0-4fe8-a3e2-add0075053b9
@@ -24,7 +24,7 @@ last_uuid: ce7b8182-cdd0-4fe8-a3e2-add0075053b9
 - Cards show the whole description with its line breaks.
 - An event's beginning and end are their own shareable sections (`start`, `end`); Player View cuts them too.
 - Months have a description (players read it) and GM notes.
-- Four migrations: 179942a65702, f236ceb5481f, 7b6296ea5560, 72c7762da20c. Live-checked as GM and player in a throwaway world. Shipped as 2d34e79.
+- Four migrations: 179942a65702, f236ceb5481f, 7b6296ea5560, 72c7762da20c. Live-checked as GM and player in a throwaway world. Shipped as 56aa315.
 - Second ship (`feature/searchable-link-picker`):
   - `SearchSelect`: one searchable picker replaces every long "link existing / add" dropdown (linked content, organizations, members, location events, four session cards, timeline NPC/location adders, NPC last known location); hint on a second line.
   - Linked events list in timeline order (`CreatableType.sort_key`, `timeline.link_sort_key`); an undated or start-hidden event goes last by title.
@@ -364,7 +364,7 @@ last_uuid: ce7b8182-cdd0-4fe8-a3e2-add0075053b9
 > Things are looking good. Lets /ship-it
 
 **Claude:**
-> Shipped: `main` is now at `2d34e79` and pushed. The feature branch is deleted.
+> Shipped: `main` is now at `56aa315` and pushed. The feature branch is deleted.
 > 
 > **Checks before the merge**
 > - **Tests:** all 4,382 frontend tests pass and the production build works. In the full backend run, one outdated test failed; I fixed it and it passes now.
@@ -497,7 +497,7 @@ last_uuid: ce7b8182-cdd0-4fe8-a3e2-add0075053b9
 > wonderful lets /ship-it
 
 **Claude:**
-> This is now on `main` (`11db101`) and pushed, and the feature branch is deleted.
+> This is now on `main` (`523b626`) and pushed, and the feature branch is deleted.
 > 
 > **Before shipping**
 > - **Tests:** all 4,406 frontend and 1,760 backend tests pass, the build works, and the feat-coverage check passes.

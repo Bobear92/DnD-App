@@ -19,7 +19,7 @@ last_uuid: 248d0512-cad0-4271-9421-6063d464a5c5
 
 - Workstream 2 of the January demo plan: GM-owned **Worlds** (e.g. Yaara) holding several **Campaigns**. Designed with
   Robert, `/grill` GO (consolidate visibility into one grants table/resolver), `/to-tickets` →
-  `docs/tickets/world-vs-campaign.md`. Shipped the design docs first (3d0a15d).
+  `docs/tickets/world-vs-campaign.md`. Shipped the design docs first (ec960f4).
 - **T1:** `backend/gm/worlds/` (model, CRUD `/api/gm/worlds`, `access.py` — the one place world roles are decided);
   `campaigns.world_id`; NPCs, locations (+relationships), calendar (one per world), timeline moved to `world_id`;
   NPC-player relationships per world. Migration `b7c1d2e3f4a5` kept dev data (each campaign → a world with the same id,
@@ -159,7 +159,7 @@ last_uuid: 248d0512-cad0-4271-9421-6063d464a5c5
 > okay lets /ship-it on our current branch then create the new branch for world campaigns
 
 **Claude:**
-> I shipped everything to `main` (now at `3d0a15d`, pushed) and created a fresh `feature/world-campaigns` branch from it, which is checked out and clean.
+> I shipped everything to `main` (now at `ec960f4`, pushed) and created a fresh `feature/world-campaigns` branch from it, which is checked out and clean.
 > 
 > - **What shipped:**
 >   - the World vs campaign ticket file;
@@ -299,7 +299,7 @@ last_uuid: 248d0512-cad0-4271-9421-6063d464a5c5
 > Lets /ship-it  then in a new session i will continue with T2.
 
 **Claude:**
-> Shipped: T1 and T1b are on `main` at `788bc91` and pushed to GitHub. The `feature/world-campaigns` branch is deleted, and nothing is left uncommitted.
+> Shipped: T1 and T1b are on `main` at `45b14a6` and pushed to GitHub. The `feature/world-campaigns` branch is deleted, and nothing is left uncommitted.
 > 
 > **Checks before shipping:**
 > - Tests pass: 4,048 frontend and 1,231 backend.

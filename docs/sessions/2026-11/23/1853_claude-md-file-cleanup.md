@@ -221,7 +221,7 @@ last_uuid: ee1b3a69-b560-440b-b30d-e4cea1df966d
 > commit and merge
 
 **Claude:**
-> This is shipped. `main` is now at **8dfe1e2**, pushed, and the feature branch is deleted locally. It was never pushed, so there was no remote branch to delete. The working tree is clean.
+> This is shipped. `main` is now at **ff6a183**, pushed, and the feature branch is deleted locally. It was never pushed, so there was no remote branch to delete. The working tree is clean.
 > 
 > The commit includes the CLAUDE.md trim, the three new docs, the 60 KB budget test, the updated skills, agents and system docs, and the session log. The log is at `docs/sessions/2026-11/23/1853_claude-md-file-cleanup.md`.
 > 

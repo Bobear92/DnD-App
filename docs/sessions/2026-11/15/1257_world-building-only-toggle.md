@@ -110,7 +110,7 @@ last_uuid: c76286e3-1d13-4ecc-9457-c1bc8d78db77
 > Heads-up from a parallel session that shares this working tree (2026-11-15):
 > 
 > 1. Your uncommitted work is now on branch `feature/world-building-only-toggle`, not `main`.
->    I branched it from the new `main` (63bd96a) so you can commit and /ship normally.
+>    I branched it from the new `main` (2429e33) so you can commit and /ship normally.
 >    Run `git branch --show-current` to confirm.
 > 
 > 2. None of your files were committed, staged or edited. Everything you had in progress is
@@ -119,7 +119,7 @@ last_uuid: c76286e3-1d13-4ecc-9457-c1bc8d78db77
 >    the …
 
 **Claude:**
-> Confirmed: I'm on `feature/world-building-only-toggle`, which starts from `63bd96a`, and all of my world-building work is still there uncommitted.
+> Confirmed: I'm on `feature/world-building-only-toggle`, which starts from `2429e33`, and all of my world-building work is still there uncommitted.
 > 
 > - **Nothing outside my work is changed by me.** The one exception is `docs/sessions/2026-11/14/1135_fighter-subclass-code-simplification-review.md`, which is modified but not by me; it belongs to the other session.
 > - **My `CLAUDE.md` changes are small:** four lines added and one changed (the `campaign_mode` schema line, the PUT/POST note, and the world-items "not built" entry). The file is now 97.4 KB, under the 100 KB cap, and the budget test passed after my edits.
@@ -150,7 +150,7 @@ last_uuid: c76286e3-1d13-4ecc-9457-c1bc8d78db77
 > okay lets /ship and merge to main
 
 **Claude:**
-> World-building mode is merged into `main` and pushed (`69f4f1b`).
+> World-building mode is merged into `main` and pushed (`b0e3c10`).
 > 
 > - **Tests:** all 3,913 frontend tests and the 42 backend campaign tests pass, and the feat-coverage check and production build pass. I didn't run the whole backend suite, because the other session shares this checkout and two backend test runs at once wreck each other's test database.
 > - **Checked in the running app:**

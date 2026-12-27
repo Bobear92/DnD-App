@@ -170,7 +170,7 @@ the content types in `REVEALABLE_TYPES` (T2 onwards).
   - Frontend: TimelinePage share dialogs (event + era) via `<RevealControl>`, Not shared / Shared markers, player view by
     `is_shared`, no visibility boxes, world shows "no current date"; CalendarTab the same note; NPCDetail "Share with this
     campaign"; SessionDetail/CharacterDetail send the share fields. `settings/pages/TimelineTab.jsx` deleted (orphaned
-    since TimelinePage replaced it in 0b555bd).
+    since TimelinePage replaced it in a9c3498).
 - guard: `TestLeakEra`, `TestLeakTimelineEvent`, `TestCampaignDates`, `TestCharacterTimelineEventGrants`; TimelinePage
   sharing tests, CalendarTab + worldPages world-date tests, CharacterDetail share box.
 - verified: Robert in the app — two campaigns of one world at different dates; an event/era shared with one campaign

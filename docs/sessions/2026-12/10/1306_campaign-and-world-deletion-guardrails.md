@@ -242,7 +242,7 @@ _None recorded._
 > Deleting everything worked, ship it
 
 **Claude:**
-> Shipped: `main` is now at **`1d07250`** and pushed to GitHub. The feature branch is deleted, and `production` is unchanged.
+> Shipped: `main` is now at **`842d384`** and pushed to GitHub. The feature branch is deleted, and `production` is unchanged.
 > 
 > Before shipping I re-ran the checks: all 4,135 frontend tests pass, the frontend build succeeds and the feat-coverage gate is OK. The backend suite passed earlier and no backend code changed since. Your delete-everything run in the app was the end-to-end check. The session log is written and included in the commit.
 > 

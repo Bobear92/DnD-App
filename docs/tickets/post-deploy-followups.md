@@ -3,7 +3,7 @@
 **Goal:** everything left open by the first production deploy ([first-production-deploy.md](first-production-deploy.md),
 complete 2026-11-23, live at v0.1.2) in one place, so a new session can pick it up without reading old session logs.
 
-**Status:** T1 done; T2 done (all three slices) and **released as v0.2.0** (2026-11-24, `b6a7296`; Render auto-deployed, live checks passed; backup `dnd-prod-20261124-0109.dump`). Next: T3. Collected 2026-11-23. Order is a suggestion. CLAUDE.md is now ~53 KB of a 60 KB cap
+**Status:** T1 done; T2 done (all three slices) and **released as v0.2.0** (2026-11-24, `f07d0ca`; Render auto-deployed, live checks passed; backup `dnd-prod-20261124-0109.dump`). Next: T3. Collected 2026-11-23. Order is a suggestion. CLAUDE.md is now ~53 KB of a 60 KB cap
 (`claudeMdBudget.test.js`); doc lines go to the files its Docs index names.
 
 ## T1 — Clean up CLAUDE.md (do first)

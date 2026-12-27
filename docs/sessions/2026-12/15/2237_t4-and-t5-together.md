@@ -137,7 +137,7 @@ last_uuid: 6c3937c7-0df6-46ad-af43-a94021eeec0b
 > Lets /ship-it
 
 **Claude:**
-> The whole Feedback button feature (T1–T5) is on `main` and pushed: **`3c61865`**. `feature/feedback-button` is deleted locally and on GitHub.
+> The whole Feedback button feature (T1–T5) is on `main` and pushed: **`c02187c`**. `feature/feedback-button` is deleted locally and on GitHub.
 > 
 > - **Tests:**
 >   - Frontend: 4,256 passed and the production build succeeds.
@@ -160,7 +160,7 @@ last_uuid: 6c3937c7-0df6-46ad-af43-a94021eeec0b
 **Claude:**
 > You can turn the computer off once the release has pushed to `production`. The deploy itself runs on GitHub and Render, not on your machine. Plan on about 30 minutes for the whole thing:
 > 
-> 1. **Wait for CI on `main`** (about 10 minutes). I just pushed `3c61865`, so CI is running on it now, and `/release` waits for it to pass.
+> 1. **Wait for CI on `main`** (about 10 minutes). I just pushed `c02187c`, so CI is running on it now, and `/release` waits for it to pass.
 > 2. **Your "yes"**, then I set the version and fast-forward and push `production`. This takes a minute or two.
 > 3. **Render deploys** after CI passes again on `production` (about 10 more minutes). The two new migrations run when the backend starts.
 > 4. **Check the live site.** I confirm the backend health check, the new frontend and that the database is migrated.
@@ -191,9 +191,9 @@ last_uuid: 6c3937c7-0df6-46ad-af43-a94021eeec0b
 **Claude:**
 > Yes, it's ready.
 > 
-> - **CI passed** on `3c61865`, the feedback-button commit (finished on the 15th, about 20 minutes).
+> - **CI passed** on `c02187c`, the feedback-button commit (finished on the 15th, about 20 minutes).
 > - **`main` is in sync with GitHub**, and nothing else has landed since.
-> - **What would ship:** `production` is at `6c1b145` (player legends T6), so this release is just the Feedback button (T1–T5), plus its two migrations.
+> - **What would ship:** `production` is at `2901ed6` (player legends T6), so this release is just the Feedback button (T1–T5), plus its two migrations.
 > 
 > If you run `/release`, it will take about 20–30 minutes. I'll show the version and release notes and wait for your yes before pushing anything. After that, Render takes about 10 minutes to deploy, then I check the live site. Once the push is done you can shut down if you need to; you'd only miss the live-site check.
 > 
@@ -211,7 +211,7 @@ last_uuid: 6c3937c7-0df6-46ad-af43-a94021eeec0b
 > 
 > **Version: `v0.8.0`.** This is a new feature players will see, so the middle number goes up.
 > 
-> **Commits:** `v0.7.0..3c61865`, a single commit.
+> **Commits:** `v0.7.0..c02187c`, a single commit.
 > 
 > **Release notes**
 > - *Features*
@@ -247,7 +247,7 @@ last_uuid: 6c3937c7-0df6-46ad-af43-a94021eeec0b
 > </task-notification>
 
 **Claude:**
-> **`v0.8.0` is live in production** (commit `3c61865`). Both the frontend and the backend deployed.
+> **`v0.8.0` is live in production** (commit `c02187c`). Both the frontend and the backend deployed.
 > 
 > **Checked from outside:**
 > - The frontend changed to the new build (`index-RfLc0RKJ.js` became `index-C2aWD65o.js`).

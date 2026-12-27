@@ -20,12 +20,12 @@ last_uuid: 27684524-d76f-440b-948e-1a8de01fa93e
 ## Summary
 
 Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent per ticket, each in its own git worktree + `E2E_SLOT`, reviewed by Claude, phone shots shown to Robert, shipped one at a time on his OK (rebase → npm test + build → ff-merge → push → remove worktree).
-- **T5** 79c6313: auth/campaigns/dashboard/settings/members; `Login.css` migrated + deleted (it carried a global `overflow-x: hidden`); sweep `--only =<path>`.
-- **T12** bc2f5f8: sessions, encounters (list strip above the encounter below `lg`), editor toolbar touch sizing; sweep `views` (click-into states).
-- **T7** 6ee6e57: rest of the sheet + Characters list; shared `USE_ROW`, 36px touch Use/steppers, BreakdownValue touch area, card control bar.
-- **T9** 0adc674: NPCs/locations/orgs/timeline/calendar; one-sided timeline on a phone via new `useMediaQuery`.
-- **T8** 77eeb9e + d3b5e77: encyclopedia; shared `MechanicsPage` shell for 10 pages; wide tables scroll in a `data-scroll-x` box; sweep checks Sorcerer.
-- **T6** 40cc721: creation wizard step indicator, one `dialog.jsx` fix for ~40 dialogs, `pb-16` room for the Feedback button.
+- **T5** 4058ccc: auth/campaigns/dashboard/settings/members; `Login.css` migrated + deleted (it carried a global `overflow-x: hidden`); sweep `--only =<path>`.
+- **T12** 4ac75ff: sessions, encounters (list strip above the encounter below `lg`), editor toolbar touch sizing; sweep `views` (click-into states).
+- **T7** faab9c9: rest of the sheet + Characters list; shared `USE_ROW`, 36px touch Use/steppers, BreakdownValue touch area, card control bar.
+- **T9** a80185f: NPCs/locations/orgs/timeline/calendar; one-sided timeline on a phone via new `useMediaQuery`.
+- **T8** 746f29a + 591da8a: encyclopedia; shared `MechanicsPage` shell for 10 pages; wide tables scroll in a `data-scroll-x` box; sweep checks Sorcerer.
+- **T6** fe21af6: creation wizard step indicator, one `dialog.jsx` fix for ~40 dialogs, `pb-16` room for the Feedback button.
 - Final full sweep (phone + tablet, 344 views): 8 overflow, all T10's "Explore Map". Guard baseline 8 → 0. Tests 4,470.
 - Close-out: ticket Status + parallel rules + Wave 3 Findings, backlog, project memory, new feedback memory.
 
@@ -65,7 +65,7 @@ Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent p
 > <pasted_content id="0dce">
 > Run responsive-design wave 3 with parallel subagents.
 > 
-> Read docs/tickets/responsive-design.md first: the Agreed section, the Running in parallel rules, T5–T12, and the Findings. Then read docs/systems/responsive.md and .claude/commands/responsive-check.md. T1–T4 are shipped (T4 = f6df3b3).
+> Read docs/tickets/responsive-design.md first: the Agreed section, the Running in parallel rules, T5–T12, and the Findings. Then read docs/systems/responsive.md and .claude/commands/responsive-check.md. T1–T4 are shipped (T4 = f21e8f8).
 > 
 > GOAL: finish as many wave-3 tickets as possible in this session, with subagents working in parallel and you as the orchestrator. You plan, launch, review, and present results to Robert. Ship only when Robert says so, one ticket at a time.
 > 
@@ -122,7 +122,7 @@ Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent p
 > </task-notification>
 
 **Claude:**
-> **T5 and T12 are shipped:** `main` is at bc2f5f8 and pushed. Both worktrees and branches are removed.
+> **T5 and T12 are shipped:** `main` is at 4ac75ff and pushed. Both worktrees and branches are removed.
 > 
 > - **T5:** its full test run hit only the known `branchGuards` timeout under load. That file passed when re-run on its own.
 > - **T12:** its rebase had two doc conflicts, both resolved by keeping both sides. After the rebase, all 4,439 tests and the build passed.
@@ -143,7 +143,7 @@ Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent p
 > 4: in order
 
 **Claude:**
-> **T7 and T9 are shipped.** `main` is now at 0adc674 and pushed, and both worktrees and branches are removed.
+> **T7 and T9 are shipped.** `main` is now at a80185f and pushed, and both worktrees and branches are removed.
 > 
 > - **T7:** after the rebase, all 4,450 tests and the build passed. Its ticket conflict was resolved by keeping both sides. Its guard baseline was regenerated rather than merged by hand.
 > - **T9:** same conflict handling. The full run had only the two load-sensitive test files time out, and both passed alone.
@@ -208,7 +208,7 @@ Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent p
 > yes keep the space, ship T6 and close out
 
 **Claude:**
-> Wave 3 is finished: all six tickets (T5, T6, T7, T8, T9, T12) are on `main` and pushed. The close-out is done too, and `main` is at fa69ba4 with a clean working tree.
+> Wave 3 is finished: all six tickets (T5, T6, T7, T8, T9, T12) are on `main` and pushed. The close-out is done too, and `main` is at 0d2598f with a clean working tree.
 > 
 > **Where the app stands**
 > - **Sweep:** I ran the whole app at phone and tablet widths, 344 views. Only 8 phone views still scroll sideways, all from the location map's "Explore Map" toolbar, which T10 owns. Tablet had none. T6's own run before its rebase had none at laptop or monitor either.
@@ -220,8 +220,8 @@ Orchestrated wave 3 of docs/tickets/responsive-design.md: one background agent p
 > 
 > | Ticket | Commit | Main change |
 > |---|---|---|
-> | T5 | 79c6313 | Small pages (login, campaigns, settings, members). The old login stylesheet is converted and deleted. |
-> | T12 | bc2f5f8 | Sessions, encounters and the note editor. The sweep can now click into a page state before checking it …
+> | T5 | 4058ccc | Small pages (login, campaigns, settings, members). The old login stylesheet is converted and deleted. |
+> | T12 | 4ac75ff | Sessions, encounters and the note editor. The sweep can now click into a page state before checking it …
 
 **Files edited:** `../../../.claude/projects/c--Users-rober-Documents-Projects-dnd-app/memory/project_responsive_design.md`, `../../../.claude/projects/c--Users-rober-Documents-Projects-dnd-app/memory/feedback_parallel_worktree_agents.md` · **Commands run:** 15
 

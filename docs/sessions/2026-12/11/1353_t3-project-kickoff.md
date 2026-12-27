@@ -23,8 +23,8 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 - Backend: `gm/worlds/anchors.py` (`ANCHORS` character/npc, `CREATABLE` location, `LinkSpec`) + `/api/anchors/…` routes; migration `d8f2b4c6e1a3` (`created_by_user_id` on npcs/locations/timeline_events/location_npcs, new `character_locations`); `update_location` via `require_editable` + revisions (GM saves too); delete by creator or GM; `can_edit`/`editable_fields`/`can_delete` on location responses; move copies location links.
 - Frontend: `anchorService.js`, `LinkedContentBlock` (list, quick create, "Do you mean …?", link existing, unlink) on CharacterDetail (Backstory) and NPCDetail (Relationships); LocationDetail player Edit / Delete / History.
 - Tests: `test_anchors.py` (matrix over starting point × type, 39), `TestLeakLocationEdit` (5), frontend block/service/page tests. Backend 1487 pass, frontend 4187 pass.
-- Robert QA'd the full flow in the app: all as described. T3 shipped as `131550a`.
-- Follow-up (Robert's rulings on the 4 build decisions): a player's delete is now blocked once the GM or another player changes the piece (`revisions.edited_by_others` + a GM map). Robert QA'd it in the app. Tests: `TestPlayerDeleteIsBlockedOnceSomeoneElseEdits`, `TestOwnerSeesNoGmOnlyText`. Shipped as `155a5d2`.
+- Robert QA'd the full flow in the app: all as described. T3 shipped as `1c4dbeb`.
+- Follow-up (Robert's rulings on the 4 build decisions): a player's delete is now blocked once the GM or another player changes the piece (`revisions.edited_by_others` + a GM map). Robert QA'd it in the app. Tests: `TestPlayerDeleteIsBlockedOnceSomeoneElseEdits`, `TestOwnerSeesNoGmOnlyText`. Shipped as `d5f78a1`.
 - Unlink rule (Robert chose option 3): the GM's unlink keeps the piece; a player's X shows only on their own link to a piece purely theirs and DELETES it (confirm first); every other link stays. `character_locations.created_by_user_id` (migration `e3a7c9d1f5b8`); registry test requires a creator column on every link table. Robert QA'd it.
 
 ## Where Claude struggled / where Robert stepped in
@@ -74,7 +74,7 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 > Just shipped something in another session so relook at main and pull down before you begin.
 
 **Claude:**
-> T3 is built on `feature/player-legends-t3`, which I branched fresh off the updated `main` (`4a1cf4c`, the T3–T6 re-plan). Nothing is committed; it's waiting for your in-app QA and `/ship-it`.
+> T3 is built on `feature/player-legends-t3`, which I branched fresh off the updated `main` (`6c524e0`, the T3–T6 re-plan). Nothing is committed; it's waiting for your in-app QA and `/ship-it`.
 > 
 > **Tests:** backend 1487 passed, 1 skipped; frontend 196 files, 4187 tests passed. `alembic check` shows the migration matches the models. The backend has been restarted with the migration applied and is healthy.
 > 
@@ -140,7 +140,7 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 > /ship-it
 
 **Claude:**
-> T3 is shipped: `main` is now at **`131550a`**, pushed, and the feature branch is deleted.
+> T3 is shipped: `main` is now at **`1c4dbeb`**, pushed, and the feature branch is deleted.
 > 
 > - **Checks:** all frontend tests passed (4187), the production build succeeded, and the feat-coverage check passed. The backend suite passed earlier (1487 passed, 1 skipped), and `alembic check` found nothing missing.
 > - **Live check:** the running backend serves the new routes and fields. On testuser's own sheet the location list shows no unlink control, because you froze that character in QA step 5.3. That's correct.
@@ -200,7 +200,7 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 > /ship-it
 
 **Claude:**
-> The delete rule is on `main` at **`155a5d2`**, pushed. The feature branch is deleted.
+> The delete rule is on `main` at **`d5f78a1`**, pushed. The feature branch is deleted.
 > 
 > - **Tests:** the full frontend suite (4187) passed after the last code change. The backend tests covering this change passed (73 in the starting-point and leak-test files, 209 in the location, history, sharing and world files). I didn't rerun the whole backend suite after this follow-up.
 > - **Feat-coverage check:** OK.
@@ -233,7 +233,7 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 > Delete the location of a link only if the only one who has edited it is the player who make the location and link in the first place. If it was made by someone else or after made also edited by someone else then no dont delete it.
 
 **Claude:**
-> That rule is already in place for deleting the location itself, as of the last ship (`155a5d2`):
+> That rule is already in place for deleting the location itself, as of the last ship (`d5f78a1`):
 > 
 > - A player can delete a location only if they made it and nobody else has changed it since.
 > - If you made it, or you or another player edited it after they made it, they can't delete it. Only you can.
@@ -269,7 +269,7 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 > /ship-it
 
 **Claude:**
-> The unlink rule is shipped: `main` is at **`483afd6`**, pushed, and the feature branch is deleted.
+> The unlink rule is shipped: `main` is at **`1e17ed9`**, pushed, and the feature branch is deleted.
 > 
 > - **Tests:** the full frontend suite passed (4188), and the affected backend test files passed (327). I didn't rerun the whole backend suite for this change.
 > - **Feat-coverage check:** passed.
@@ -287,6 +287,6 @@ last_uuid: f37a2a96-625d-4515-9ba2-0573a7ec1034
 > okay we will do this in a new session
 
 **Claude:**
-> Sounds good. Everything from this session is on `main` at `483afd6`, and the ticket says where T4 starts.
+> Sounds good. Everything from this session is on `main` at `1e17ed9`, and the ticket says where T4 starts.
 > 
 > In the new session, start with "let's begin T4" and it will pick up from `docs/tickets/player-legend-editing.md`.

@@ -4,13 +4,13 @@ Covers all nine Fighter subclasses — Champion, Battle Master, Eldritch Knight,
 Cavalier, Echo Knight, Psi Warrior, Rune Knight, Samurai — the feat/grapple follow-ups between them,
 and the whole-system consolidation pass that closed out the Fighter work.
 
-- **§1–§4** were written on 2026-10-26 from 78 commits (`a634037` → `6a62373`), before any session
+- **§1–§4** were written on 2026-10-26 from 78 commits (`e184882` → `60b1dfb`), before any session
   transcripts existed. Items fixed since are marked **[fixed `<commit>`]** in place.
-- **§5** covers the Rune Knight finish, the Samurai build and the Samurai QA pass (`faa2b13`,
-  `52e61c3`, branch `feature/samurai-qa`). These are the first sessions with real logs in
+- **§5** covers the Rune Knight finish, the Samurai build and the Samurai QA pass (`a65045d`,
+  `9960421`, branch `feature/samurai-qa`). These are the first sessions with real logs in
   `docs/sessions/`, so §5 is measured, not reconstructed.
 - **§6** is what to carry into the Wizard subclasses.
-- **§7** covers the consolidation pass of Nov 14–15 (`892ce4a`): looking at the Fighter and the
+- **§7** covers the consolidation pass of Nov 14–15 (`c403f2d`): looking at the Fighter and the
   shared systems as a whole once every subclass had passed QA.
 
 **Every lesson in this file is also indexed by category in [`docs/learnings.md`](learnings.md)**,
@@ -40,25 +40,25 @@ were load-bearing (the mechanic would have been wrong if built from the blurb):
 
 | Subclass | Blurb said | RAW | Commit |
 |---|---|---|---|
-| Eldritch Knight | Weapon Bond bonds one weapon (5e) | Two, in both editions | `c8fee53` |
-| Arcane Archer | extra Arcane Shot use at 10th; no save ability; Superior Arcane Shot is its own feature | flat 2 uses; INT; it's an 18th-level clause of Arcane Shot | `fc82dc4` |
-| Cavalier | Unwavering Mark deals half your PB; Warding Maneuver deals 1d8 force to the attacker | half your **Fighter level**; the **target gains resistance** | `7cd17ef` |
-| Echo Knight | Shadow Martyr: no recharge; Legion of One: an invented clause; Echo Avatar: concentration | 1/short rest; it regains Unleash Incarnation on initiative; no concentration | `fd70397` |
-| Psi Warrior (both eds.) | flat d6; leap "equal to" speed; Telekinetic Movement is a bonus action | d6→d12; **twice** walking speed; an **action** | `d0d328b` |
-| Rune Knight | Runic Shield "use the lower roll"; Giant's Might/Juggernaut grant grappling | use the **new** roll; no grapple clause; Juggernaut's real clause is +5 ft reach | `d3455f6`, `6a50940` |
+| Eldritch Knight | Weapon Bond bonds one weapon (5e) | Two, in both editions | `4344c15` |
+| Arcane Archer | extra Arcane Shot use at 10th; no save ability; Superior Arcane Shot is its own feature | flat 2 uses; INT; it's an 18th-level clause of Arcane Shot | `29f8d15` |
+| Cavalier | Unwavering Mark deals half your PB; Warding Maneuver deals 1d8 force to the attacker | half your **Fighter level**; the **target gains resistance** | `dbfc971` |
+| Echo Knight | Shadow Martyr: no recharge; Legion of One: an invented clause; Echo Avatar: concentration | 1/short rest; it regains Unleash Incarnation on initiative; no concentration | `8ad0c3a` |
+| Psi Warrior (both eds.) | flat d6; leap "equal to" speed; Telekinetic Movement is a bonus action | d6→d12; **twice** walking speed; an **action** | `d03f2b4` |
+| Rune Knight | Runic Shield "use the lower roll"; Giant's Might/Juggernaut grant grappling | use the **new** roll; no grapple clause; Juggernaut's real clause is +5 ft reach | `e072876`, `8f1ff11` |
 
-Feats had the same problem: 2014 and 2024 Charger (`0f5ebe1`), 2024 Sharpshooter pasted together
-from 2014 + GWM (`0d22f07`), Grappler (`6a62373`).
+Feats had the same problem: 2014 and 2024 Charger (`fb4d5d3`), 2024 Sharpshooter pasted together
+from 2014 + GWM (`7cd1037`), Grappler (`60b1dfb`).
 
 **The part that keeps it recurring:** the correction often landed in the *consuming* module and not
 the blurb. Psi Warrior's numbers come from `psiWarriorData.js` "never the stored feature blurbs". The
 Runic Shield card text was fixed in `actionEconomyData.js` while **the `SUBCLASS_DATA` blurb still
 says "use the lower of the two rolls" today**. That blurb feeds the encyclopedia SubclassPage and the
-Features list. The Giant's Might grapple clause survived `d3455f6`, which said it was corrected, and
-was only removed in `6a50940`, three weeks later, after a player read it and called the correct Grapple
+Features list. The Giant's Might grapple clause survived `e072876`, which said it was corrected, and
+was only removed in `8f1ff11`, three weeks later, after a player read it and called the correct Grapple
 card wrong. Found while planning §5: the **Fire Rune** passive is also wrong. RAW *doubles* your
 proficiency bonus on checks that use a tool you're proficient with; the stored text says "add".
-**[fixed `faa2b13`: Runic Shield, Great Stature and the Fire Rune corrected at the source and pinned by tests]**
+**[fixed `a65045d`: Runic Shield, Great Stature and the Fire Rune corrected at the source and pinned by tests]**
 
 **Root cause:** `SUBCLASS_DATA` was authored as summaries, and the audit trusts it as input. RAW checks
 happen only when building a mechanic forces Claude to read closely, and the fix lands wherever that
@@ -69,15 +69,15 @@ mechanic lives.
 Placement was chosen by **cost badge** ("what tab does this go in?") rather than by **the moment of
 use** ("what is the player looking at when they reach for this?"):
 
-- Arcane Shot: No Action entry → onto the bow's attack card (`241d994`)
-- Unleash Incarnation: No Action tab → onto melee attack cards (`c5db618`)
-- Vigilant Defender: a rider → its own "Extra reactions" section, because as a rider it was invisible (`baf5acd`)
-- Telekinetic Master: a lone bonus action → an Action+Bonus combo (`89c404d`)
-- Reclaim Potential: features area → the HP card, beside temp HP (`c5db618`)
-- Spells: one "Cast a Spell" pointer per bucket (`a26ecc7`) → a card each (`89c404d`)
-- Damage: an "on a hit" second total (`a457891`) → read as doubled damage → one folded number (`ca38fab`)
-- Psionic Strike and the Fire Rune: damage folded into every swing → removed, since spending is decided after the hit (`9417519`, `ca38fab`)
-- ActiveEffectsBanner: added (`d3455f6`) → removed at the user's call (`9417519`)
+- Arcane Shot: No Action entry → onto the bow's attack card (`8f398ec`)
+- Unleash Incarnation: No Action tab → onto melee attack cards (`8361430`)
+- Vigilant Defender: a rider → its own "Extra reactions" section, because as a rider it was invisible (`eaccad0`)
+- Telekinetic Master: a lone bonus action → an Action+Bonus combo (`6c862f4`)
+- Reclaim Potential: features area → the HP card, beside temp HP (`8361430`)
+- Spells: one "Cast a Spell" pointer per bucket (`1b819a3`) → a card each (`6c862f4`)
+- Damage: an "on a hit" second total (`af2bd8d`) → read as doubled damage → one folded number (`4c36e25`)
+- Psionic Strike and the Fire Rune: damage folded into every swing → removed, since spending is decided after the hit (`9417519`, `4c36e25`)
+- ActiveEffectsBanner: added (`e072876`) → removed at the user's call (`9417519`)
 - Channel Rune: Frost: a `+2` tag next to a total → read as "+7 and 2 more" → coloured total (`9417519`)
 
 **Root cause:** a cost badge is the first thing a feature's text states, so it becomes the routing key.
@@ -108,17 +108,17 @@ pool die; one feature with two costs).
 ### 1d. QA passes found what the first pass missed, mostly "computed but shown nowhere"
 
 Every subclass got at least one QA commit after its build commit, and Arcane Archer got four. The
-Rune Knight was still producing findings four weeks after it shipped (`9417519` → `ca38fab` →
-`6a50940` → `90e7d04` → `9c770d8`). The single biggest category is summed up by `9417519`: *"Every
+Rune Knight was still producing findings four weeks after it shipped (`9417519` → `4c36e25` →
+`8f1ff11` → `c2d9064` → `c05d229`). The single biggest category is summed up by `9417519`: *"Every
 finding this session was a mechanic that was computed correctly and displayed nowhere."*
 
 - Giant's Might produced `advantageAbilities`/`advantageSaves` that nothing read
 - Knowing a rune granted nothing until carving existed
 - `subclass_languages` was stored and deduped against but never shown (Cavalier)
 - Samurai Fighting Spirit and the Psi Warrior die regain were reset by the backend with no UI to spend or announce them
-- Feats added from the sheet stored **no effects at all** (`45981f8`)
-- creature size was computed and printed nowhere (`d3455f6`)
-- ~~still true today:~~ Runic Juggernaut's `reachBonus` is aggregated in `activeEffects.js` and read by nothing, and the Fire Rune's `passive.toolBonus` has no reader either **[fixed `faa2b13`: both read now, and `runeFieldReaders.test.js` found three more dead fields]**
+- Feats added from the sheet stored **no effects at all** (`8edef89`)
+- creature size was computed and printed nowhere (`e072876`)
+- ~~still true today:~~ Runic Juggernaut's `reachBonus` is aggregated in `activeEffects.js` and read by nothing, and the Fire Rune's `passive.toolBonus` has no reader either **[fixed `a65045d`: both read now, and `runeFieldReaders.test.js` found three more dead fields]**
 
 **Root cause:** tests check that a producer returns the right value. Nothing checks that every
 produced field has a reader. The rule "a `grants` field with no reader is a silent no-op" was written
@@ -128,15 +128,15 @@ down in CLAUDE.md but is not enforced.
 
 | Left as prose because… | Built as | Gap |
 |---|---|---|
-| Ever-Ready Shot / Relentless: "mechanize both together or neither" (`fc82dc4`, Aug 6) | Roll Initiative V1 (`2bb148a`, Aug 12) | 6 days |
-| Telekinetic Master's telekinesis: "nothing models a leveled spell granted at will" (`d0d328b`, Aug 17) | `subclassSpells.js` (`89c404d`, Aug 23) | 6 days |
-| Stone Rune darkvision: "no vision model" (`a457891`, Aug 25) | `senses/` (`9417519`, Aug 31) | 6 days |
-| Giant's Might: the long-standing "no active-effect model" line | `effects/activeEffects.js` (`d3455f6`) | same session |
+| Ever-Ready Shot / Relentless: "mechanize both together or neither" (`29f8d15`, Aug 6) | Roll Initiative V1 (`581c43f`, Aug 12) | 6 days |
+| Telekinetic Master's telekinesis: "nothing models a leveled spell granted at will" (`d03f2b4`, Aug 17) | `subclassSpells.js` (`6c862f4`, Aug 23) | 6 days |
+| Stone Rune darkvision: "no vision model" (`af2bd8d`, Aug 25) | `senses/` (`9417519`, Aug 31) | 6 days |
+| Giant's Might: the long-standing "no active-effect model" line | `effects/activeEffects.js` (`e072876`) | same session |
 | Sentinel / Polearm Master OA clauses, Interpose Shield, Storm's reaction, Shield Master's save bonus, Grappler's headline, Observant's passive Investigation | each a data row in an existing table | found in QA |
 
 The stated reason was usually true: the model didn't exist. But "no model exists" was treated as
 "can't be built", when each missing model turned out to be a single module built in one session. That
-is why "prose-only needs sign-off" is now a hard rule (`9c770d8`).
+is why "prose-only needs sign-off" is now a hard rule (`c05d229`).
 
 ---
 
@@ -146,15 +146,15 @@ From the commit messages ("user's call", "found in QA") and the feedback memorie
 
 | Stepped in on | Evidence |
 |---|---|
-| Reversing the "no active effects" line; then "every *Channel* feature needs an active status that **does** something" | `d3455f6`; memory 2026-09-17 |
+| Reversing the "no active effects" line; then "every *Channel* feature needs an active status that **does** something" | `e072876`; memory 2026-09-17 |
 | "Use your reaction" = a Reactions card, and "Attack action → bonus action" = a combo. **He had to point these out one at a time** (Tavern Brawler, Telekinetic Master, Shield Master) | memories |
-| Prose-only triage needs his sign-off | memory 2026-09-18; `9c770d8` |
+| Prose-only triage needs his sign-off | memory 2026-09-18; `c05d229` |
 | Remove the ActiveEffectsBanner | `9417519` |
-| Sum Shield Master's conditional bonus into the printed save, against the initial build | `de18d60` |
-| Grappler as a real card: "leave as little as possible to text" | `6a62373` |
-| RAW the stored text got wrong: Giant's Might grappling, Weapon Bond count | `6a50940`, `c8fee53` |
-| Presentation reads: "doubled damage", "+2 reads as on top", "5 / 5 remaining beside a longsword" | `ca38fab`, `9417519`, `c5db618` |
-| Process: branch at session start (Aug 8), ship only on `/ship` (Aug 14), Robert drives QA | memories, `80f8b31` |
+| Sum Shield Master's conditional bonus into the printed save, against the initial build | `d4861f5` |
+| Grappler as a real card: "leave as little as possible to text" | `60b1dfb` |
+| RAW the stored text got wrong: Giant's Might grappling, Weapon Bond count | `8f1ff11`, `4344c15` |
+| Presentation reads: "doubled damage", "+2 reads as on top", "5 / 5 remaining beside a longsword" | `4c36e25`, `9417519`, `8361430` |
+| Process: branch at session start (Aug 8), ship only on `/ship` (Aug 14), Robert drives QA | memories, `a73507d` |
 
 **Why Claude couldn't get there alone:**
 1. **Tests check Claude's model of the feature, not the rules.** A green suite showed that the code
@@ -162,7 +162,7 @@ From the commit messages ("user's call", "found in QA") and the feedback memorie
    from Claude reading closely only once a mechanic forced it.
 2. **Claude never reads the sheet as a player mid-combat.** "Two lines starting with the same string
    read as doubled damage" is obvious at the table and invisible in jsdom. Verifying in the running
-   app (from `fc82dc4` on) checked that things *rendered*, not that they *read correctly*.
+   app (from `29f8d15` on) checked that things *rendered*, not that they *read correctly*.
 3. **Rules were learned per instance, not per shape.** Each combo or reaction was recognised only after
    Robert named it, until he asked for the general rule and it became a guard test.
 4. **"Can't be modelled" was self-assigned.** The judgment that a model was too big to build belonged
@@ -185,7 +185,7 @@ From the commit messages ("user's call", "found in QA") and the feedback memorie
 - **QA findings became guard tests,** not just fixes: the reaction guard, the combo guard, the
   option-pool guard (mutation-tested), `noLevelAnnotations`, `noNestedComponents`, and clause-level feat
   coverage. Each one stops a whole category from recurring.
-- **End-to-end verification in the running app,** from `fc82dc4` on: the rest endpoint, a reload,
+- **End-to-end verification in the running app,** from `29f8d15` on: the rest endpoint, a reload,
   a real second player account for GM gating. It caught bugs the suite missed (`/campaigns/undefined/`).
 - **Migrations, not "remove and re-add":** `2acc0cc10b51` and `sync_character_feat_snapshots`.
 - **User rules became memories and skill text quickly,** so the same correction wasn't needed three times.
@@ -203,15 +203,15 @@ proposal that lives only in this file works only while someone remembers to poin
 |---|---|---|
 | 1 | Phase 0 RAW check, fix at the source | **Done** (Nov 4: `/subclass-features` Phase 0). It caught 5 bad blurbs across two subclasses while it was still only in this doc (§5). |
 | 2 | "Moment of use" column | **Done** (Nov 4: a triage column). Samurai placements held up in QA (Rapid Strike, Strength Before Death). |
-| 3 | Producer/consumer guard | **Done** (`runeFieldReaders.test.js`, `faa2b13`). It removed 3 dead fields, and Samurai added a guard entry for `attackAdvantage`. |
+| 3 | Producer/consumer guard | **Done** (`runeFieldReaders.test.js`, `a65045d`). It removed 3 dead fields, and Samurai added a guard entry for `attackAdvantage`. |
 | 4 | Model-size estimate on prose sign-offs | **Not done.** |
 | 5 | Player read-through before QA | **Done** (Nov 4: a Phase 3 subsection). Every Samurai QA finding was presentation (§5), which is this step's job. |
 | 6 | Per-clause contract check | **Done** (Nov 4: a "contract fit" triage column). Extensions were planned at audit (`offeredWhen`, `onStart`, `attackAdvantage`), not found in QA. |
 | 7 | Stale skill/doc text | **Done.** "Proven so far" and the fixed-proficiency row are fixed. |
-| 8 | `/log` every session | **Done** (`cc811c0`, `b940fa5`). |
+| 8 | `/log` every session | **Done** (`5fa9671`, `d2ef602`). |
 | 9 | "Who else already knows this?" at audit (§7g) | **Proposed** Nov 15. |
-| 10 | Cross-language copies checked by a shared fixture (§7g) | **Done** for max HP and rest resources (`892ce4a`); the convention is not yet written into a skill. |
-| 11 | A size gate on every always-loaded doc (§7g) | **Done** for CLAUDE.md (`claudeMdBudget.test.js`, `892ce4a`). |
+| 10 | Cross-language copies checked by a shared fixture (§7g) | **Done** for max HP and rest resources (`c403f2d`); the convention is not yet written into a skill. |
+| 11 | A size gate on every always-loaded doc (§7g) | **Done** for CLAUDE.md (`claudeMdBudget.test.js`, `c403f2d`). |
 | 12 | Codemod discipline (§7g) | **Proposed** Nov 15; recorded as a memory, in no skill. |
 | 13 | A periodic whole-system pass after each class (§7g) | **Proposed** Nov 15. |
 
@@ -222,7 +222,7 @@ proposal that lives only in this file works only while someone remembers to poin
    `SUBCLASS_DATA` / the pool module *in the same change* as the mechanic, never only in the consumer's
    local copy, and pin each corrected clause with a test (the `activeEffects.test.js` shape). Where
    Claude isn't sure of the RAW wording, say so and ask Robert for the text rather than guessing.
-   *Would have caught:* every row in §1a, including the Runic Shield and Fire Rune blurbs (since fixed in `faa2b13`).
+   *Would have caught:* every row in §1a, including the Runic Shield and Fire Rune blurbs (since fixed in `a65045d`).
 2. **Triage table gets a "moment of use" column.** Per clause: *what is the player looking at when they
    use this?* Route there first and pick the cost badge second. Default rules: triggered by a hit or an
    attack → attach to the attack card; changes HP → the HP block; changes a roll → that roll's row.
@@ -400,7 +400,7 @@ Before adding any new table or surface, ask the §7g question: **who else alread
 ## 7. The whole-system consolidation pass (Nov 14–15)
 
 Measured from `docs/sessions/2026-11/14/1135_fighter-subclass-code-simplification-review.md`; shipped
-as `892ce4a` (117 files).
+as `c403f2d` (117 files).
 
 Once all nine subclasses had passed QA, Robert asked for a look at the Fighter, its subclasses and the
 systems they run through *as a whole*: creation, the sheet, the level-up wizard, the backend. Claude

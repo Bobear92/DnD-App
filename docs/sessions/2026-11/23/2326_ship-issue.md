@@ -23,7 +23,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 - Renamed `.claude/commands/ship.md` → `ship-it.md`; updated `/ship` references in CLAUDE.md, `/release`, `/to-tickets`, `feature-branch-guard.mjs`, `.githooks/pre-commit`, deployment/learnings/schema-notes/tickets docs. Historical retros and session logs left as written.
 - CLAUDE.md now says the command must not be named `/ship`, and why.
 - Memories updated to `/ship-it`; the clash memory rewritten as "command is /ship-it, never rename back".
-- Verified: `/ship-it` loaded the project command on first use. 3,956/3,956 frontend tests pass. Shipped as `f914e34`.
+- Verified: `/ship-it` loaded the project command on first use. 3,956/3,956 frontend tests pass. Shipped as `5af0459`.
 - **T2 slice 1 (post-deploy security, data leaks)** on `feature/t2-security-leaks`:
   - Compendium homebrew members-only across 12 modules: `require_campaign_query_member` attached once via
     `COMPENDIUM_ROUTERS` in `main.py`; `check_content_read` wraps each get-by-id.
@@ -36,7 +36,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
   - `backend/tests/test_security_leaks.py` (57; 33 fail on the old code). Docs: api.md, backend-tests.md, ticket;
     agent + `/new-backend-module` now say compendium modules go in `COMPENDIUM_ROUTERS`.
   - Verified live: curl (search, `?campaign_id` 403) and Playwright on the Members page (no "@", username-only search).
-  - Shipped as `d2e8762`.
+  - Shipped as `269a163`.
 - **T2 slice 2 (authorization rules)** on `feature/t2-authz-invites`:
   - Consent step (Robert's call: player must accept): new `campaign_invites` table (migration `b24c002b0ad5`, additive),
     GM invite/list/cancel + invitee mine/accept/decline routes; direct `POST /{id}/players` removed. `conftest.invite_player`
@@ -49,7 +49,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
     player view — the old one rendered as GM), `PendingInvitations.test.jsx` (4), selection page invitations (4).
   - Verified live: invite routes served, old add route 404, Playwright on Members + Settings tab (Invite button, no
     emails, no page errors). Did not click a real invite→accept (would create dev test users; Robert drives QA).
-  - Shipped as `8382f7c`.
+  - Shipped as `e4d1aaa`.
 - **T2 slice 3 (hardening)** on `feature/t2-hardening`:
   - Uploads: stored Content-Type + extension from the allow-list (`stored_ext_and_type`): music by extension, images by
     validated type. A client `text/html` or `.html` filename is never stored.
@@ -64,7 +64,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
   - Tests: `test_hardening.py` (16; 12 fail on old code, the 4 passing are positive controls), `authService.test.js` (4),
     Login register-minimum tests (2). Verified live: /health, 7-char register 422, 11th bad login 429 (Retry-After 898),
     GM login fine; Playwright on the register form (hint + error, no page errors).
-  - Shipped as `b6a7296`.
+  - Shipped as `f07d0ca`.
 - **Release v0.2.0** (`/release`, 2026-11-24): backup `dnd-prod-20261124-0109.dump`, migration rehearsed on a restored
   copy (counts unchanged), Robert's yes, `production` fast-forwarded + tagged. Render AUTO-deployed (first release since
   CI runs on `production`) — confirmed by the new bundle hash + `/docs` 404 + new routes live. T5 auto-deploy item closed.
@@ -79,19 +79,19 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
   - Built-in `/ship` turned off for the repo via `skillOverrides` in `.claude/settings.json` (Robert asked to remove it).
   - Verified: one-letter search + owner_username live; Playwright GM-side (hidden-map notice on Yaara's world map,
     "z" search, logout in tab 2 → tab 1 to /login). Player side not driven (no player password) — Robert to try.
-  - Shipped as `1cd83b9`; released as **v0.3.0** (no migration, so no backup/rehearsal; CI on production passed).
+  - Shipped as `b495487`; released as **v0.3.0** (no migration, so no backup/rehearsal; CI on production passed).
 - **T4 "Upload failed" banner** on `feature/upload-banner-fix`: a failed map upload set the PAGE banner (behind the open
   dialog) and a later success never cleared it. Now `uploadFailure` shows inside the Upload dialog (`upload-failure`),
   Upload stays enabled for a retry, it clears on retry/new file/close/success, and success clears any stale page banner.
   3 tests (fail on old code). Verified live: a GIF upload shows the server's message in the dialog, no banner after close.
-  Shipped as `c5f292b` (unreleased — bundled with the next release).
+  Shipped as `fb13344` (unreleased — bundled with the next release).
 - **T6 shared API client + login expiry** on `feature/shared-api-client`: `lib/apiClient.js` `createApiClient(baseURL)`
   (token + a 401 on a request that carried a token → clear login + selected campaign, `/login?expired=1`, once; wrong
   password / anonymous 401 / 403 / 500 untouched). All 13 services migrated by a bracket-matching script (−156 lines);
   the 2 raw portrait/music uploads and SpellList's raw `fetch` moved onto it. Login shows "Your session expired".
   Guard `src/test/singleApiClient.test.js` (bans axios.create, interceptors, direct axios calls, raw fetch, hand-built
   Bearer). Agent + `/new-frontend-page` + deployment.md updated. Verified live: invalid token → /login?expired=1 + notice.
-  Shipped `8880e5e`; released with c5f292b as **v0.3.1** (auto-deployed, live checks passed).
+  Shipped `e7b69ce`; released with fb13344 as **v0.3.1** (auto-deployed, live checks passed).
 - **T4 password reset + account emails** on `feature/password-reset` (Robert chose Postmark): `shared/email.py`
   (console | postmark, never raises, fail-fast config), `auth/emails.py` texts, `password_reset_tokens` table + nullable
   `users.password_changed_at` (migration a01182d8bd3b, additive). Forgot-password: same reply for any email, link emailed
@@ -99,18 +99,18 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
   60-min, hash-only storage, 8-char min, signs out every earlier session (JWT `iat` vs password_changed_at). Welcome +
   admin notice (no email in it) on register. Frontend: Forgot link, /forgot-password, /reset-password pages.
   Tests: test_password_reset.py (16), ForgotPassword (4), ResetPassword (5), Login (+1). Verified live end to end.
-  Shipped `41224b1`; released as **v0.4.0** after a prod backup (`dnd-prod-20261125-1852.dump`) and rehearsal (counts
+  Shipped `e49183a`; released as **v0.4.0** after a prod backup (`dnd-prod-20261125-1852.dump`) and rehearsal (counts
   unchanged, migration b24c002b0ad5 → a01182d8bd3b). Live checks passed, new bundle `index-CCHqBOk_.js`.
 - **T6 location links leak** on `feature/location-links-visibility`: `get_links` is now GM-only (no frontend reads
   links; they carry GM notes and point at hidden NPCs/loot tables with no visibility flag). Test
-  `TestLocationLinksAreGmOnly` (fails on old code); api.md, backend-tests.md, ticket updated. Shipped `27a04bc`.
+  `TestLocationLinksAreGmOnly` (fails on old code); api.md, backend-tests.md, ticket updated. Shipped `f8c8a5c`.
 - **Items deep dive worklist** (`/to-tickets`): Robert picked all four areas (potions, magic weapons/armor, worn items +
   attunement, weight/ammo/custom loot) → `docs/tickets/items-deep-dive.md`, 9 tickets; T2 ("Weapon, +1") is the
   vertical slice for a new magic-item effects mechanism and starts with `/grill`.
 - **Items T1 — potions only under Potions** on `feature/items-potions`: `seed_items` routes API potion-category records
   into Potions (curated names skipped); migration `ebff797e3878` creates missing Potions rows, re-points owned
   inventory snapshots, deletes the system potion rows from magic_items (homebrew kept; downgrade no-op).
-  `test_potions_move.py` (4). Dev: magic 362→322, potions 40. Shipped `71d503e`.
+  `test_potions_move.py` (4). Dev: magic 362→322, potions 40. Shipped `1733069`.
 - **Items T2 — magic weapons vertical slice** (`/grill` GO) on `feature/items-magic-weapons`: `magic_items.effects`
   JSON (migration `270df8351c14`, additive + fills Weapon +1/+2/+3), `seed_items.MAGIC_ITEM_EFFECTS`. A magic weapon is
   a WEAPONS entry (base weapon snapshot, base name) + a `magic` block (`buildMagicWeaponEntry`); `computeAttack` adds
@@ -198,7 +198,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 ## Open threads
 
 - Robert's Windows PATH still has one empty entry (entry 39). It's harmless to the project and only the built-in `/ship` checks it. Cleaning it up is optional.
-- Production is v0.4.0. Unreleased on main: location links GM-only (27a04bc), items T1 potions (DESTRUCTIVE data
+- Production is v0.4.0. Unreleased on main: location links GM-only (f8c8a5c), items T1 potions (DESTRUCTIVE data
   migration ebff797e3878 → backup + rehearsal; expect prod potions 6 → ~40, magic_items −40), items T2 magic weapons
   (migration 270df8351c14). `/release` next — one backup covers both migrations.
 - Then items T3 (magic armor + shields — same weapons-entry move with `category: 'armor'`, `computeArmorClass` reads
@@ -245,7 +245,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 **Claude:**
 > This is shipped, and the fix is confirmed: typing `/ship-it` ran your project's ship workflow this time, not Claude Code's built-in.
 > 
-> - **Commit:** `main` is now at **f914e34** and pushed to GitHub. It contains the rename of `ship.md` to `ship-it.md`, the updated references and the session log.
+> - **Commit:** `main` is now at **5af0459** and pushed to GitHub. It contains the rename of `ship.md` to `ship-it.md`, the updated references and the session log.
 > - **Cleanup:** the feature branch is deleted. It was never pushed, so there was nothing to delete on GitHub. The working tree is clean.
 > - **Checks:** all 3,956 frontend tests passed. The backend check and the in-app check were skipped, because only docs and tooling changed.
 > 
@@ -327,7 +327,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> The security fixes are shipped: `main` is now at **d2e8762** and pushed to GitHub. The feature branch is deleted; it was never pushed, so there was nothing to delete on GitHub.
+> The security fixes are shipped: `main` is now at **269a163** and pushed to GitHub. The feature branch is deleted; it was never pushed, so there was nothing to delete on GitHub.
 > 
 > The commit holds the four leak fixes, the new security tests and the doc updates:
 > - **Campaign homebrew:** only that campaign's members can see it.
@@ -386,7 +386,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> Slice 2 is shipped: `main` is at **8382f7c** and pushed to GitHub. The working tree is clean, and the feature branch is deleted. It was never pushed, so there was nothing to delete on GitHub.
+> Slice 2 is shipped: `main` is at **e4d1aaa** and pushed to GitHub. The working tree is clean, and the feature branch is deleted. It was never pushed, so there was nothing to delete on GitHub.
 > 
 > This commit adds the accept-before-joining invites with their database migration, stops admins acting as GMs in campaigns they only play in, and limits campaign-class edits to that campaign's GM. It also merges the two members screens into one, and adds the Invitations section to the campaign list.
 > 
@@ -439,16 +439,16 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> The last of the security follow-ups is shipped: `main` is at **b6a7296** and pushed to GitHub. The working tree is clean, and the feature branch is deleted. It was never pushed, so there was nothing to delete on GitHub.
+> The last of the security follow-ups is shipped: `main` is at **f07d0ca** and pushed to GitHub. The working tree is clean, and the feature branch is deleted. It was never pushed, so there was nothing to delete on GitHub.
 > 
 > This commit holds the upload file-type fix, the login rate limit, the 8-character password minimum and hiding `/docs` in production, plus the fix for the login page crash.
 > 
 > **Checks before shipping:** all tests pass, 3,969 frontend and 1,167 backend. The build and the feat-coverage check pass. The running server and the register form were checked earlier in this session.
 > 
 > **T2 is complete.** All eleven security items from the review are fixed across three commits on `main`:
-> - `d2e8762`: the data leaks.
-> - `8382f7c`: invites must be accepted, admins aren't GMs in campaigns they only play in, and campaign-class edits are limited to that campaign's GM.
-> - `b6a7296`: the harde …
+> - `269a163`: the data leaks.
+> - `e4d1aaa`: invites must be accepted, admins aren't GMs in campaigns they only play in, and campaign-class edits are limited to that campaign's GM.
+> - `f07d0ca`: the harde …
 
 **Files edited:** `../../../AppData/Local/Temp/claude/045254e682df5b07/05c19ffe-a208-44cb-8b78-2114ea1032e2/scratchpad/log_slice3.py` · **Commands run:** 2
 
@@ -482,7 +482,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 **Claude:**
 > The backup and the rehearsal both passed, so this is ready for your go-ahead. The live frontend is currently `index-82I08alL.js`.
 > 
-> **v0.2.0** — commits `v0.1.2..b6a7296` (7 commits)
+> **v0.2.0** — commits `v0.1.2..f07d0ca` (7 commits)
 > 
 > **Features**
 > - **Invites:** players now **accept campaign invites** from an Invitations section on their campaign list. GMs see pending invites and can cancel them.
@@ -504,7 +504,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > yes
 
 **Claude:**
-> `v0.2.0` is tagged and pushed, and `production` is at `b6a7296`. I'm waiting for the CI run on `production` and then the Render deploy, typically about 10 minutes, possibly up to 30. When both are live I'll run the outside checks.
+> `v0.2.0` is tagged and pushed, and `production` is at `f07d0ca`. I'm waiting for the CI run on `production` and then the Render deploy, typically about 10 minutes, possibly up to 30. When both are live I'll run the outside checks.
 > 
 > While that runs, if you haven't yet, **remove the database inbound rule** (`(IP removed)/32`) in Render.
 
@@ -624,7 +624,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > okay Lets delete the / ship command so we dont accidentally use it and then /ship-it
 
 **Claude:**
-> The T3 fixes are shipped: `main` is at **1cd83b9** and pushed to GitHub. The feature branch is deleted, and it was never pushed, so there was nothing to delete there. The commit holds all four T3 fixes, the release note on the ticket, and the setting that turns off `/ship`.
+> The T3 fixes are shipped: `main` is at **b495487** and pushed to GitHub. The feature branch is deleted, and it was never pushed, so there was nothing to delete there. The commit holds all four T3 fixes, the release note on the ticket, and the setting that turns off `/ship`.
 > 
 > **About deleting `/ship`:** it's part of Claude Code itself, not a file in your project, so it can't be deleted outright. Instead I turned it off for this repo with a setting in `.claude/settings.json`, which hides it from me and from the `/` menu. That setting is now in the repo. The built-in shows up in my list as "ship-local (ship)", and I wasn't sure which of those two names the setting matches, so I turned off both. Neither affects `/ship-it`.
 > 
@@ -640,7 +640,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 **Claude:**
 > There are no blockers. This one needs no backup or rehearsal, because it has no database changes. Here's what I'd release:
 > 
-> **v0.3.0**, commits `v0.2.0..1cd83b9` (1 commit). It's a minor version bump because players will notice these changes.
+> **v0.3.0**, commits `v0.2.0..b495487` (1 commit). It's a minor version bump because players will notice these changes.
 > 
 > **Features**
 > - **Character cards:** they show who plays each character ("Played by …") on every card that isn't yours.
@@ -659,7 +659,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > yes
 
 **Claude:**
-> `v0.3.0` is tagged and pushed, and `production` is at `1cd83b9`. Now I'm waiting for the CI run on `production` and then Render's deploy, typically about 10 minutes. Once the new bundle is live, I'll run the outside checks.
+> `v0.3.0` is tagged and pushed, and `production` is at `b495487`. Now I'm waiting for the CI run on `production` and then Render's deploy, typically about 10 minutes. Once the new bundle is live, I'll run the outside checks.
 
 **Commands run:** 4
 
@@ -705,7 +705,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> The banner fix is shipped: `main` is at **c5f292b** and pushed to GitHub. The feature branch is deleted, and it was never pushed, so there was nothing to delete there. The commit holds the fix, its three tests, and the ticked ticket items.
+> The banner fix is shipped: `main` is at **fb13344** and pushed to GitHub. The feature branch is deleted, and it was never pushed, so there was nothing to delete there. The commit holds the fix, its three tests, and the ticked ticket items.
 > 
 > **Checks before shipping:** all 3,991 frontend tests pass and the build succeeds. In the real app, a failed upload now shows its message inside the Upload dialog and leaves no banner after closing. No backend files changed, so the backend checks were skipped.
 > 
@@ -756,13 +756,13 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> The shared API client is shipped: `main` is at **8880e5e** and pushed to GitHub. The working tree is clean, and the feature branch is deleted; it was never pushed, so there was nothing to delete there. The commit holds the client factory, the 13 services moved onto it, the expired-login notice, the guard test and the doc updates.
+> The shared API client is shipped: `main` is at **e7b69ce** and pushed to GitHub. The working tree is clean, and the feature branch is deleted; it was never pushed, so there was nothing to delete there. The commit holds the client factory, the 13 services moved onto it, the expired-login notice, the guard test and the doc updates.
 > 
 > **Checks before shipping:** all 4,005 frontend tests pass and the build succeeds. In the real app, an invalid token sent me to the login page with "Your session expired". No backend files changed, so the backend checks were skipped.
 > 
 > **Waiting for the next release**, both on `main`:
-> - `c5f292b`: a failed map upload now shows inside the Upload dialog instead of leaving a stuck banner.
-> - `8880e5e`: an expired login sends you to the login page with a message, instead of silently failing every request.
+> - `fb13344`: a failed map upload now shows inside the Upload dialog instead of leaving a stuck banner.
+> - `e7b69ce`: an expired login sends you to the login page with a message, instead of silently failing every request.
 > 
 > Neither has a database change, so `/release` won't need a back …
 
@@ -776,7 +776,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 **Claude:**
 > There are no blockers, and this one needs no backup or rehearsal, because it has no database changes. Here's what I'd release:
 > 
-> **v0.3.1**, commits `v0.3.0..8880e5e` (2 commits). It's a patch bump, since both are fixes.
+> **v0.3.1**, commits `v0.3.0..e7b69ce` (2 commits). It's a patch bump, since both are fixes.
 > 
 > **Fixes**
 > - **Expired login:** when your login expires, you're now taken to the login page with "Your session expired — please log in again." Before, every action just failed silently until you reloaded.
@@ -795,7 +795,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > yes
 
 **Claude:**
-> `v0.3.1` is tagged and pushed, and `production` is at `8880e5e`. CI on `production` is running, and Render deploys once it passes, usually within about 10 minutes. A background check is waiting for the new frontend and will then run the live-site checks; I'll report the results when it finishes.
+> `v0.3.1` is tagged and pushed, and `production` is at `e7b69ce`. CI on `production` is running, and Render deploys once it passes, usually within about 10 minutes. A background check is waiting for the new frontend and will then run the live-site checks; I'll report the results when it finishes.
 > 
 > Meanwhile, pick an email service for password reset: Resend (simpler, 3,000 emails a month free) or Postmark (100 a month free, stronger delivery). Once it's live, also run the smoke test: save and reload a character, and upload a portrait.
 
@@ -887,7 +887,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > </task-notification>
 
 **Claude:**
-> Password reset and account emails are shipped: `main` is at **41224b1** and pushed to GitHub. The working tree is clean, and the branch is deleted; it was never pushed, so there was nothing to delete there. All 32 files from earlier are in that one commit.
+> Password reset and account emails are shipped: `main` is at **e49183a** and pushed to GitHub. The working tree is clean, and the branch is deleted; it was never pushed, so there was nothing to delete there. All 32 files from earlier are in that one commit.
 > 
 > **Checks before shipping:**
 > - **Tests:** they pass, 1,186 backend and 4,015 frontend, with 16 new backend tests and 10 new frontend tests for this feature. The build and the feat gate pass, and the database models match the migrations.
@@ -908,7 +908,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > The release checks all pass. Before I can take the backup, I need you to open the database to this laptop for a few minutes.
 > 
 > **Checks so far:**
-> - `main` (41224b1) is pushed, CI passed, and `production` (v0.3.1) is directly behind it.
+> - `main` (e49183a) is pushed, CI passed, and `production` (v0.3.1) is directly behind it.
 > - The release is one commit: password reset and account emails.
 > - **Migration:** additive only. It adds a `password_reset_tokens` table and a nullable `users.password_changed_at` column. The "drop" lines are only in the rollback path.
 > - No seeds to run, and no change to how characters save.
@@ -939,7 +939,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > 
 > The new column is empty for both users, so nobody gets signed out by the deploy.
 > 
-> ## Proposed release: **v0.4.0** (v0.3.1 → 41224b1)
+> ## Proposed release: **v0.4.0** (v0.3.1 → e49183a)
 > 
 > **Features**
 > - **"Forgot password?" link on the login page.** It emails a link to choose a new password. The link works once and expires after an hour.
@@ -953,7 +953,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > yes
 
 **Claude:**
-> v0.4.0 is tagged and pushed: `production` now points at 41224b1. It isn't live yet. Production CI is still running: the frontend job passed and the backend job is still going. Render deploys about 10 minutes after CI passes.
+> v0.4.0 is tagged and pushed: `production` now points at e49183a. It isn't live yet. Production CI is still running: the frontend job passed and the backend job is still going. Render deploys about 10 minutes after CI passes.
 > 
 > While that runs, please make sure you **removed the `(IP removed)/32` inbound rule** in Render.
 > 
@@ -1058,7 +1058,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> Shipped: `main` is at **27a04bc** and pushed. The fix makes listing location links GM-only, and the feature branch is deleted.
+> Shipped: `main` is at **f8c8a5c** and pushed. The fix makes listing location links GM-only, and the feature branch is deleted.
 > 
 > **Verified:**
 > - **Tests:** 4,015 frontend tests and 1,187 backend tests pass, including the new one. The feat coverage gate passes.
@@ -1114,7 +1114,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > 
 > - **One backup instead of two.** T1 deletes production rows, so its release needs the database IP rule, a backup and a rehearsal. T2 will almost certainly add a migration too (the new effects column), which would mean doing all of that again. Releasing them together covers both migrations with one round.
 > - **Nobody is waiting on it.** Production has very few users until January, and the duplicate potions are a tidiness problem, not a bug anyone is hitting.
-> - **It matches what you said earlier:** bundle small fixes into a later release. The location-links fix (27a04bc) is already waiting on main for the next release.
+> - **It matches what you said earlier:** bundle small fixes into a later release. The location-links fix (f8c8a5c) is already waiting on main for the next release.
 > - **Shipping T1 now still matters.** It keeps main current, and T2 starts from a clean branch.
 > 
 > **The one reason to release T1 first:** if T2 drags on for weeks. T2 starts with `/grill` and a new mechanism, so it could …
@@ -1141,7 +1141,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > </task-notification>
 
 **Claude:**
-> Shipped: `main` is at **71d503e** and pushed. That commit holds the items worklist and T1 (potions only under Potions), and the feature branch is deleted.
+> Shipped: `main` is at **1733069** and pushed. That commit holds the items worklist and T1 (potions only under Potions), and the feature branch is deleted.
 > 
 > **Verified:**
 > - **Tests:** 1,191 backend and 4,015 frontend tests pass, and the feat coverage gate passes.
@@ -1149,8 +1149,8 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > - **Dev migration:** ran cleanly, and the models still match the migrations.
 > 
 > **Waiting on main for the next release:**
-> - The location-links fix (27a04bc).
-> - Items T1 (71d503e). Its migration deletes production rows, so that release needs the backup and rehearsal. The plan is to release it together with T2.
+> - The location-links fix (f8c8a5c).
+> - Items T1 (1733069). Its migration deletes production rows, so that release needs the backup and rehearsal. The plan is to release it together with T2.
 > 
 > **Next:** items T2, starting with `/grill` on the magic-item effects design. That covers how "Weapon, +1" learns its base weapon, where the bonuses are stored, and the one place every surface reads them from. Say when you want to start it.
 
@@ -1215,7 +1215,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > /ship-it
 
 **Claude:**
-> Shipped: `main` is at **9f2ceb9** and pushed. That commit is T2, magic weapons, and the feature branch is deleted.
+> Shipped: `main` is at **d12d8b5** and pushed. That commit is T2, magic weapons, and the feature branch is deleted.
 > 
 > **Verified:**
 > - **Tests:** 1,194 backend and 4,026 frontend tests pass, and the build and the feat coverage gate pass.
@@ -1262,7 +1262,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > 
 > **CI for main's latest commit is still running** (the backend tests take about 12 minutes). I won't push until it passes, even with your yes.
 > 
-> ## Proposed release: **v0.5.0** (v0.4.0 → 9f2ceb9)
+> ## Proposed release: **v0.5.0** (v0.4.0 → d12d8b5)
 > 
 > **Features**
 > - **Magic weapons:** the GM can give a character "Weapon, +1/+2/+3" by picking which weapon it is.
@@ -1280,7 +1280,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > yes
 
 **Claude:**
-> v0.5.0 is tagged and pushed (`production` → 9f2ceb9), but it isn't live yet. Production CI is running now; Render deploys about 10 minutes after it passes, and the backend runs both migrations as it starts.
+> v0.5.0 is tagged and pushed (`production` → d12d8b5), but it isn't live yet. Production CI is running now; Render deploys about 10 minutes after it passes, and the backend runs both migrations as it starts.
 > 
 > I'm watching for the new bundle in the background. When it appears I'll run the live checks, including that Magic Items no longer lists potions, and report back.
 > 
@@ -1332,7 +1332,7 @@ last_uuid: 842b67fc-e52f-4a7b-9e3d-447d077c404b
 > Progress is saved, and v0.5.0 is confirmed live: production CI passed, the new bundle is being served, the backend started after both migrations, and docs are still off.
 > 
 > **Where things stand:**
-> - `main` and `production` are both at **9f2ceb9 (v0.5.0)**. Everything we built is released; nothing is waiting.
+> - `main` and `production` are both at **d12d8b5 (v0.5.0)**. Everything we built is released; nothing is waiting.
 > - The only uncommitted changes are the two session-log files the hook updates automatically. They go in with your next commit.
 > - **Items deep dive:** T1 (potions) and T2 (magic weapons) are done. When you come back to it, it picks up at **T3, magic armor and shields**. The plan is in [docs/tickets/items-deep-dive.md](docs/tickets/items-deep-dive.md).
 > 

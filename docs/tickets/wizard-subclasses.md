@@ -28,7 +28,7 @@ likely to hit).
 
 ## Carried cleanups — do when the touched files come up
 
-- [ ] **W-CLEAN-LIGHT-PALETTES.** Since `<html class="dark">` (`3bd8c3a`) every `dark:` variant applies,
+- [ ] **W-CLEAN-LIGHT-PALETTES.** Since `<html class="dark">` (`db62e43`) every `dark:` variant applies,
   but classes with a light colour and **no** `dark:` partner (`bg-amber-50`, `bg-emerald-50`,
   `bg-amber-100` with nothing after them) still render as pale boxes on the dark page. Not a sweep:
   fix each one as its file is touched during Wizard work, switching to theme tokens (`primary`,

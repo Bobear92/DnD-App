@@ -136,7 +136,7 @@ last_uuid: eb318cc0-f016-4105-86bd-708fdadc1a58
 > Cool lets /ship. We will QA in another session.
 
 **Claude:**
-> The Samurai work is on `main` at **`52e61c3`** and pushed. The feature branch is deleted locally and remotely.
+> The Samurai work is on `main` at **`9960421`** and pushed. The feature branch is deleted locally and remotely.
 > 
 > **Checks before shipping:**
 > - Frontend: all 3,530 tests pass, and the production build succeeds.

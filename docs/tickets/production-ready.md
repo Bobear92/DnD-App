@@ -103,7 +103,7 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   (`public/flame.svg`), and the name in every account email, read from `settings.app_name`.
 - guard: `Login.test.jsx`; the subjects in `test_password_reset.py`.
 
-## T7 — Release, on the new domain  ✅ 2026-12-26 (v0.9.0, `06d3232`)
+## T7 — Release, on the new domain  ✅ 2026-12-26 (v0.9.0, `c70a3ce`)
 - deps: T3, T5, T6, T6b · who: Claude, Robert's yes
 - scope: `/release` (`main` was 23 commits and 9 migration files past v0.8.0 on 2026-12-26). Then set `SIGNUP_CODE`, both
   rules switches, `ALLOWED_ORIGINS` and `FRONTEND_URL` (`https://calledtothefire.com`), `VITE_API_URL`

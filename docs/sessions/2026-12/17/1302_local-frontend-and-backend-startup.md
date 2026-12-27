@@ -253,7 +253,7 @@ last_uuid: e5ed7cb6-8593-48da-970d-6db4aaab7165
 > sure lets run /ship-it on current stuff not pushed
 
 **Claude:**
-> Everything is shipped: `main` is now at **`2a01372`** and pushed to GitHub, and `feature/demo-prep` is deleted. It isn't in production yet; that takes a `/release`.
+> Everything is shipped: `main` is now at **`75466d3`** and pushed to GitHub, and `feature/demo-prep` is deleted. It isn't in production yet; that takes a `/release`.
 > 
 > **What went in**
 > - **Maps:** zoom past 100%, drag to move around, and Explore Map.
