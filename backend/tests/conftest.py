@@ -17,6 +17,9 @@ os.environ["UPLOADS_DIR"] = tempfile.mkdtemp(prefix="dnd_test_uploads_")
 os.environ["STORAGE_BACKEND"] = "local"
 # Sign-up is open in tests, whatever backend/.env says (test_signup_code.py sets its own code).
 os.environ["SIGNUP_CODE"] = ""
+# The feedback helper's routes are off unless a test turns them on (test_feedback_helper.py).
+os.environ["FEEDBACK_KEY_HASH"] = ""
+os.environ["FEEDBACK_KEY_EXPIRES"] = ""
 
 import pytest
 from fastapi.testclient import TestClient

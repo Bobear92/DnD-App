@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     # checks it, so changing it never affects an existing account.
     signup_code: str = ""
 
+    # The feedback helper's key (feedback/helper_key.py): its SHA-256, and the last day it works (YYYY-MM-DD, UTC).
+    # Either one blank or unreadable = its routes answer 404. Plain strings on purpose: a typo must not stop startup.
+    feedback_key_hash: str = ""
+    feedback_key_expires: str = ""
+
     # CORS — comma-separated origins allowed to call the API from a browser (ALLOWED_ORIGINS).
     # A plain string, not a list, so the env var is "https://a.com,https://b.com" rather than JSON.
     allowed_origins: str = DEV_ORIGINS

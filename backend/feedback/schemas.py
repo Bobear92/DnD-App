@@ -85,3 +85,49 @@ class FeedbackScreenshots(BaseModel):
 
 class FeedbackResponse(FeedbackListItem):
     snapshot: Optional[dict[str, Any]] = None
+
+
+# ── What the feedback helper gets (helper_routes.py) ─────────────────────────────────────────────────────────────────
+# Its own shape, not a subclass of the admin's: a field added for the admin must never reach the helper by accident.
+# Never here: snapshot.data, admin_note, user ids, screenshot links.
+
+class HelperFailedRequest(BaseModel):
+    method: Optional[str] = None
+    path: Optional[str] = None
+    status: Optional[int] = None
+    code: Optional[str] = None
+    at: Optional[str] = None
+
+
+class HelperScriptError(BaseModel):
+    source: Optional[str] = None
+    message: Optional[str] = None
+    where: Optional[str] = None
+    at: Optional[str] = None
+
+
+class HelperNames(BaseModel):
+    """The names stored on the report. The helper needs them to keep them OUT of GitHub issues."""
+    sender: str
+    world: Optional[str] = None
+    campaign: Optional[str] = None
+    character: Optional[str] = None
+    record: Optional[str] = None
+
+
+class HelperReport(BaseModel):
+    id: int
+    kind: str
+    message: str
+    status: str
+    created_at: Optional[datetime] = None
+    page: Optional[str] = None  # the address without its query
+    app_version: Optional[str] = None
+    screen_size: Optional[str] = None
+    window_size: Optional[str] = None
+    browser: Optional[str] = None
+    failed_requests: list[HelperFailedRequest]
+    script_errors: list[HelperScriptError]
+    record_type: Optional[str] = None
+    screenshot_count: int
+    names: HelperNames

@@ -40,6 +40,21 @@ closes it again. Writes are unchanged (GM only). System rows stay readable by an
 
 Not to the GM on purpose: any user can be a GM. A GM who isn't admin gets 403 like a player.
 
+### Feedback helper (a program, not a person; `docs/tickets/feedback-mcp.md`)
+Opened only by the header `X-Feedback-Key` (`feedback/helper_key.py`): no login works here, admin included, and the key works
+nowhere else. Missing, wrong or expired key → the same 401. `FEEDBACK_KEY_HASH` / `FEEDBACK_KEY_EXPIRES` blank or unreadable →
+404, as if the routes did not exist. The check is on the router, so a route added there is covered.
+
+| Method | Endpoint | Auth Required |
+|--------|----------|---------------|
+| GET | /api/feedback-helper/reports?status=new\|seen\|done | Feedback key — newest first; `done` hidden unless `?status=done` |
+| GET | /api/feedback-helper/reports/{id} | Feedback key — one report, same shape as a list row |
+
+`HelperReport` = `{id, kind, message, status, created_at, page (no query), app_version, screen_size, window_size, browser,
+failed_requests[], script_errors[], record_type, screenshot_count, names: {sender, world, campaign, character, record}}`. The
+page details come from the sender's browser, so `service.helper_report` picks known fields, clips text at 500, masks the user id in a `/players/{id}` address and turns a
+wrong type into null. **Never sent:** `snapshot.data`, `admin_note`, user ids, screenshot links, `page_title`.
+
 ## Worlds
 A world holds many campaigns and owns the shared content (NPCs, organizations, locations, calendar, timeline). **The organizations,
 locations, calendar and timeline routes are mounted under BOTH prefixes** (`main.py` `WORLD_CONTENT_ROUTERS`): `/api/gm/campaigns/{campaign_id}/…`

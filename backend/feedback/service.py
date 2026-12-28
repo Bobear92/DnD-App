@@ -10,6 +10,7 @@ running the sender through that record's own GET service, so their permissions a
 uploads/feedback/<id>/, attached by the sender after the report is created; Delete removes them.
 """
 import logging
+import re
 
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
@@ -33,7 +34,9 @@ from players.characters.service import readable_character
 from shared.file_storage import FEEDBACK_IMAGE, delete_upload_folder, save_upload
 
 from .models import Feedback
-from .schemas import MAX_SCREENSHOTS, FeedbackCreate, FeedbackUpdate
+from .schemas import (
+    MAX_SCREENSHOTS, FeedbackCreate, FeedbackUpdate, HelperFailedRequest, HelperNames, HelperReport, HelperScriptError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -188,3 +191,60 @@ def delete_feedback(db: Session, feedback_id: int) -> None:
     db.delete(report)
     db.commit()
     delete_upload_folder(FEEDBACK_IMAGE, feedback_id)  # after the commit: a failed delete keeps its files
+
+
+# ── The feedback helper's view of a report ───────────────────────────────────────────────────────────────────────────
+# `context` is whatever the sender's browser sent (any JSON up to 20 KB), so nothing in it is passed on as it is: known
+# fields are picked out one by one, text is clipped, and a value of the wrong type becomes null.
+
+MAX_CONTEXT_TEXT = 500
+USER_ID_IN_PATH = re.compile(r"(/players/)[^/]+")
+MAX_RECENT = 10  # what the app's own error log keeps (frontend lib/recentErrors.js)
+
+
+def _text(value) -> str | None:
+    return value[:MAX_CONTEXT_TEXT] if isinstance(value, str) else None
+
+
+def _path(value) -> str | None:
+    """An address without its query or fragment, and with the user id in it masked (DELETE …/players/{user_id})."""
+    if not isinstance(value, str):
+        return None
+    return _text(USER_ID_IN_PATH.sub(r"\1{id}", re.split(r"[?#]", value, maxsplit=1)[0]))
+
+
+def _dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _entries(value) -> list[dict]:
+    return [e for e in value if isinstance(e, dict)][-MAX_RECENT:] if isinstance(value, list) else []
+
+
+def helper_report(report: Feedback) -> HelperReport:
+    context = _dict(report.context)
+    recent = _dict(context.get("recent"))
+    snapshot = _dict(report.snapshot)
+    return HelperReport(
+        id=report.id, kind=report.kind, message=report.message, status=report.status, created_at=report.created_at,
+        page=_path(context.get("route")),
+        app_version=_text(context.get("app_version")),
+        screen_size=_text(context.get("screen")),
+        window_size=_text(context.get("viewport")),
+        browser=_text(context.get("user_agent")),
+        failed_requests=[
+            HelperFailedRequest(
+                method=_text(e.get("method")), path=_path(e.get("path")), code=_text(e.get("code")), at=_text(e.get("at")),
+                status=e["status"] if type(e.get("status")) is int else None)
+            for e in _entries(recent.get("failed_requests"))
+        ],
+        script_errors=[
+            HelperScriptError(source=_text(e.get("source")), message=_text(e.get("message")),
+                              where=_text(e.get("where")), at=_text(e.get("at")))
+            for e in _entries(recent.get("errors"))
+        ],
+        record_type=snapshot.get("type"),
+        screenshot_count=len(report.screenshots or []),
+        names=HelperNames(sender=report.user_name, world=report.world_name, campaign=report.campaign_name,
+                          character=report.character_name, record=snapshot.get("name")),
+    )

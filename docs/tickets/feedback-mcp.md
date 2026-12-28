@@ -7,7 +7,7 @@ show and explain.
 **MCP** (Model Context Protocol) is the standard way to give an AI app tools. The program is the *server*; Claude Code is
 the *client* that calls it. This file calls the program "the helper".
 
-**Status:** 1/7 done. **Start here:** T1.
+**Status:** 2/7 done. **Start here:** T2.
 Checked against commit `1dba1d3` on 2026-12-28. Check again before relying on a detail.
 
 ## How we work
@@ -60,7 +60,7 @@ for code to copy. Version 2 docs: https://ts.sdk.modelcontextprotocol.io/v2/.
 - **The key** goes in its own header, `X-Feedback-Key`, so it never passes through the player login code.
 - **Settings:** `FEEDBACK_KEY_HASH` and `FEEDBACK_KEY_EXPIRES`. If either is blank or unreadable, every route here answers
   404. A bad value is logged and must never stop the app from starting.
-- **What the routes send:** id, kind, message, status, date, page address without its query, app version, screen size,
+- **What the routes send:** id, kind, message, status, date, page address without its query, app version, screen and window size,
   browser, recent errors, the *type* of record on screen, and how many screenshots there are. They also send the names on
   the report (sender, world, campaign, character, record), which the helper needs for its privacy check.
 - **What they never send:** the copy of the record on screen (`snapshot.data`), the private note, user ids, screenshot links.
@@ -163,15 +163,21 @@ In `.claude/settings.json`, keeping everything already there:
 - **done:** the GitHub settings are on, and Claude Code asks before any push, `gh issue`, `gh pr` or `gh api` in both shells.
 - **Be able to explain:** what prompt injection is, and why several weak protections together beat one strong-looking one.
 
-### T1 — The limited key and read-only routes  ⬜
+### T1 — The limited key and read-only routes  ✅ built 2026-12-28
 - deps: T0 · scope: `backend/feedback/`, `backend/config.py`, `scripts/e2e-up.sh`, `docs/api.md`, `docs/deployment.md`
 
-- [ ] Read how sign-in works today, then plan
-- [ ] Add the two settings and the key check. Compare in constant time (so timing gives nothing away)
-- [ ] Add the list and read routes with their own response shape
-- [ ] Add a script that makes a key: it shows the key once, plus the scrambled version and an expiry date for the settings
-- [ ] Let the e2e script pass a test key to its own backend
-- [ ] Run the security-reviewer agent on the change
+- [x] Read how sign-in works today, then plan
+- [x] Add the two settings and the key check. Compare in constant time (so timing gives nothing away)
+- [x] Add the list and read routes with their own response shape
+- [x] Add a script that makes a key: it shows the key once, plus the scrambled version and an expiry date for the settings
+- [x] Let the e2e script pass a test key to its own backend
+- [x] Run the security-reviewer agent on the change
+- **Surprises:**
+  - 124 world routes look up the campaign or world before the login, so a made-up id answers 404 to anyone. The
+    every-route test uses a real world and campaign, or those 404s would have hidden what it checks.
+  - The security review found a user id in the address of a failed request (`/players/42`). It is masked now, and a test
+    covers every route with a user id in its address.
+  - It also found an older problem in the admin inbox: one deeply nested report can probably break the list. Separate fix.
 - **guard:** backend tests: the key can list and read; blank, wrong and expired keys are refused; blank settings give 404; the
   key opens no other route, checked against **every** route in the app; an admin or player login does not open these routes;
   the response contains none of the "never send" fields.

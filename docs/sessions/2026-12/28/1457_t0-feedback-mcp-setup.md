@@ -3,14 +3,14 @@ session_id: 0c02e97d-b405-487f-9035-393205e4d625
 title: Feedback helper T0, protect the public repo
 date: 2026-12-28
 started: 14:57
-branch: feature/feedback-mcp-plan
+branch: main
 area: tooling
 tags: [tooling, feedback-mcp, security, ai-workflow]
 issues: []
 summary: GitHub issue limits and secret scanning on; Claude Code asks before pushes and gh, and cannot read the key folder
-turns: 8
+turns: 15
 stepped_in: false
-last_uuid: a51826bb-a910-47fa-a614-1fd81b4ab067
+last_uuid: d017f23c-2663-404c-acb8-e009e10da8d6
 ---
 
 # Feedback helper T0, protect the public repo
@@ -214,3 +214,125 @@ last_uuid: a51826bb-a910-47fa-a614-1fd81b4ab067
 > Nothing is committed yet. If you say yes to the question below, I'll mark T0 done in the ticket, check the files for personal information, and then commit. You'll get one approval prompt for the p …
 
 **Commands run:** 3
+
+### 9. 2026-12-28 15:43
+
+**Robert:**
+> yes, commit, push and open the pull request
+
+**Claude:**
+> T0's pull request is open: **https://github.com/Bobear92/DnD-App/pull/2**
+> 
+> GitHub's checks usually take around 26 minutes. I'm not watching them, so ask me for the result whenever you like.
+> 
+> ## Your part
+> 1. Read the change on the pull request's **Files changed** tab. Focus on `.claude/settings.json` and `docs/tickets/feedback-mcp.md`; the rest is session logs.
+> 2. When the checks are green, open the arrow beside the merge button, choose **Rebase and merge**, and confirm.
+> 3. Delete the branch with the button GitHub offers, then tell me. I'll update `main` on this computer.
+> 
+> ## Held back: the earlier session's log
+> [1357_feedback-mcp-design-review.md](docs/sessions/2026-12/28/1357_feedback-mcp-design-review.md) has personal lines in it. I left it and `INDEX.md` out of the commit, so both exist only on this computer. **A later `/ship-it` cou …
+
+**Commands run:** 5
+
+### 10. 2026-12-28 15:47
+
+**Robert:**
+> For the question someone using the feedback can try and use prompt injection to ignore any rules or guidelines set to ai through the feedbacks text. There is no absolute way to protect against prompt injection you just have to create as many guardrails or barriers as you can to try to trap it and then also create the scenario for when it does happen it have very little capability to do great damage.
+
+**Claude:**
+> That's a strong answer. The best part is the end: you assume an attack will sometimes work, and you limit the damage it can do. Many people stop at "add guardrails".
+> 
+> **What's missing is the *why*.** The question was why *telling* the AI isn't enough. The rule and the attack both reach the model as text, so the model has to judge which one to follow, and it can judge wrong. A limit in code doesn't depend on that judgment. If there's no delete tool, no wording in a report can make the helper delete one.
+> 
+> **I'd also add an example from this project**, because specifics are more convincing than "guardrails".
+> 
+> Here's your answer with both added:
+> 
+> > "You can tell it that, and I do, but it's only a request. The model reads my rules and the attacker's text the same way, so a clever message can still win. There's no complete fix for prompt injection, so I assume it will sometimes work and limit …
+
+### 11. 2026-12-28 15:49
+
+**Robert:**
+> [personal line removed]
+
+**Claude:**
+> The personal lines are gone from the [1357 log](docs/sessions/2026-12/28/1357_feedback-mcp-design-review.md), and it's now safe to publish. Each spot in your messages and mine is marked `[personal line removed]`, except a closing sentence I simply deleted.
+> 
+> - **I also fixed one line in today's log.** My earlier message to you had repeated the same details, and the hook copied it in. That line was never committed.
+> - **The raw transcripts are safe.** They still contain the full conversation, but Git ignores that folder and none of those files are in the repo.
+> - **Two mentions remain in the ticket file**, which is already public on the pull request's branch: "It is also a portfolio piece" (line 4) and "First good stopping point to show in an interview" (line 211). If you'd rather not have them on `main`, tell me before you merge. They would still be visible in the branch's earlier commit. …
+
+**Commands run:** 2
+
+### 12. 2026-12-28 17:23
+
+**Robert:**
+> Where am i looking to see everything is green?
+
+**Claude:**
+> **It's all green.** The quick sign is the **green check on the "Merge status" button**, at the top right of your screenshot. I also checked from here, and the full run passed in about 22 minutes.
+> 
+> For the details, open the **Checks 5** tab. The five checks are the frontend tests, the backend tests, and the screen-size sweep in three browsers.
+> 
+> **To merge:**
+> 1. Look over **Files changed** if you haven't yet.
+> 2. Go back to the **Conversation** tab and scroll to the bottom, or click **Merge status**. You'll see the merge button there.
+> 3. Click the **small arrow** beside the green button and choose **Rebase and merge**. The button may say "Merge pull request" at first, which would add an extra merge commit.
+> 4. Click the button, then confirm.
+> 5. Click **Delete branch** when GitHub offers it.
+> 
+> The label at the top should change from green **Open** to purple **Merged**. Tell me when it does, an …
+
+**Commands run:** 1
+
+### 13. 2026-12-28 17:24
+
+**Robert:**
+> okay it is merged
+
+**Claude:**
+> **T0 is finished, and your first pull request for this project is merged.** `main` on this computer now matches GitHub at `7ca3743`. The two cleaned session logs and the index are still uncommitted, ready to go in with T1.
+> 
+> **One leftover:** the `feature/feedback-mcp-plan` branch is still on GitHub. Everything in it is on `main`, so it's safe to remove. Click **Delete branch** near the bottom of the pull request page, or I can do it, which will bring up an approval prompt.
+> 
+> ## Next: T1, the limited key and read-only routes
+> This is the first ticket with real code. It adds the key check and two routes to the backend, so the helper can list and read feedback and nothing else.
+> 
+> I suggest starting it in a new session, as you did for T0. Paste this:
+> 
+> > Start T1 in docs/tickets/feedback-mcp.md. Read the whole file first, create a branch, then show me your plan before writing any code.
+> 
+> Do you w …
+
+**Commands run:** 1
+
+### 14. 2026-12-28 17:25
+
+**Robert:**
+> yep i didnt see the delete option in github when mergin
+
+**Claude:**
+> The `feature/feedback-mcp-plan` branch is deleted from GitHub, and everything in it is safely on `main`.
+> 
+> You may not see that button next time either, so I can delete the branch after each merge. GitHub can also do it for you: in the repo's **Settings › General › Pull Requests**, turn on **Automatically delete head branches**. It's optional, and it only deletes a branch once its pull request is merged.
+> 
+> T0 is completely finished. When you're ready for T1, start a new session with:
+> 
+> > Start T1 in docs/tickets/feedback-mcp.md. Read the whole file first, create a branch, then show me your plan before writing any code.
+
+**Commands run:** 1
+
+### 15. 2026-12-28 17:26
+
+**Robert:**
+> okay ill T1 in a new session
+
+**Claude:**
+> Sounds good. Everything T1 needs is in the ticket file, so the new session can pick it up from there.
+> 
+> It will see three uncommitted files: the two session logs and `INDEX.md`. Those are expected, and they should go in with T1's pull request.
+> 
+> The backend is still running on :8000 from today's tests. You can leave it, because T1's restart script will replace it.
+> 
+> Nice work on T0!
