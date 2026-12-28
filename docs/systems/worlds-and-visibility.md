@@ -111,6 +111,10 @@ pins (T3), eras and timeline events (T4), session notes (T5) and characters (T6)
   `can_see(id)`, `visible_ids()` (None for the GM — filter a query with it), `sections(id)`, `require(id)` (403) and
   **`redact(dict, id)` — THE serializer helper**: blanks unrevealed sections' fields and `gm_notes`, adds
   `revealed_sections`. Module-level `visible_ids` / `visible_sections` / `require_visible` wrap it.
+- **The GM's Player View** (NPC, location and organization pages and lists) shows what is shared with SOMEONE — a union, so
+  one player may see less. `visibility.GmMarks` gives the GM `is_shared`, `shared_sections` and `section_fields` (all null
+  for a player), and `shared/playerPreview.js` `asPlayersSee(piece)` blanks the rest; no field list is kept in the frontend.
+  GM-only tabs are hidden too. (Until 2026-12-28 it showed every section.) The timeline has its own `asPlayersSee`, for its dates.
 - **Every surface that names an NPC goes through it**: NPC list/detail/relationships, location NPC cards (sections
   redacted; "last seen here" needs `whereabouts`), session and timeline NPC links, character NPC links. A player who
   creates an NPC from their character sheet is granted all of it; `share_with_campaign` also grants their campaign.

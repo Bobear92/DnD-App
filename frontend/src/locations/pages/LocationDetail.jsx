@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useContentScope, scopeBasePath, isWorldScope } from '@/shared/contentScope';
 import RevealControl from '@/shared/components/RevealControl';
+import { asPlayersSee } from '@/shared/playerPreview';
 import RevisionHistory from '@/shared/components/RevisionHistory';
 
 const ZOOM_MIN = 0.25;
@@ -120,7 +121,7 @@ export default function LocationDetail() {
 export function LocationPanel({ locationId, embedded = false, playerView: hostPlayerView = false, onChanged }) {
   const navigate = useNavigate();
   const { scope, isWorld, isGm, name: scopeName } = useContentScope();
-  const [location, setLocation] = useState(null);
+  const [loadedLocation, setLocation] = useState(null);
   const [allLocations, setAllLocations] = useState([]);
   const [locationListItem, setLocationListItem] = useState(null);
   const [maps, setMaps] = useState([]);
@@ -130,6 +131,8 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   const [error, setError] = useState('');
   const [ownPlayerView, setPlayerView] = useState(false);
   const playerView = embedded ? hostPlayerView : ownPlayerView;
+  // Player View cuts the location to what is shared with someone, as the server does for a player.
+  const location = isGm && playerView ? asPlayersSee(loadedLocation) : loadedLocation;
 
   // Edit location state
   const [editForm, setEditForm] = useState({});
@@ -665,7 +668,11 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
   const gmPreview = asPlayer && isGm;
   const visibleMaps = gmPreview ? maps.filter(m => m.is_shared) : maps;
   const visiblePins = gmPreview ? pins.filter(p => p.is_shared) : pins;
-  const visibleNpcs = gmPreview ? locationNpcs.filter(n => n.is_shared) : locationNpcs;
+  const visibleNpcs = gmPreview
+    // "Last seen here" is the NPC's whereabouts, so it needs that section shared (the server's rule for a player)
+    ? locationNpcs.filter(n => n.is_shared && !(n.source === 'last_seen' && n.shared_sections && !n.shared_sections.includes('whereabouts')))
+      .map(asPlayersSee)
+    : locationNpcs;
   const visibleOrganizations = gmPreview ? organizations.filter(o => o.is_shared) : organizations;
   // Sections of this location the reader may see (gm/worlds/visibility.py; the GM gets all of them).
   const revealed = new Set(location?.revealed_sections ?? []);
@@ -1649,7 +1656,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
                 contentType="location"
                 contentId={location.id}
                 label="this location"
-                onSharedChange={shared => setLocation(l => ({ ...l, is_shared: shared }))}
+                onSharedChange={(shared, sections) => setLocation(l => ({ ...l, is_shared: shared, shared_sections: sections }))}
                 childPieces={maps.map(m => ({ contentType: 'map', contentId: m.id, label: `Map: ${m.name}` }))}
                 onChildSharedChange={(child, shared) => handleMapSharedChange(child.contentId, shared)}
               />
@@ -1689,7 +1696,7 @@ export function LocationPanel({ locationId, embedded = false, playerView: hostPl
           <DialogHeader>
             <DialogTitle>Upload Map</DialogTitle>
             <p className="text-xs text-muted-foreground" data-testid="upload-starts-hidden">
-              New maps start unshared. Share one with the share icon on its thumbnail.
+              New maps start unshared. Share them from this location&apos;s Sharing tab.
             </p>
           </DialogHeader>
           <div className="space-y-4">

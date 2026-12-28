@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import SearchSelect from '@/shared/components/SearchSelect';
+import NothingToLink from '@/shared/components/NothingToLink';
 import { Badge } from '@/components/ui/badge';
 import {
   Loader2, Plus, Trash2, Clock, EyeOff, ArrowUp, ArrowDown, ArrowUpDown,
@@ -580,8 +581,9 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations, onNotesSaved
 
   const linkedNpcIds = new Set(linkedNpcs.map(n => n.npc_id));
   const linkedLocIds = new Set(linkedLocations.map(l => l.location_id));
-  const availableNpcs = npcs.filter(n => !linkedNpcIds.has(n.id));
-  const availableLocs = locations.filter(l => !linkedLocIds.has(l.id));
+  // null = the list failed to load
+  const availableNpcs = (npcs ?? []).filter(n => !linkedNpcIds.has(n.id));
+  const availableLocs = (locations ?? []).filter(l => !linkedLocIds.has(l.id));
 
   return (
     <div className="pt-3 space-y-4">
@@ -614,6 +616,10 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations, onNotesSaved
               </div>
             ))}
           </div>
+          {isGm && availableNpcs.length === 0 && (
+            <NothingToLink what="NPCs" to={`${scopeBasePath(scope)}/npcs`}
+              anyLinked={linkedNpcs.length > 0} failed={npcs === null} />
+          )}
           {isGm && availableNpcs.length > 0 && (
             <div className="flex gap-2 mt-2">
               <div className="flex-1 min-w-0">
@@ -653,6 +659,10 @@ function ExpandedEventDetail({ event, scope, isGm, npcs, locations, onNotesSaved
               </div>
             ))}
           </div>
+          {isGm && availableLocs.length === 0 && (
+            <NothingToLink what="locations" to={`${scopeBasePath(scope)}/locations`}
+              anyLinked={linkedLocations.length > 0} failed={locations === null} />
+          )}
           {isGm && availableLocs.length > 0 && (
             <div className="flex gap-2 mt-2">
               <div className="flex-1 min-w-0">
@@ -1606,8 +1616,8 @@ export default function TimelinePage() {
           throw err;
         }),
         settingsService.getEvents(scope).catch(() => []),
-        npcService.getNpcs(scope).catch(() => []),
-        locationService.getLocations(scope).catch(() => []),
+        npcService.getNpcs(scope).catch(() => null),
+        locationService.getLocations(scope).catch(() => null),
       ]);
       setCalendar(cal);
       setDateDraft(initDateDraft(cal));
@@ -1758,7 +1768,8 @@ export default function TimelinePage() {
   }
 
   // No calendar or no eras → landing
-  if (!calendar || eras.length === 0) {
+  // A player whose GM shared events but no era still gets their events (undated), not "no timeline yet".
+  if (!calendar || (eras.length === 0 && (isGm || events.length === 0))) {
     return (
       <div className="p-6">
         <TimelineLanding
@@ -1805,7 +1816,7 @@ export default function TimelinePage() {
       </div>
 
       {/* Eras section */}
-      <Card className="mb-6">
+      {eras.length > 0 && <Card className="mb-6">
         <CardHeader
           className="py-3 cursor-pointer select-none"
           onClick={() => setShowEras(o => !o)}
@@ -1861,7 +1872,7 @@ export default function TimelinePage() {
             ))}
           </CardContent>
         )}
-      </Card>
+      </Card>}
 
       {actionError && <p role="alert" className="mt-4 text-sm text-destructive">{actionError}</p>}
 

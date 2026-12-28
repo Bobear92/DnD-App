@@ -15,6 +15,7 @@ import organizationService from '@/organizations/organizationService';
 import { Drama, Plus, Eye, EyeOff, Search, Trash2, Users, UserCircle, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody } from '@/shared/contentScope';
+import { asPlayersSee } from '@/shared/playerPreview';
 
 const STATUS_STYLES = {
   alive: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
@@ -156,7 +157,7 @@ export default function NPCList() {
   };
 
   const displayed = useMemo(() => {
-    let base = playerView ? npcs.filter(n => n.is_shared) : npcs;
+    let base = playerView ? npcs.filter(n => n.is_shared).map(asPlayersSee) : npcs;
 
     if (statusFilter !== '__all__') {
       base = base.filter(n => n.status === statusFilter);

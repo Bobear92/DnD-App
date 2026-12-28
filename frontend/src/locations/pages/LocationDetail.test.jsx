@@ -650,6 +650,18 @@ describe('LocationDetail — one short tab per topic, not one long Info page (Ro
     expect(triggers(container)).toEqual(['maps', 'details', 'lore', 'history']);
   });
 
+  it('Player View leaves out a topic shared with no one (Robert, 2026-12-28)', async () => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    locationService.getLocation.mockResolvedValue({
+      ...FULL, is_shared: true, shared_sections: ['details'],
+      section_fields: { details: ['location_type', 'status', 'description'], lore: ['history'], environment: ['weather'], adventure: ['threats'] },
+    });
+    const { container } = renderDetail();
+    await screen.findByTitle('Preview what players see');
+    fireEvent.click(screen.getByTitle('Preview what players see'));
+    expect(triggers(container)).toEqual(['maps', 'details']);
+  });
+
   it("switching on Player View while on Hierarchy falls back to the maps", async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
     const { container } = renderDetail();

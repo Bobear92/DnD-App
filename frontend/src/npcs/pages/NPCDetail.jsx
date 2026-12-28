@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath, scopeNpcBody, isWorldScope } from '@/shared/contentScope';
 import EditableImage from '@/shared/components/EditableImage';
 import RevealControl from '@/shared/components/RevealControl';
+import { asPlayersSee } from '@/shared/playerPreview';
 import RevisionHistory from '@/shared/components/RevisionHistory';
 import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
 import { PersonOrganizations } from '@/organizations/MembershipBlock';
@@ -128,7 +129,7 @@ export default function NPCDetail() {
   // A world on its own has no table rules, so stats show; inside a campaign its mode decides.
   const showCombatStats = campaignFeatures(isWorld ? null : campaign).npcCombatStats;
 
-  const [npc, setNpc] = useState(null);
+  const [loadedNpc, setNpc] = useState(null);
   const [allLocations, setAllLocations] = useState([]);
   const [campaignMembers, setCampaignMembers] = useState([]);
   const [playerRelationships, setPlayerRelationships] = useState([]);
@@ -137,6 +138,9 @@ export default function NPCDetail() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [playerView, setPlayerView] = useState(false);
+  const [tab, setTab] = useState('info');
+  // Player View cuts the NPC to what is shared with someone, as the server does for a player.
+  const npc = playerView ? asPlayersSee(loadedNpc) : loadedNpc;
   // A player the GM gave edit rights to (their legend) switches the page into its editors with this.
   const [editing, setEditing] = useState(false);
 
@@ -352,6 +356,13 @@ export default function NPCDetail() {
   const shows = (section) => revealed.has(section);
   // Its own tab: the GM's always (to write it); a reader's once there is something shared to read.
   const showBackstoryTab = viewOnly ? shows('backstory') && Boolean(npc?.backstory) : canEditField('backstory');
+  const showHistory = isGm ? !playerView : Boolean(npc?.can_edit);
+  // A tab that goes away under the reader (Player View switched on) falls back to Info.
+  const tabShown = {
+    backstory: showBackstoryTab, 'player-rels': isGm && !playerView && !isWorld, sharing: isGm && !playerView,
+    history: showHistory,
+  };
+  const activeTab = tabShown[tab] === false ? 'info' : tab;
 
   // Per-section save/reset controls — rendered as a function call, not a component,
   // so React doesn't treat it as a new component type on every render.
@@ -422,6 +433,13 @@ export default function NPCDetail() {
           <div className="mb-4 p-3 bg-destructive/10 text-destructive rounded-md text-sm">{saveError}</div>
         )}
 
+        {playerView && (
+          <div className="mb-4 p-3 bg-muted rounded-md text-sm" data-testid="npc-player-view-note">
+            Previewing as player — only what is shared with someone is shown.
+            {loadedNpc.is_shared === false && ' This NPC is not shared, so no player can open this page.'}
+          </div>
+        )}
+
         {/* Portrait row */}
         <div className="flex flex-col sm:flex-row gap-6 mb-6">
           <EditableImage src={imgUrl} name={npc.name} noun="portrait" icon={UserCircle} canChange={canChangePortrait}
@@ -480,16 +498,16 @@ export default function NPCDetail() {
         </div>
 
         {/* Tabs */}
-        <Tabs defaultValue="info">
+        <Tabs value={activeTab} onValueChange={setTab}>
           <TabsList className="mb-4 h-auto flex-wrap justify-start">
             <TabsTrigger value="info">Info</TabsTrigger>
             {showBackstoryTab && <TabsTrigger value="backstory" data-testid="backstory-tab">Backstory</TabsTrigger>}
             <TabsTrigger value="links" data-testid="links-tab">Links</TabsTrigger>
-            {isGm && !isWorld && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
+            {isGm && !playerView && !isWorld && <TabsTrigger value="player-rels">Player Relationships</TabsTrigger>}
             {/* What players can see of this NPC — its own tab, since one row per campaign/player grows long */}
             {isGm && !playerView && <TabsTrigger value="sharing" data-testid="sharing-tab">Sharing</TabsTrigger>}
             {/* Every saved version: the GM restores; a player who can edit it reads it */}
-            {((isGm && !playerView) || npc?.can_edit) && (
+            {showHistory && (
               <TabsTrigger value="history" data-testid="history-tab">History</TabsTrigger>
             )}
           </TabsList>
@@ -694,7 +712,8 @@ export default function NPCDetail() {
 
             {/* Whereabouts — where the NPC is now. Its own card: it used to share one with the theme music
                 ("Location & Media", Robert 2026-12-21: a weird thing to mix). */}
-            {(viewOnly ? shows('whereabouts') && npc.last_known_location_id : editsAny(WHEREABOUTS_KEYS)) && (
+            {(viewOnly ? shows('whereabouts') && npc.last_known_location_id
+              && allLocations.some(l => l.id === npc.last_known_location_id && !(playerView && l.is_shared === false)) : editsAny(WHEREABOUTS_KEYS)) && (
               <Card data-testid="npc-whereabouts">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
@@ -703,7 +722,7 @@ export default function NPCDetail() {
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {viewOnly ? (() => {
-                    const loc = allLocations.find(l => l.id === npc.last_known_location_id);
+                    const loc = allLocations.find(l => l.id === npc.last_known_location_id && !(playerView && l.is_shared === false));
                     return loc ? (
                       <div>
                         <p className="text-xs font-medium text-muted-foreground mb-0.5">Last Known Location</p>
@@ -902,7 +921,7 @@ export default function NPCDetail() {
                 contentType="npc"
                 contentId={npc.id}
                 label="this NPC"
-                onSharedChange={shared => setNpc(n => ({ ...n, is_shared: shared }))}
+                onSharedChange={(shared, sections) => setNpc(n => ({ ...n, is_shared: shared, shared_sections: sections }))}
               />
             </TabsContent>
           )}
@@ -932,7 +951,7 @@ export default function NPCDetail() {
           )}
 
           {/* ── History Tab: every saved version (gm/worlds/revisions.py) ── */}
-          {((isGm && !playerView) || npc?.can_edit) && (
+          {showHistory && (
             <TabsContent value="history">
               <RevisionHistory
                 worldId={npc.world_id}
@@ -953,16 +972,14 @@ export default function NPCDetail() {
           )}
 
           {/* ── Player Relationships Tab (GM only) ── */}
-          {isGm && (
+          {isGm && !playerView && (
             <TabsContent value="player-rels">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold text-sm">Player Relationships</h3>
-                  {!playerView && (
-                    <Button size="sm" onClick={() => setShowAddPlayerRel(true)}>
-                      <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Relationship
-                    </Button>
-                  )}
+                  <Button size="sm" onClick={() => setShowAddPlayerRel(true)}>
+                    <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Relationship
+                  </Button>
                 </div>
 
                 {playerRelationships.length === 0 ? (
@@ -985,17 +1002,15 @@ export default function NPCDetail() {
                               </div>
                               {rel.description && <p className="text-xs text-muted-foreground">{rel.description}</p>}
                             </div>
-                            {!playerView && (
-                              <button
-                                onClick={() => handleDeletePlayerRelationship(rel.id)}
-                                disabled={deletingPlayerRelId === rel.id}
-                                className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
-                              >
-                                {deletingPlayerRelId === rel.id
-                                  ? <Loader2 className="w-4 h-4 animate-spin" />
-                                  : <Trash2 className="w-4 h-4" />}
-                              </button>
-                            )}
+                            <button
+                              onClick={() => handleDeletePlayerRelationship(rel.id)}
+                              disabled={deletingPlayerRelId === rel.id}
+                              className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
+                            >
+                              {deletingPlayerRelId === rel.id
+                                ? <Loader2 className="w-4 h-4 animate-spin" />
+                                : <Trash2 className="w-4 h-4" />}
+                            </button>
                           </CardContent>
                         </Card>
                       );

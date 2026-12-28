@@ -384,14 +384,40 @@ def shared_ids(db: Session, world_id: int, content_type: str, content_ids: Optio
     return {cid for (cid,) in query.distinct().all()}
 
 
-def shared_sections(db: Session, world_id: int, content_type: str) -> Dict[int, List[str]]:
+def shared_sections(db: Session, world_id: int, content_type: str,
+                    content_ids: Optional[Iterable[int]] = None) -> Dict[int, List[str]]:
     """For the GM: which sections of each piece are shared with anyone, in registry order."""
     found: Dict[int, Set[str]] = {}
-    for content_id, section in db.query(ContentGrant.content_id, ContentGrant.section).filter(
-            ContentGrant.world_id == world_id, ContentGrant.content_type == content_type,
-            ContentGrant.section.isnot(None)).distinct():
+    query = db.query(ContentGrant.content_id, ContentGrant.section).filter(
+        ContentGrant.world_id == world_id, ContentGrant.content_type == content_type, ContentGrant.section.isnot(None))
+    if content_ids is not None:
+        query = query.filter(ContentGrant.content_id.in_(list(content_ids)))
+    for content_id, section in query.distinct():
         found.setdefault(content_id, set()).add(section)
     return {i: [k for k in get_type(content_type).section_keys if k in keys] for i, keys in found.items()}
+
+
+class GmMarks:
+    """What only the GM is told about each piece's sharing: whether it is shared with anyone, which sections are, and
+    which fields each section holds — so the GM's Player View cuts a page exactly as `redact` cuts it for a player
+    (frontend shared/playerPreview.js). Build once per request; for a player every mark is None."""
+
+    def __init__(self, db: Session, view: ContentView, content_ids: Optional[List[int]] = None):
+        self.view = view
+        self.pieces: Set[int] = set()
+        self.sections: Dict[int, List[str]] = {}
+        if view.is_gm:
+            self.pieces = shared_ids(db, view.world_id, view.content_type, content_ids)
+            self.sections = shared_sections(db, view.world_id, view.content_type, content_ids)
+
+    def of(self, content_id: int) -> dict:
+        if not self.view.is_gm:
+            return {"is_shared": None, "shared_sections": None, "section_fields": None}
+        return {
+            "is_shared": content_id in self.pieces,
+            "shared_sections": self.sections.get(content_id, []),
+            "section_fields": {key: list(fields) for key, (_, fields) in self.view.spec.sections.items()},
+        }
 
 
 def grant_everything(db: Session, world_id: int, content_type: str, content_id: int,

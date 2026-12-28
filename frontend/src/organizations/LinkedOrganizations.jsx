@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SearchSelect from '@/shared/components/SearchSelect';
+import NothingToLink from '@/shared/components/NothingToLink';
 import anchorService from '@/shared/anchorService';
 import { useContentScope } from '@/shared/contentScope';
 import organizationService, { mapEmblemUrl } from './organizationService';
@@ -82,6 +83,9 @@ export function OrganizationLinks({ contentType, contentId, rows, onChange, canM
           )}
         </div>
       ))}
+      {canManage && choices && free.length === 0 && (
+        <NothingToLink what="organizations" to={`${basePath}/organizations`} anyLinked={rows.length > 0} />
+      )}
       {canManage && free.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <div className="flex-1 min-w-40">

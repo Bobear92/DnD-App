@@ -66,7 +66,7 @@ describe('RevealControl', () => {
       grantee_type: 'campaign', grantee_id: 3, piece: true, sections: ['identity', 'backstory'],
     }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Backstory' }).getAttribute('aria-pressed')).toBe('true'));
-    expect(onSharedChange).toHaveBeenCalledWith(true);
+    expect(onSharedChange).toHaveBeenCalledWith(true, expect.any(Array));
   });
 
   it('removing a grantee saves nothing for them and reports not shared', async () => {
@@ -79,7 +79,7 @@ describe('RevealControl', () => {
       grantee_type: 'campaign', grantee_id: 3, piece: false, sections: [],
     }));
     expect(await screen.findByText('Not shared — only you can see this NPC.')).toBeTruthy();
-    expect(onSharedChange).toHaveBeenCalledWith(false);
+    expect(onSharedChange).toHaveBeenCalledWith(false, expect.any(Array));
   });
 
   it('a sections-only grant explains it needs the piece from another share', async () => {

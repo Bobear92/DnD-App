@@ -17,6 +17,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useContentScope, scopeBasePath } from '@/shared/contentScope';
 import { pinPlacedChildren } from '@/locations/locationHierarchy';
+import { asPlayersSee } from '@/shared/playerPreview';
 
 // ── Tree builder ─────────────────────────────────────────────────────────────
 
@@ -232,7 +233,7 @@ export default function LocationList() {
 
   const displayLocs = useMemo(() => {
     // A real player only receives what is shared with them; the GM's preview hides what is shared with no one.
-    const base = asPlayer && isGm ? locations.filter(l => l.is_shared) : locations;
+    const base = asPlayer && isGm ? locations.filter(l => l.is_shared).map(asPlayersSee) : locations;
     if (!searchQuery.trim()) return base;
     const q = searchQuery.toLowerCase();
     return base.filter(l =>

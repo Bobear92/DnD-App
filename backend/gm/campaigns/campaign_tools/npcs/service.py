@@ -14,7 +14,7 @@ from gm.worlds.access import require_world_access, require_world_gm, world_of_ca
 from gm.worlds import revisions
 from gm.worlds.revisions import record_revision, snapshot
 from gm.worlds.visibility import (
-    ContentView, content_view, delete_grants, grant_everything, require_editable, require_upload, shared_ids,
+    ContentView, GmMarks, content_view, delete_grants, grant_everything, require_editable, require_upload,
 )
 from auth.models import User
 
@@ -42,14 +42,14 @@ def _npc_dict(npc: NPC) -> dict:
     return data
 
 
-def _serialize(npc: NPC, view: ContentView, shared: set, location_view: ContentView = None) -> dict:
+def _serialize(npc: NPC, view: ContentView, marks: GmMarks, location_view: ContentView = None) -> dict:
     """The NPC as this reader may see it: unshared sections blanked for a player (visibility.redact), and a last
     known location the player cannot see never named (pass the player's `location_view`)."""
     data = view.redact(_npc_dict(npc), npc.id)
     loc_id = data.get("last_known_location_id")
     if loc_id is not None and location_view is not None and not location_view.can_see(loc_id):
         data["last_known_location_id"] = None
-    data["is_shared"] = (npc.id in shared) if view.is_gm else None
+    data.update(marks.of(npc.id))
     # Player editing (docs/tickets/player-legend-editing.md): whether this reader may edit it, and — for a player —
     # exactly which fields (derived from the registry; the server enforces the same set in require_editable).
     data["can_edit"] = view.can_edit(npc.id)
@@ -61,8 +61,7 @@ def _serialize(npc: NPC, view: ContentView, shared: set, location_view: ContentV
 
 
 def _serialize_one(db: Session, npc: NPC, view: ContentView, location_view: ContentView = None) -> dict:
-    data = _serialize(npc, view, shared_ids(db, npc.world_id, "npc", [npc.id]) if view.is_gm else set(),
-                      location_view)
+    data = _serialize(npc, view, GmMarks(db, view, [npc.id]), location_view)
     if not view.is_gm and data["can_delete"]:
         data["can_delete"] = player_delete_refusal(db, npc, view.user_id) is None
     return data
@@ -144,9 +143,9 @@ def get_npcs_by_world(db: Session, world_id: int, current_user_id: int) -> List[
     ids = view.visible_ids()
     if ids is not None:
         query = query.filter(NPC.id.in_(ids))
-    shared = shared_ids(db, world_id, "npc") if view.is_gm else set()
+    marks = GmMarks(db, view)
     location_view = None if view.is_gm else content_view(db, current_user_id, world_id, "location", role)
-    return [_serialize(npc, view, shared, location_view) for npc in query.order_by(NPC.name).all()]
+    return [_serialize(npc, view, marks, location_view) for npc in query.order_by(NPC.name).all()]
 
 
 def get_npc_by_id(db: Session, npc_id: int, current_user_id: int) -> dict:
@@ -165,7 +164,7 @@ def update_npc(db: Session, npc_id: int, npc_data: NPCUpdate, current_user_id: i
     role = require_world_access(db, npc.world_id, current_user_id)
     view = content_view(db, current_user_id, npc.world_id, "npc", role)
     location_view = None if view.is_gm else content_view(db, current_user_id, npc.world_id, "location", role)
-    seen = None if view.is_gm else _serialize(npc, view, set(), location_view)
+    seen = None if view.is_gm else _serialize(npc, view, GmMarks(db, view), location_view)
     changes = require_editable(view, npc.id, npc_data.model_dump(exclude_unset=True), seen)
 
     before = snapshot(npc)

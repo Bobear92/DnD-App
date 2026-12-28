@@ -159,6 +159,17 @@ describe('TimelinePage — no calendar / no eras (landing)', () => {
   });
 });
 
+describe('TimelinePage — events shared but no era (Robert, 2026-12-28)', () => {
+  it('a player still gets the events, not "No Timeline Yet"', async () => {
+    settingsService.getCalendar.mockResolvedValue({ ...CALENDAR, eras: [] });
+    settingsService.getEvents.mockResolvedValue([{ ...POINT_EVENT, era_dates: [], is_shared: null }]);
+    renderPage({ id: 1, name: 'Test', userRole: 'player' });
+    expect(await screen.findByText('The Founding')).toBeInTheDocument();
+    expect(screen.queryByText('No Timeline Yet')).toBeNull();
+    expect(screen.queryByText(/Eras \(/)).toBeNull();
+  });
+});
+
 describe('TimelinePage — eras section', () => {
   it('shows era names and abbreviations', async () => {
     settingsService.getCalendar.mockResolvedValue(CALENDAR);
@@ -1030,6 +1041,44 @@ describe('TimelinePage — organizations of an event', () => {
     renderPage({ id: 1, name: 'Test', userRole }, '/campaigns/1/timeline?event=10');
     expect(await screen.findByRole('link', { name: 'The Ashen Hand' })).toHaveAttribute('href', '/campaigns/1/organizations/5');
     expect(organizationService.getLinkedOrganizations).toHaveBeenCalledWith('1', 'timeline_event', 10);
+  });
+});
+
+describe('TimelinePage — linking to an event when nothing is left to link (Robert, 2026-12-27)', () => {
+  const open = () => renderPage(undefined, '/campaigns/1/timeline?event=10');
+  beforeEach(() => {
+    settingsService.getCalendar.mockResolvedValue(CALENDAR);
+    settingsService.getEvents.mockResolvedValue([POINT_EVENT]);
+    settingsService.getEventNpcs.mockResolvedValue([{ id: 1, npc_id: 3, npc_name: 'Belthil' }]);
+  });
+
+  it('says so, with a link to create one, instead of dropping the picker', async () => {
+    npcService.getNpcs.mockResolvedValue([{ id: 3, name: 'Belthil' }]);
+    open();
+    const hint = await screen.findByText(/There are no other NPCs in this world to link/);
+    expect(within(hint).getByRole('link', { name: 'Create one' })).toHaveAttribute('href', '/campaigns/1/npcs');
+    expect(screen.getByText(/There are no locations in this world to link/)).toBeInTheDocument();
+    expect(await screen.findByText(/There are no organizations in this world to link/)).toBeInTheDocument();
+  });
+
+  it('a second NPC can be linked once one is', async () => {
+    npcService.getNpcs.mockResolvedValue([{ id: 3, name: 'Belthil' }, { id: 4, name: 'Barazughn' }]);
+    open();
+    expect(await screen.findByLabelText('NPC to add')).toBeInTheDocument();
+    expect(screen.queryByText(/NPCs in this world to link/)).toBeNull();
+  });
+
+  it('a list that failed to load is not called empty', async () => {
+    npcService.getNpcs.mockRejectedValue(new Error('down'));
+    open();
+    expect(await screen.findByText(/Could not load the NPCs to link/)).toBeInTheDocument();
+    expect(screen.queryByText(/There are no other NPCs/)).toBeNull();
+  });
+
+  it('a player sees none of it', async () => {
+    renderPage({ id: 1, name: 'Test', userRole: 'player' }, '/campaigns/1/timeline?event=10');
+    expect(await screen.findByText('Belthil')).toBeInTheDocument();
+    expect(screen.queryByText(/in this world to link/)).toBeNull();
   });
 });
 

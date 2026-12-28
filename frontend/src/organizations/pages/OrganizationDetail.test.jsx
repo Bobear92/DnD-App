@@ -140,6 +140,14 @@ describe('OrganizationDetail — the GM', () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
+  it('Player View leaves out a section shared with no one (Robert, 2026-12-28)', async () => {
+    await renderAs('gm', { ...ORG, is_shared: true, shared_sections: ['details'], section_fields: { beliefs: ['goals', 'beliefs', 'methods'] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Player View' }));
+    expect(tabNames()).toEqual(['Details']);
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Player View' }));
+    expect(tabNames()).toContain('Goals & Beliefs');
+  });
+
   it('reloads after a restore', async () => {
     await renderAs('gm', ORG);
     openTab('History');

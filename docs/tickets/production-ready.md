@@ -3,9 +3,9 @@
 **Goal:** Robert's players can sign up on the live site, accept an invite to the session 0 campaign and see exactly what
 was shared with them, on a database that is paid for, backed up and proven restorable. **Target: early January 2027.**
 **Source list:** the `/grill` of 2026-12-26 (GO) + the open items in [post-deploy-followups.md](post-deploy-followups.md).
-**Status (2026-12-27):** T1, T2, T3, T5, T6, T6b, T7 and T8 done: v0.9.0 is live at https://calledtothefire.com.
+**Status (2026-12-27):** T1–T9 done (T4 removed): v0.9.1 is live at https://calledtothefire.com.
 
-**Start here:** T9.
+**Start here:** T10.
 
 ## Decisions (Robert, 2026-12-26)
 - **One new Gmail account owns the app's services.** Change the email on the EXISTING Render and Cloudflare accounts; do
@@ -30,11 +30,10 @@ was shared with them, on a database that is paid for, backed up and proven resto
 ## Running in parallel
 | Wave | Claude | Robert | At once | Why the rest must wait |
 |---|---|---|---|---|
-| 1, 2 | done (T5, T6, T6b, T7) | done (T1, T2, T3, T8) | – | – |
-| 3 | T9 | T9 dashboard steps | 1 | T10 needs it |
-| 4 | T10 | T10; can start entering the world (T11) after T9 | 1 | invites wait for the rehearsal |
+| 1–3 | done (T5, T6, T6b, T7, T9) | done (T1, T2, T3, T8, T9) | – | – |
+| 4 | T10 | T10; can start entering the world (T11) now | 1 | invites wait for the rehearsal |
 
-Only one session may run pytest at a time. **Longest chain now:** T9 → T10 → T11.
+Only one session may run pytest at a time. **Longest chain now:** T10 → T11.
 Postmark is already approved, so no wait outside our control is left.
 
 ## Rules for every ticket
@@ -121,7 +120,7 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   and DMARC all pass, most likely because the domain is new. Accepted by Robert; T11 tells players to look there.
 - later: once mail arrives reliably, consider tightening DMARC from `p=none` to `p=quarantine`. It does not fix the spam folder.
 
-## T9 — Robert's account, admin, and proven backups  🔨 in progress (2026-12-27)
+## T9 — Robert's account, admin, and proven backups  ✅ 2026-12-27
 - deps: T7 · who: both. **Before any real world data goes in.**
 - code needed: only the small R2 copy script below; it doesn't block T7.
 - scope: Robert registers and gets `is_admin` (temporary IP rule, one `UPDATE`, rule removed). Take a `pg_dump` and restore it
@@ -131,8 +130,7 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   commands rehearsed on the local e2e database first.
 - [x] Robert: a small test world on the live site with one NPC portrait, so the backup has something to prove.
 - found here (v0.9.0 bug): creating or saving an NPC with an empty Race crashed the page (a 422's `detail` list put on the screen).
-  Fixed on this branch: race is optional everywhere, and `lib/apiClient.js` turns any validation list into text. Checked in a browser. Needs a release;
-  until then, fill in Race.
+  Fixed on this branch: race is optional everywhere, and `lib/apiClient.js` turns any validation list into text. Released in v0.9.1 (2026-12-27).
 - [x] Live dump taken and restored locally: 56 tables with identical row counts, same constraints, the test NPC present, `alembic
   check` clean. A plain `pg_restore` fails on Render's `pg_attver` column setting; the working steps are in deployment.md.
 - [x] Claude: admin `UPDATE` (one row).
@@ -140,7 +138,7 @@ Testing Organizations is feature work, not production setup, so it no longer blo
 - [x] Robert: read-only R2 token in the env file; Claude: 5 files copied, a second run copied none, the test NPC's portrait opens
   and is identical to the live one, and the token is refused when it tries to write. 4 of the 5 files (2 character images, 2 maps)
   are leftovers of the old database that nothing in the app refers to.
-- [ ] Robert: `/admin/feedback` opens on the live site (the Admin button shows; the page itself is not confirmed yet).
+- [x] Robert: `/admin/feedback` works on the live site.
 - done: the restored copy holds the same row counts and a known record; an image restored from the copy opens;
   `/admin/feedback` opens for Robert; the steps and how often to do them are in `docs/deployment.md`.
 
@@ -150,6 +148,12 @@ Testing Organizations is feature work, not production setup, so it no longer blo
   see only what was shared → forgot password → send feedback. Check a hidden NPC, location and event stay hidden, and that an
   uploaded map loads from `images.calledtothefire.com`.
 - the player is the throwaway Gmail account made in T8. The app cannot delete a user, so it goes with a reviewed database step at the end.
+- [x] Robert: Part 1 (GM builds the `Rehearsal` world: one shared and one hidden NPC, location and event) · [x] Part 2 (player on a
+  phone, with the T8 account: invite, accept, only the shared NPC, location, map and event seen) · [x] Part 3 (hidden pages refused by address, password reset, feedback) · [ ] Part 4 (delete the world and the test accounts).
+- found here, fixed on `feature/t10-rehearsal`, needs a release: an opened event's NPC / location / organization picker vanished
+  with no word when nothing was left to link (`NothingToLink`); the Upload Map box pointed to a share icon that is gone; the GM's
+  Player View showed sections shared with no one, and two GM-only tabs (the server never sent them to a real player); a player
+  with shared events but no shared era got "No Timeline Yet".
 - done: every step passes with no help from Claude; the test account and test world are deleted afterwards.
 
 ## T11 — Session 0 world in, players invited  ⬜

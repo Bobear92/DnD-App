@@ -98,13 +98,13 @@ def _columns(row) -> dict:
     return {c.name: getattr(row, c.name) for c in row.__table__.columns}
 
 
-def _location_out(loc: Location, view, can_see_location: Callable[[int], bool], shared: set) -> dict:
+def _location_out(loc: Location, view, can_see_location: Callable[[int], bool], marks: "vis.GmMarks") -> dict:
     """A location through its visibility: unshared sections blanked for a player, a hidden parent never named, and
-    the GM's shared / not-shared marker."""
+    the GM's sharing marks."""
     data = view.redact(_columns(loc), loc.id)
     if data.get("parent_location_id") is not None and not can_see_location(data["parent_location_id"]):
         data["parent_location_id"] = None
-    data["is_shared"] = (loc.id in shared) if view.is_gm else None
+    data.update(marks.of(loc.id))
     # Player editing (docs/tickets/player-legend-editing.md): whether this reader may edit it and — for a player —
     # exactly which fields (derived from the registry; update_location enforces the same set). Its creator or the GM
     # may delete it.
@@ -151,7 +151,7 @@ def _pin_out(pin: MapPin, view, can_see_location: Callable[[int], bool], shared:
 
 def _gm_location_out(db: Session, world_id: int, user_id: int, loc: Location) -> dict:
     view = _view(db, world_id, user_id, "location", "gm")
-    return _location_out(loc, view, lambda _id: True, vis.shared_ids(db, world_id, "location", [loc.id]))
+    return _location_out(loc, view, lambda _id: True, vis.GmMarks(db, view, [loc.id]))
 
 
 def _gm_pin_out(db: Session, world_id: int, user_id: int, pin: MapPin) -> dict:
@@ -171,11 +171,14 @@ def _check_linked_location(db: Session, world_id: int, linked_location_id: int |
         )
 
 
-def _location_npc_response(npc: NPC, view, shared: set, *, link_id, description, source) -> LocationNPCResponse:
+def _location_npc_response(npc: NPC, view, gm_marks: "vis.GmMarks", *, link_id, description, source) -> LocationNPCResponse:
     """An NPC card on a location, through the NPC's visibility (unshared sections blanked for a player)."""
     data = view.redact({
         "race": npc.race, "occupation": npc.occupation, "summary": npc.summary, "image_path": npc.image_path,
     }, npc.id)
+    marks = gm_marks.of(npc.id)
+    if marks["section_fields"]:
+        marks["section_fields"].pop("backstory")  # its `description` is the NPC's; a card's is how it is linked here
     return LocationNPCResponse(
         id=link_id,
         npc_id=npc.id,
@@ -185,8 +188,8 @@ def _location_npc_response(npc: NPC, view, shared: set, *, link_id, description,
         summary=data["summary"],
         description=description,
         image_path=data["image_path"],
-        is_shared=(npc.id in shared) if view.is_gm else None,
         source=source,
+        **marks,
     )
 
 
@@ -261,9 +264,9 @@ def get_locations(db: Session, world_id: int, user_id: int) -> List[LocationList
         return (loc.parent_location_id is None and not loc.is_top_level and not loc.is_unknown
                 and loc.id not in pinned_anywhere)
 
-    shared = vis.shared_ids(db, world_id, "location") if view.is_gm else set()
+    marks = vis.GmMarks(db, view)
     return [
-        LocationListItem(**_location_out(loc, view, can_see, shared), pin_child_ids=pin_children.get(loc.id, []),
+        LocationListItem(**_location_out(loc, view, can_see, marks), pin_child_ids=pin_children.get(loc.id, []),
                          is_unplaced=is_unplaced(loc))
         for loc in locations
     ]
@@ -273,8 +276,7 @@ def get_location_by_id(db: Session, world_id: int, location_id: int, user_id: in
     role = _require_member(db, world_id, user_id)
     loc = _get_readable_location(db, role, world_id, location_id, user_id)
     view = _view(db, world_id, user_id, "location", role)
-    shared = vis.shared_ids(db, world_id, "location", [loc.id]) if view.is_gm else set()
-    return _with_delete_right(db, loc, view, _location_out(loc, view, view.can_see, shared))
+    return _with_delete_right(db, loc, view, _location_out(loc, view, view.can_see, vis.GmMarks(db, view, [loc.id])))
 
 
 def update_location(db: Session, world_id: int, location_id: int, data: LocationUpdate, user_id: int) -> dict:
@@ -284,7 +286,7 @@ def update_location(db: Session, world_id: int, location_id: int, data: Location
     role = _require_member(db, world_id, user_id)
     loc = _get_world_location(db, world_id, location_id)
     view = _view(db, world_id, user_id, "location", role)
-    seen = None if view.is_gm else _location_out(loc, view, view.can_see, set())
+    seen = None if view.is_gm else _location_out(loc, view, view.can_see, vis.GmMarks(db, view))
     fields = vis.require_editable(view, location_id, data.model_dump(exclude_unset=True), seen)
 
     if fields.get("is_top_level"):
@@ -330,7 +332,7 @@ def update_location(db: Session, world_id: int, location_id: int, data: Location
     db.refresh(loc)
     if view.is_gm:
         return _gm_location_out(db, world_id, user_id, loc)
-    return _with_delete_right(db, loc, view, _location_out(loc, view, view.can_see, set()))
+    return _with_delete_right(db, loc, view, _location_out(loc, view, view.can_see, vis.GmMarks(db, view)))
 
 
 def delete_location(db: Session, world_id: int, location_id: int, user_id: int) -> dict:
@@ -369,7 +371,7 @@ def get_location_npcs(db: Session, world_id: int, location_id: int, user_id: int
     _get_readable_location(db, role, world_id, location_id, user_id)
 
     npc_view = vis.content_view(db, user_id, world_id, "npc", role)
-    shared = vis.shared_ids(db, world_id, "npc") if npc_view.is_gm else set()
+    gm_marks = vis.GmMarks(db, npc_view)
 
     # Manually linked NPCs (location_npcs junction)
     linked_rows = (
@@ -379,7 +381,7 @@ def get_location_npcs(db: Session, world_id: int, location_id: int, user_id: int
         .all()
     )
     linked = [
-        _location_npc_response(npc, npc_view, shared, link_id=ln.id, description=ln.description, source="linked")
+        _location_npc_response(npc, npc_view, gm_marks, link_id=ln.id, description=ln.description, source="linked")
         for ln, npc in linked_rows if npc_view.can_see(npc.id)
     ]
     linked_npc_ids = {r.npc_id for r in linked}
@@ -392,7 +394,7 @@ def get_location_npcs(db: Session, world_id: int, location_id: int, user_id: int
         NPC.id.notin_(linked_npc_ids),
     ).all()
     last_seen = [
-        _location_npc_response(npc, npc_view, shared, link_id=None, description=npc.last_seen_notes,
+        _location_npc_response(npc, npc_view, gm_marks, link_id=None, description=npc.last_seen_notes,
                                source="last_seen")
         for npc in last_seen_rows if "whereabouts" in npc_view.sections(npc.id)
     ]
@@ -417,7 +419,7 @@ def add_location_npc(db: Session, world_id: int, location_id: int, data: Locatio
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This NPC is already linked to this location")
     view = vis.content_view(db, user_id, world_id, "npc", role="gm")
-    return _location_npc_response(npc, view, vis.shared_ids(db, world_id, "npc", [npc.id]),
+    return _location_npc_response(npc, view, vis.GmMarks(db, view, [npc.id]),
                                   link_id=ln.id, description=ln.description, source="linked")
 
 

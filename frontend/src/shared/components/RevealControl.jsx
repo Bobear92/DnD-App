@@ -17,8 +17,9 @@ const granteeKey = (type, id) => `${type}:${id}`;
  * "Can edit" (a player row, on a type the server says is `editable`) lets that one player edit the piece — never a
  * campaign. It rides on the piece: unsharing the piece takes it away (docs/tickets/player-legend-editing.md).
  *
- * Props: worldId + contentType + contentId identify the piece; label names it ("NPC"); onSharedChange(bool) tells
- * the page whether the piece is shared with anyone now (for its shared/not-shared marker).
+ * Props: worldId + contentType + contentId identify the piece; label names it ("NPC"); onSharedChange(bool, sections)
+ * tells the page whether the piece is shared with anyone now (for its shared/not-shared marker), and which sections
+ * are shared with anyone (for Player View: shared/playerPreview.js).
  *
  * `childPieces` (optional): pieces that live INSIDE this one and are shared with the same grantee from the same row —
  * a location's maps: [{contentType: 'map', contentId, label: 'Map: Harbour'}]. Each becomes a chip beside the
@@ -99,7 +100,10 @@ export default function RevealControl({
         ...(canEdit ? { can_edit: true } : {}),
       });
       setData(updated);
-      onSharedChange?.(updated.grants.some(g => g.piece));
+      onSharedChange?.(
+        updated.grants.some(g => g.piece),
+        allSections.filter(key => updated.grants.some(g => g.sections.includes(key))),
+      );
     } catch (err) {
       setError(err.response?.data?.detail || 'Failed to update sharing');
     } finally {

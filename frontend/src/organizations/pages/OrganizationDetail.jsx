@@ -7,6 +7,7 @@ import anchorService from '@/shared/anchorService';
 import EditableImage from '@/shared/components/EditableImage';
 import LinkedContentBlock from '@/shared/components/LinkedContentBlock';
 import RevealControl from '@/shared/components/RevealControl';
+import { asPlayersSee } from '@/shared/playerPreview';
 import RevisionHistory from '@/shared/components/RevisionHistory';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -69,7 +70,7 @@ export default function OrganizationDetail() {
   const { scope, isGm, isWorld, basePath } = useContentScope();
   const { campaign } = useCampaign() || {};
 
-  const [org, setOrg] = useState(null);
+  const [loadedOrg, setOrg] = useState(null);
   const [members, setMembers] = useState([]);
   const [locations, setLocations] = useState([]);
   const [events, setEvents] = useState([]);
@@ -80,6 +81,8 @@ export default function OrganizationDetail() {
   const [saveError, setSaveError] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [playerView, setPlayerView] = useState(false);
+  // Player View cuts the organization to what is shared with someone, as the server does for a player.
+  const org = playerView ? asPlayersSee(loadedOrg) : loadedOrg;
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState('details');
 
@@ -127,7 +130,7 @@ export default function OrganizationDetail() {
   // What this reader may change: the GM everything; a player exactly what the server lists.
   const mayEdit = (key) => isGm || (org.editable_fields ?? []).includes(key);
   const shows = (section) => (org.revealed_sections ?? []).includes(section);
-  const original = toForm(org);
+  const original = toForm(loadedOrg);
   const dirty = FORM_KEYS.filter(k => form[k] !== original[k]);
 
   // Type and status read in the header, so on their own they do not make a Details tab.
@@ -219,7 +222,8 @@ export default function OrganizationDetail() {
 
         {playerView && (
           <div className="mb-4 p-3 bg-muted rounded-md text-sm">
-            Previewing as a player who can see every section. Who sees which parts is set in the Sharing tab.
+            Previewing as player — only what is shared with someone is shown.
+            {loadedOrg.is_shared === false && ' This organization is not shared, so no player can open this page.'}
           </div>
         )}
 
@@ -308,7 +312,8 @@ export default function OrganizationDetail() {
             {manage && (
               <TabsContent value="sharing">
                 <RevealControl worldId={org.world_id} contentType="organization" contentId={org.id}
-                  label="this organization" onSharedChange={shared => setOrg(o => ({ ...o, is_shared: shared }))} />
+                  label="this organization" 
+                  onSharedChange={(shared, sections) => setOrg(o => ({ ...o, is_shared: shared, shared_sections: sections }))} />
               </TabsContent>
             )}
 

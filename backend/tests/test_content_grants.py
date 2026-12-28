@@ -106,6 +106,44 @@ class TestWhoSeesAPiece:
         assert _detail(client, h_a, npc).status_code == 403
 
 
+class TestGmMarks:
+    """What the GM is told about sharing, so Player View can cut a page as a player gets it (Robert, 2026-12-28: an
+    unshared backstory showed in the preview)."""
+
+    def test_the_gm_is_told_which_sections_are_shared_and_a_player_is_not(self, client):
+        h_gm, wid, ca, _, (h_a, _), _ = _world_two_campaigns(client)
+        npc = _npc(client, h_gm, wid)
+        assert _detail(client, h_gm, npc).json()["shared_sections"] == []
+        share(client, h_gm, wid, "npc", npc, campaign_id=ca, sections=["identity"])
+        listed = client.get(f"{NPCS}/campaign/{ca}", headers=h_gm).json()[0]
+        for body in (_detail(client, h_gm, npc).json(), listed):
+            assert body["is_shared"] is True and body["shared_sections"] == ["identity"]
+            assert body["section_fields"]["backstory"] == ["description", "backstory"]
+            assert body["backstory"] == "Born in exile"  # the GM still gets everything
+        theirs = _detail(client, h_a, npc).json()
+        assert theirs["shared_sections"] is None and theirs["section_fields"] is None
+
+    def test_locations_their_npc_cards_and_organizations_too(self, client):
+        h_gm, wid, ca, _, (h_a, _), _ = _world_two_campaigns(client)
+        npc = _npc(client, h_gm, wid)
+        base = f"/api/gm/campaigns/{ca}"
+        loc = client.post(f"{base}/locations", json={"name": "Harbour"}, headers=h_gm).json()["id"]
+        org = client.post(f"{base}/organizations", json={"name": "Guild"}, headers=h_gm).json()["id"]
+        client.post(f"{base}/locations/{loc}/npcs", json={"npc_id": npc, "description": "Runs it"}, headers=h_gm)
+        share(client, h_gm, wid, "location", loc, campaign_id=ca, sections=["lore"])
+        share(client, h_gm, wid, "organization", org, campaign_id=ca, sections=["beliefs"])
+        share(client, h_gm, wid, "npc", npc, campaign_id=ca, sections=["identity"])
+        for url, sections in ((f"locations/{loc}", ["lore"]), (f"organizations/{org}", ["beliefs"])):
+            one = client.get(f"{base}/{url}", headers=h_gm).json()
+            row = client.get(f"{base}/{url.split('/')[0]}", headers=h_gm).json()[0]
+            for body in (one, row):
+                assert body["shared_sections"] == sections and body["section_fields"], url
+            assert client.get(f"{base}/{url}", headers=h_a).json()["shared_sections"] is None
+        card = client.get(f"{base}/locations/{loc}/npcs", headers=h_gm).json()[0]
+        assert card["shared_sections"] == ["identity"] and "backstory" not in card["section_fields"]
+        assert client.get(f"{base}/locations/{loc}/npcs", headers=h_a).json()[0]["shared_sections"] is None
+
+
 class TestSections:
     def test_piece_without_sections_shows_only_the_name(self, client):
         h_gm, wid, ca, _, (h_a, _), _ = _world_two_campaigns(client)

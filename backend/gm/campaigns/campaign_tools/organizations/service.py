@@ -44,9 +44,9 @@ def player_delete_refusal(db: Session, org: Organization, user_id: int) -> Optio
     return None
 
 
-def _serialize(org: Organization, view: "vis.ContentView", shared: set) -> dict:
+def _serialize(org: Organization, view: "vis.ContentView", marks: "vis.GmMarks") -> dict:
     data = view.redact({c.name: getattr(org, c.name) for c in Organization.__table__.columns}, org.id)
-    data["is_shared"] = (org.id in shared) if view.is_gm else None
+    data.update(marks.of(org.id))
     data["can_edit"] = view.can_edit(org.id)
     data["can_delete"] = view.is_gm or player_delete_refusal(view.db, org, view.user_id) is None
     data["editable_fields"] = None if view.is_gm else sorted(view.editable_fields(org.id))
@@ -54,7 +54,7 @@ def _serialize(org: Organization, view: "vis.ContentView", shared: set) -> dict:
 
 
 def _serialize_one(db: Session, org: Organization, view: "vis.ContentView") -> dict:
-    return _serialize(org, view, vis.shared_ids(db, org.world_id, CONTENT_TYPE, [org.id]) if view.is_gm else set())
+    return _serialize(org, view, vis.GmMarks(db, view, [org.id]))
 
 
 def _save(db: Session, org: Organization, view: "vis.ContentView", before: dict) -> dict:
@@ -73,8 +73,8 @@ def list_organizations(db: Session, world_id: int, user_id: int) -> List[dict]:
     ids = view.visible_ids()
     if ids is not None:
         query = query.filter(Organization.id.in_(ids))
-    shared = vis.shared_ids(db, world_id, CONTENT_TYPE) if view.is_gm else set()
-    return [_serialize(org, view, shared) for org in query.order_by(Organization.name, Organization.id).all()]
+    marks = vis.GmMarks(db, view)
+    return [_serialize(org, view, marks) for org in query.order_by(Organization.name, Organization.id).all()]
 
 
 def get_organization(db: Session, world_id: int, organization_id: int, user_id: int) -> dict:

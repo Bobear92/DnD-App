@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import organizationService, { mapEmblemUrl } from '../organizationService';
 import { StatusBadge, TypeAndStatusFields } from '../OrganizationFields';
+import { asPlayersSee } from '@/shared/playerPreview';
 
 const EMPTY_FORM = { name: '', org_type: '', status: 'active', summary: '' };
 
@@ -45,6 +46,7 @@ export default function OrganizationList() {
   const query = search.trim().toLowerCase();
   const displayed = useMemo(() => organizations
     .filter(o => !playerView || o.is_shared)
+    .map(o => (playerView ? asPlayersSee(o) : o))
     .filter(o => !query || [o.name, o.org_type, o.summary].some(v => (v || '').toLowerCase().includes(query))),
   [organizations, playerView, query]);
 

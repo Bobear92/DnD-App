@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -56,6 +56,9 @@ class OrganizationResponse(BaseModel):
     revealed_sections: List[str] = []
     # GM only: shared with at least one campaign or player. None for a player.
     is_shared: Optional[bool] = None
+    # GM only (visibility.GmMarks): the sections shared with anyone, and each section's fields, for Player View.
+    shared_sections: Optional[List[str]] = None
+    section_fields: Optional[Dict[str, List[str]]] = None
     # The GM always; a player the GM gave edit rights to. `editable_fields` lists what a player may change (None: the GM).
     can_edit: bool = False
     editable_fields: Optional[List[str]] = None

@@ -167,6 +167,55 @@ describe('NPCDetail — render', () => {
   });
 });
 
+describe('NPCDetail — the GM\'s Player View (Robert, 2026-12-28)', () => {
+  const SECTION_FIELDS = {
+    identity: ['race', 'occupation', 'alignment', 'status', 'summary'], backstory: ['description', 'backstory'],
+    whereabouts: ['last_known_location_id', 'last_seen_notes'],
+  };
+  const open = async (npc) => {
+    useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });
+    npcService.getNpc.mockResolvedValue({ ...NPC, can_edit: true, backstory: '<p>Secretly a spy</p>', section_fields: SECTION_FIELDS, ...npc });
+    renderDetail();
+    fireEvent.click(await screen.findByRole('button', { name: 'Player View' }));
+  };
+  const tabNames = () => screen.getAllByRole('tab').map(t => t.textContent);
+
+  it('leaves out a section shared with no one, and the GM-only tabs', async () => {
+    await open({ shared_sections: ['identity'] });
+    expect(tabNames()).toEqual(['Info', 'Links']);
+    expect(screen.getByText('A noble gnome prince.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Player View' }));
+    expect(tabNames()).toContain('Backstory');
+  });
+
+  it('shows it once shared, and hides an unshared race', async () => {
+    await open({ shared_sections: ['backstory'] });
+    expect(tabNames()).toEqual(['Info', 'Backstory', 'Links']);
+    expect(screen.queryByText('A noble gnome prince.')).toBeNull();
+    expect(screen.queryByText(/Gnome/)).toBeNull();
+  });
+
+  it('an open GM-only tab falls back to Info', async () => {
+    await open({ shared_sections: ['identity'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Player View' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sharing' }), { button: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Player View' }));
+    expect(screen.getByRole('tab', { name: 'Info' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('says so when the NPC is shared with no one', async () => {
+    await open({ is_shared: false, shared_sections: [] });
+    expect(screen.getByText(/no player can open this page/)).toBeInTheDocument();
+  });
+
+  it('never names a last known location no player can see', async () => {
+    locationService.getLocations.mockResolvedValue([{ id: 5, name: 'Secret Cave', is_shared: false }]);
+    await open({ shared_sections: ['whereabouts'], last_known_location_id: 5 });
+    expect(screen.queryByText('Secret Cave')).toBeNull();
+    expect(screen.queryByTestId('npc-whereabouts')).toBeNull();
+  });
+});
+
 describe('NPCDetail — Sessions card', () => {
   it('GM view always shows Sessions card — empty state when no sessions', async () => {
     useCampaign.mockReturnValue({ campaign: GM_CAMPAIGN });

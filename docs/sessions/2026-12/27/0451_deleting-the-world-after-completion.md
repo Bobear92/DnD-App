@@ -3,14 +3,14 @@ session_id: 7b206344-721a-4f24-9811-8ccc82f114cf
 title: T9 admin account and proven backups
 date: 2026-12-27
 started: 04:51
-branch: feature/t9-backups
+branch: feature/t10-rehearsal
 area: backend
 tags: [build, bugfix, docs, deployment, data-safety, campaign-tools]
 issues: []
 summary: Live database and image backups taken and proven; admin set; NPC with no race no longer crashes the page
-turns: 9
+turns: 15
 stepped_in: false
-last_uuid: 9251624a-31fe-4806-9d6c-655b529512c2
+last_uuid: ee6058e5-b287-422b-8be5-033dedb92bd8
 ---
 
 # T9 admin account and proven backups
@@ -228,3 +228,126 @@ last_uuid: 9251624a-31fe-4806-9d6c-655b529512c2
 > - **Next backup:** copying images needs nothing from you, just ask me. F …
 
 **Commands run:** 2
+
+### 10. 2026-12-27 13:31
+
+**Robert:**
+> /ship-it
+
+**Claude:**
+> Shipped: the T9 work and the NPC fix are on `main` as `f5b81af`, and the feature branch is deleted. **The live site doesn't have the fix yet.** That needs `/release`.
+> 
+> **Checks**
+> - **Tests:** all 4,528 frontend and 1,832 backend tests pass (1 skipped), and feat coverage hasn't dropped. GitHub's own test run has started but hasn't finished.
+> - **In a real browser, with the rules off like the live site:** I created an NPC with only a name, saved it with Race still blank, and created one from a session page. All three worked. A save the server refused showed a readable message instead of crashing.
+> - **Phone layout check:** skipped, because no page layout changed.
+> 
+> **Found along the way**
+> - **Hidden error message:** when the server refuses a new NPC, the message appears behind the open window, where it's hard to see. It should be rare now, so I put it in the backlog.
+> - **Your live account nam …
+
+**Commands run:** 10
+
+### 11. 2026-12-27 13:49
+
+**Robert:**
+> Yep feedback stuff all works for admin
+
+**Claude:**
+> **T9 is done.** You're an admin on the live site, both backups are proven, and the database is closed to outside connections. I've marked it finished in the [ticket list](docs/tickets/production-ready.md); that edit is on a new branch, `feature/t10-rehearsal`, and will go in with the next ship.
+> 
+> **Next: type `/release`** to put the NPC fix live. GitHub's test run on `main` is still going after 14 minutes, and the release should wait for it to pass. You can type the command now, and I'll check the run before asking for your final yes.
+> 
+> **You can start on Yaara now**, logged in with your own account, not the test one. Until the release is live, fill in Race on every NPC.
+> 
+> Then comes T10, the rehearsal as a player. You'll need the `Test_Gmail` login, the sign-up code, your phone and your laptop.
+
+**Commands run:** 1
+
+### 12. 2026-12-27 13:49
+
+**Robert:**
+> /release
+
+**Claude:**
+> The release is ready for your yes. GitHub's test run on `main` isn't finished: everything has passed except the backend tests, which are still running. They're at 24 minutes and usually take 24 to 26, so that's normal. **I won't push anything until they pass.**
+> 
+> ## v0.9.1 (from v0.9.0, up to commit `f5b81af`)
+> 
+> **Fixes**
+> - An NPC now needs only a name. Leaving Race empty no longer crashes the page, whether you create an NPC, create one from a session, or save an existing one.
+> - When the server refuses something you typed, every page now shows a readable message instead of crashing.
+> 
+> **Behind the scenes**
+> - A tool that copies the live site's images to your laptop, plus backup and restore instructions tested on real data.
+> - A check that keeps personal information out of the public repository.
+> - Email setup and documentation updates.
+> 
+> **Data**
+> - Database changes: none
+> - Seed scripts to run: …
+
+**Commands run:** 4
+
+### 13. 2026-12-27 14:01
+
+**Robert:**
+> yes
+
+**Claude:**
+> **v0.9.1 is released but not live yet.** `production` and the `v0.9.1` tag both point to `f5b81af`, and the full test run on `main` passed.
+> 
+> GitHub is now testing it once more, which takes about 25 minutes. Render deploys it after that, and there's nothing for you to click. My watch is running and will check the live site when the new version appears.
+> 
+> Until then, keep filling in Race on new NPCs. I'll report back when the checks are done, with one quick thing for you to try on the live site.
+
+**Commands run:** 2
+
+### 14. 2026-12-27 14:40
+
+**Robert:**
+> <task-notification>
+> <task-id>br3zkh6re</task-id>
+> <tool-use-id>toolu_014jqvPJAyERL5TjhumoHPwY</tool-use-id>
+> <output-file>C:\Users\<user>\AppData\Local\Temp\claude\045254e682df5b07\7b206344-721a-4f24-9811-8ccc82f114cf\tasks\br3zkh6re.output</output-file>
+> <status>completed</status>
+> <summary>Background command "Wait for the new version to go live, then check the site from outside" completed (exit code 0)</summary>
+> </task-notification>
+
+**Claude:**
+> **v0.9.1 is live** at https://calledtothefire.com, and every check I can make from outside passes:
+> - **Site:** the new version is being served with the fix in it, and page addresses load normally.
+> - **Server and database:** both answer, and a wrong login is refused properly.
+> - **Still closed:** sign-up needs the code, the API documentation page is off, and there's no D&D rules text in the site's files.
+> 
+> **One quick check for you:** I can't see from outside whether the server half of the fix is live, because that needs a login.
+> 1. Log in with your own account and reload the page.
+> 2. Create an NPC with only a name, leaving Race empty.
+> 3. It should open the NPC's page. Delete it afterwards if you don't want it.
+> 
+> If the server says no, you'll now see a message saying why instead of a crash. In that case, wait a few minutes, try again, and tell me if it still fails.
+> 
+> **Next is T10,** the full …
+
+**Commands run:** 2
+
+### 15. 2026-12-27 18:23
+
+**Robert:**
+> It is releasing now so can we start T10 in a new session?
+
+**Claude:**
+> Yes, start T10 in a new session. Everything it needs is saved in the ticket file and my notes, so you can just open one and type **"Start T10"**.
+> 
+> **Before you start**
+> - **Let the release finish:** the website half is already live. If Render still shows a deploy running, it's probably the server half, so wait until both services say "Live".
+> - **Do the quick check:** create an NPC on the live site with only a name, leaving Race empty. If it opens the NPC's page, the release is fully working.
+> - **Finish or pause the timeline picture session:** it shares this folder and branch with T10.
+> 
+> **Have ready**
+> - your phone and laptop
+> - your own login, for the GM side
+> - the test account's login, for the player side, and access to its email inbox for the password reset
+> - the sign-up code (don't screenshot it or paste it into the chat)
+> 
+> The branch for T10, `feature/t10-rehearsal`, already exists, and …

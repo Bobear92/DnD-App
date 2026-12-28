@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Literal, Optional, List
+from typing import Dict, Literal, Optional, List
 from datetime import datetime
 from enum import Enum
 
@@ -102,6 +102,9 @@ class LocationResponse(BaseModel):
     # Visibility (gm/worlds/visibility.py): a player gets only the shared sections' fields; GM gets is_shared.
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None
+    # GM only (visibility.GmMarks): the sections shared with anyone, and each section's fields, for Player View.
+    shared_sections: Optional[List[str]] = None
+    section_fields: Optional[Dict[str, List[str]]] = None
     # Player editing (docs/tickets/player-legend-editing.md): may this reader edit it, which fields (players only; the
     # GM gets None = all), and may they delete it (the GM, or the player who made it).
     can_edit: bool = False
@@ -131,6 +134,9 @@ class LocationListItem(BaseModel):
     is_unplaced: bool = False
     revealed_sections: List[str] = []
     is_shared: Optional[bool] = None  # GM only: shared with someone
+    # GM only (visibility.GmMarks): the sections shared with anyone, and each section's fields, for Player View.
+    shared_sections: Optional[List[str]] = None
+    section_fields: Optional[Dict[str, List[str]]] = None
     created_at: datetime
 
     class Config:
@@ -155,6 +161,9 @@ class LocationNPCResponse(BaseModel):
     description: Optional[str] = None  # junction role description or last_seen_notes
     image_path: Optional[str] = None
     is_shared: Optional[bool] = None  # GM only: the NPC is shared with someone
+    # GM only, for Player View (visibility.GmMarks): the NPC's shared sections, and each section's fields.
+    shared_sections: Optional[List[str]] = None
+    section_fields: Optional[Dict[str, List[str]]] = None
     source: str = "linked"  # "linked" (manual junction) or "last_seen" (last_known_location_id)
 
     class Config:

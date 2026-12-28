@@ -100,7 +100,7 @@ backend/tests/
                                     #   "my rival was <other legend>" grants nothing and its editor can't manage yours; no
                                     #   self-relationship 400; a relationship lists on both legends — the far editor cannot remove p1's link, a legend it does not touch 404; the sheet's NPC routes are gone). The GM-made-link rule runs over
                                     #   every pair. A move copies every link table of the character row.
-├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; campaign grant reaches its players, not
+├── test_content_grants.py          # Grants (World vs campaign T2): nothing shared by default; the GM's sharing marks for Player View (TestGmMarks); campaign grant reaches its players, not
                                     #   campaign B's; player grant reaches only them; revoking the campaign grant keeps a player grant;
                                     #   ended campaigns' grants still apply; a removed player loses the campaign grant; piece without
                                     #   sections = name only; a section hidden while the piece shows (detail + list); a section grant
