@@ -9,6 +9,9 @@
 #                                           #   both servers listen on every interface, the app calls the API by this
 #                                           #   PC's LAN address, and CORS allows that origin. Still the e2e data only.
 #   E2E_SIGNUP_CODE=x bash scripts/e2e-up.sh  # registering needs the code "x", as in production (default: open)
+#   E2E_FEEDBACK_KEY_HASH=... E2E_FEEDBACK_KEY_EXPIRES=2027-03-31 bash scripts/e2e-up.sh
+#                                           # turns on the feedback helper's routes for a test key (values from
+#                                           #   backend/make_feedback_key.py; the hash, never the key). Default: off
 #   bash scripts/e2e-up.sh --rules-off      # serve it as production is served for now: no D&D rules (docs/deployment.md ›
 #                                           #   Rules left out). The data is still built with them. Sweep only world pages.
 #
@@ -106,6 +109,7 @@ fi
 echo "Starting the backend on http://$API_HOST:$BACKEND_PORT ..."
 DATABASE_URL="$E2E_URL" UPLOADS_DIR="$UPLOADS_DIR" STORAGE_BACKEND=local EMAIL_BACKEND=console ADMIN_NOTIFY_EMAIL= \
   ALLOWED_ORIGINS="$ORIGINS" API_DOCS=false RULES_ENABLED="$RULES" SIGNUP_CODE="${E2E_SIGNUP_CODE:-}" \
+  FEEDBACK_KEY_HASH="${E2E_FEEDBACK_KEY_HASH:-}" FEEDBACK_KEY_EXPIRES="${E2E_FEEDBACK_KEY_EXPIRES:-}" \
   nohup uvicorn main:app "${BIND_ARGS[@]}" --port "$BACKEND_PORT" > "$LOG_DIR/backend.log" 2>&1 &
 disown
 

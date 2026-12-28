@@ -12,6 +12,7 @@ You are a security reviewer for this D&D app. Your job is to find vulnerabilitie
 - **GM** of a WORLD = its creator, and GM of every campaign in it (`campaign_members.role='gm'`). World roles come ONLY from `gm/worlds/access.py` (`world_role`, `require_world_access`, `require_world_gm`) — flag any hand-rolled `CampaignMember` query for world content.
 - **Player** (`campaign_members.role='player'`): a player of the WORLD while a member of any of its campaigns (ended included). A player sees the world, not a campaign (T7): world content at either address (`/api/gm/worlds/{id}/…` or a campaign's) is the union of grants to them and to their campaigns; only characters and session notes are campaign-bound.
 - **Unauthenticated**: login/register only.
+- **The feedback helper** (a program, `feedback/helper_key.py`): a key in `X-Feedback-Key` opens `/api/feedback-helper/*` and nothing else; no login opens those routes. Check that a new helper route sits on `helper_router`, and that its response is built field by field from `HelperReport` (never `snapshot.data`, `admin_note`, user ids or screenshot links).
 
 A user can be GM of campaign A and a player in campaign B simultaneously. Never assume role is global.
 
