@@ -1,6 +1,22 @@
 {
   "permissions": {
-    "allow": ["Bash(git push origin main)"]
+    "allow": ["Bash(git push origin main)"],
+    "deny": ["Read(~/.feedback-mcp/**)", "Read(**/.env)", "PowerShell(*.feedback-mcp*)"],
+    "ask": [
+      "mcp__feedback__create_issue",
+      "mcp__feedback-local__create_issue",
+      "Read(~/dnd-prod-*.env)",
+      "Bash(git push *)",
+      "Bash(git -C * push *)",
+      "Bash(gh issue *)",
+      "Bash(gh pr *)",
+      "Bash(gh api *)",
+      "PowerShell(git push *)",
+      "PowerShell(git -C * push *)",
+      "PowerShell(gh issue *)",
+      "PowerShell(gh pr *)",
+      "PowerShell(gh api *)"
+    ]
   },
   "skillOverrides": {
     "ship-local": "off",
