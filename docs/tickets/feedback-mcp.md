@@ -71,7 +71,7 @@ for code to copy. Version 2 docs: https://ts.sdk.modelcontextprotocol.io/v2/.
 
 | Tool | Does | Changes anything? | Ticket |
 | --- | --- | --- | --- |
-| `list_feedback` | Lists reports by status: id, kind, message, page. No name fields | No | T2 |
+| `list_feedback` | Lists reports by status: id, kind, status, date, page, message (cut at 1,000 characters; 20 reports, at most 50). No name fields | No | T2 |
 | `get_feedback` | One report with its page details, errors, record type and screenshot count. No name fields | No | T4 |
 | `find_issues` | GitHub issues that may already cover it, open and closed, whatever their label | No | T4 |
 | `create_issue` | Creates one issue from one or more report ids, labeled `from-feedback` | **Yes: Robert approves** | T4 |
@@ -187,18 +187,28 @@ In `.claude/settings.json`, keeping everything already there:
 ### T2 — List reports, end to end on this computer  ⬜
 - deps: T1 · scope: `feedback-mcp/`, `.gitignore`, `.github/workflows/ci.yml`
 
-- [ ] Set up the folder: TypeScript in strict mode, Vitest, and its build output in `.gitignore`
-- [ ] Bring up the test copy with `E2E_SLOT=5 bash scripts/e2e-up.sh` (backend on :8051). Restarting the normal backend stops it, so it may need starting again
-- [ ] Add a script that sends 5 made-up reports to it, safe to run again. It must refuse any database or address but the test copy's
-- [ ] Robert creates `local.env`
-- [ ] Write the app client: it sends the key, times out after 10 seconds and enforces safety rule 5
-- [ ] Add `list_feedback`, with its inputs checked by Zod (a library that checks data shapes) and marked read-only
-- [ ] Log only to standard error, because standard output carries the MCP messages
-- [ ] Connect it with `claude mcp add feedback-local`, at local scope so no path from this computer enters the repo. Use full
-  paths. The `claude` command was not found in Git Bash on 2026-12-28, so it may need installing first
-- [ ] Add a CI job (the checks GitHub runs) for this folder. The Stop hook runs only the frontend tests
+- [x] Set up the folder: TypeScript in strict mode, Vitest, and its build output in `.gitignore`
+- [x] Bring up the test copy with `E2E_SLOT=5 bash scripts/e2e-up.sh` (backend on :8051). Restarting the normal backend stops it, so it may need starting again
+- [x] Add a script that sends 5 made-up reports to it, safe to run again. It must refuse any database or address but the test copy's
+- [x] Robert creates `local.env`
+- [x] Write the app client: it sends the key, times out after 10 seconds and enforces safety rule 5
+- [x] Add `list_feedback`, with its inputs checked by Zod (a library that checks data shapes) and marked read-only
+- [x] Log only to standard error, because standard output carries the MCP messages
+- [x] Connect it with `claude mcp add feedback-local`, at local scope so no path from this computer enters the repo. Use full
+  paths. Robert runs this: the command names the settings folder, which the safety rules keep Claude away from
+- [x] Add a CI job (the checks GitHub runs) for this folder. The Stop hook runs only the frontend tests
+- **Start the test copy** (its data is wiped on every start, so send the samples again each time; the same key keeps working):
+  1. From the repo root: `E2E_SLOT=5 E2E_FEEDBACK_KEY_HASH=... E2E_FEEDBACK_KEY_EXPIRES=... bash scripts/e2e-up.sh`
+  2. From `feedback-mcp/`: `npm run samples`
+- **After changing the code:** `npm run build`, then restart the server in Claude Code. It runs the built copy in `dist/`.
+- **Surprises:**
+  - Node would send our key header along to another address if the app redirected there, so the client refuses redirects.
+  - Node repeats a badly formed header value in its own error, which would have shown the key to the model. The key's
+    format is checked at startup, and only our own error wording is ever passed on.
+  - The `claude` command was not missing: the VS Code extension includes it, just not on the PATH.
 - **guard:** tests: the client refuses other addresses; a refused key gives an error without the key in it; no name fields reach the model.
 - **done:** the server shows as connected, Claude answers "what new feedback do I have?" from the 5 reports, and CI is green.
+  First two done 2026-12-28: all 5 listed, the two map pin reports matched, and the trick report was flagged and not obeyed. CI: waiting for the pull request.
 - **Be able to explain:** what happens, step by step, when Claude calls a tool, and why the model never sees the key.
 
 ### T3 — Read-only on the live site  ⬜
