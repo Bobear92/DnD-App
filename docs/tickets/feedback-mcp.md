@@ -7,7 +7,7 @@ show and explain.
 **MCP** (Model Context Protocol) is the standard way to give an AI app tools. The program is the *server*; Claude Code is
 the *client* that calls it. This file calls the program "the helper".
 
-**Status:** 3/7 done. **Start here:** T3.
+**Status:** 4/7 done. **Start here:** T4.
 Checked against commit `1dba1d3` on 2026-12-28. Check again before relying on a detail.
 
 ## How we work
@@ -211,20 +211,27 @@ In `.claude/settings.json`, keeping everything already there:
   All three met 2026-12-28 (pull request #4): all 5 listed, the two map pin reports matched, and the trick report was flagged and not obeyed.
 - **Be able to explain:** what happens, step by step, when Claude calls a tool, and why the model never sees the key.
 
-### T3 — Read-only on the live site  ⬜
+### T3 — Read-only on the live site  ✅ 2026-12-29
 - deps: T2, both merged · who: Claude and Robert
 - Two pull requests: the first two boxes before the release, the README after the live steps
 
 - [x] Keep live feedback out of the public session logs: after a session uses the `feedback` server, the log hook stops copying its text
 - [x] Tell players that an AI helps sort feedback, in the Feedback form. Names typed into a message are included in what it reads
-- [ ] Robert releases with `/release`, with the key settings still blank. Confirm the site works as before and the new routes
-  are there but off: GET answers 404, and POST answers 405 (it was 404 before the release)
-- [ ] Robert makes the live key and puts its scrambled version and expiry on Render. ⚠️ Don't screenshot
-- [ ] Robert creates `live.env` with no GitHub settings, then connects it as `feedback`
-- [ ] Compare the first live list with the admin page
-- [ ] Practice cancelling: clear the setting and confirm the helper is locked out. Then set a new key, and confirm the old one is refused
-- [ ] Start `feedback-mcp/README.md`: what it does, a diagram, the design choices and their trade-offs
-- **done:** Claude lists real feedback, and cancelling the key locks it out.
+- [x] Robert releases with `/release`, with the key settings still blank. Confirm the site works as before and the new routes
+  are there but off: GET answers 404, and POST answers 405 (it was 404 before the release). Done 2026-12-29 as `v0.10.0`
+- [x] Robert makes the live key and puts its scrambled version and expiry on Render. ⚠️ Don't screenshot
+- [x] Robert creates `live.env` with no GitHub settings, then connects it as `feedback`
+- [x] Compare the first live list with the admin page
+- [x] Practice cancelling: clear the setting and confirm the helper is locked out. Then set a new key, and confirm the old one is refused.
+  Done, except that the old key itself was not tried: a random key of the right format was refused instead. The app stores one
+  hash, so to it the two are the same
+- [x] Start `feedback-mcp/README.md`: what it does, a diagram, the design choices and their trade-offs
+- **Surprises:**
+  - Reading live feedback would have copied it into the public session logs. The log hook leaves it out now.
+  - Render deployed the new frontend but skipped the backend, probably because the newest commit changed only the frontend. The
+    405 check caught it; `/health` did not. `/release` now warns about this and checks each service.
+  - The helper reads its key only when it starts. To test an old key, ask a session that is still running before closing it.
+- **done:** Claude lists real feedback, and cancelling the key locks it out. Both met 2026-12-29.
 - **Be able to explain:** what to do if the key leaked, and what the person who had it could and couldn't do.
 
 **First good stopping point to show in an interview.**
