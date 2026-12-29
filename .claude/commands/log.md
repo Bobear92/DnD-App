@@ -7,8 +7,13 @@ Fill in this session's log file in `docs/sessions/`. The `session-log` hook alre
 ## Find the file
 It's the `docs/sessions/YYYY-MM/DD/HHMM_<name>.md` whose frontmatter `session_id` matches this session (newest file on today's date if unsure). Read it first — the Turn log is your record of what happened.
 
+## If the frontmatter says `live_feedback: true`
+This session read real players' reports, and the log is public. Never quote, paraphrase or summarize a report, and never
+name a player, world, campaign or character, in any field or section. Write only about the work ("sorted the inbox",
+"fixed the date filter"), and keep the title neutral.
+
 ## What to write
-Edit ONLY these (never the Turn log, `session_id`, `turns`, `last_uuid`, `started`, `date`), plus `docs/sessions/TAGS.md` when a new tag is needed:
+Edit ONLY these (never the Turn log, `session_id`, `turns`, `last_uuid`, `live_feedback`, `started`, `date`), plus `docs/sessions/TAGS.md` when a new tag is needed:
 
 **Frontmatter**
 - `title:` — 3–8 words naming what the session was about (e.g. `Rune Knight bonus proficiencies`)

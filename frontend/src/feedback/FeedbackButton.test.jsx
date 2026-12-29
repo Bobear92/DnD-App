@@ -42,6 +42,12 @@ describe('FeedbackButton', () => {
     expect(screen.getByRole('button', { name: /bug/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('says that an AI reads the message', () => {
+    renderAt();
+    openDialog();
+    expect(screen.getByText(/An AI assistant helps sort feedback\. It reads your message, including any names in it\./)).toBeInTheDocument();
+  });
+
   it('sends the kind, message, ids and context of the page it was sent from', async () => {
     feedbackService.submit.mockResolvedValue({ id: 1, kind: 'suggestion' });
     renderAt('/campaigns/7/characters/42');

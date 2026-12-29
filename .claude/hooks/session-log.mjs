@@ -30,6 +30,9 @@
  *
  * The title also fills the `title:` frontmatter until /log writes a better one.
  *
+ * Live player feedback is never copied: from the turn a session first uses the live feedback server, prompts and replies
+ * are left out for the rest of it, and the file gets a neutral name (see LIVE_FEEDBACK_TOOL).
+ *
  * Fail-open: any error exits 0 silently. A logging bug must never block a turn.
  */
 import fs from 'node:fs';
@@ -45,6 +48,11 @@ const INDEX = path.join(SESSIONS, 'INDEX.md');
 const TURN_LOG_HEADING = '## Turn log';
 const PROMPT_MAX = 600;
 const REPLY_MAX = 900;
+// Tools of the server connected to the live site (docs/tickets/feedback-mcp.md). Its reports are players' own words and this
+// repository is public. The test copy's server is `feedback-local`, whose made-up reports are logged as usual.
+const LIVE_FEEDBACK_TOOL = /^mcp__feedback__/;
+const LIVE_FEEDBACK_TITLE = 'Live feedback session';
+const NOT_COPIED = '_(not copied: this session read live player feedback)_';
 const AREAS = ['character-system', 'campaign-tools', 'encyclopedia', 'backend', 'tooling'];
 
 // ---------- small helpers ----------
@@ -99,7 +107,7 @@ function parseLog(text) {
   return { fm, body: text.slice(m[0].length) };
 }
 
-const FM_ORDER = ['session_id', 'title', 'date', 'started', 'branch', 'area', 'tags', 'issues', 'summary', 'turns', 'stepped_in', 'last_uuid'];
+const FM_ORDER = ['session_id', 'title', 'date', 'started', 'branch', 'area', 'tags', 'issues', 'summary', 'turns', 'stepped_in', 'live_feedback', 'last_uuid'];
 
 function serializeLog(fm, body) {
   const keys = [...FM_ORDER.filter((k) => k in fm), ...Object.keys(fm).filter((k) => !FM_ORDER.includes(k))];
@@ -223,6 +231,9 @@ function blocks(entry) {
   return Array.isArray(c) ? c : [];
 }
 
+const usesLiveFeedback = (entry) => entry.type === 'assistant'
+  && blocks(entry).some((b) => b.type === 'tool_use' && LIVE_FEEDBACK_TOOL.test(b.name));
+
 const INTERRUPT_RE = /^\[Request interrupted by user/;
 
 /** Turn a raw user text into what Robert actually typed (strip IDE/system wrappers, render slash commands). */
@@ -249,9 +260,10 @@ function userKind(entry) {
 
 /**
  * Split the transcript AFTER lastUuid into turns. A turn starts at a prompt Robert typed and runs
- * until the next one. Returns [{ when, prompt, reply, files, commands, interrupted, lastUuid }].
+ * until the next one. Returns [{ when, prompt, reply, files, commands, interrupted, live, lastUuid }].
+ * `live`: this turn or an earlier one used the live feedback server, so its text must not be copied.
  */
-function newTurns(entries, lastUuid) {
+function newTurns(entries, lastUuid, alreadyLive = false) {
   let start = 0;
   if (lastUuid) {
     const i = entries.findIndex((e) => e.uuid === lastUuid);
@@ -259,11 +271,16 @@ function newTurns(entries, lastUuid) {
   }
   const turns = [];
   let cur = null;
+  let live = alreadyLive || entries.slice(0, start).some(usesLiveFeedback);
   for (const e of entries.slice(start)) {
+    if (usesLiveFeedback(e)) {
+      live = true;
+      if (cur) cur.live = true;
+    }
     const kind = userKind(e);
     if (kind === 'prompt') {
       const text = blocks(e).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-      cur = { when: e.timestamp ? new Date(e.timestamp) : new Date(), prompt: cleanPrompt(text), texts: [], tools: 0, files: new Set(), commands: 0, interrupted: false, lastUuid: e.uuid };
+      cur = { when: e.timestamp ? new Date(e.timestamp) : new Date(), prompt: cleanPrompt(text), texts: [], tools: 0, files: new Set(), commands: 0, interrupted: false, live, lastUuid: e.uuid };
       turns.push(cur);
       continue;
     }
@@ -301,10 +318,10 @@ function renderTurn(n, t) {
     `### ${n}. ${ymd(t.when)} ${hm(t.when)}${flag}`,
     '',
     '**Robert:**',
-    quote(truncate(t.prompt, PROMPT_MAX)),
+    quote(t.live ? NOT_COPIED : truncate(t.prompt, PROMPT_MAX)),
     '',
     '**Claude:**',
-    quote(truncate(t.reply, REPLY_MAX) || '_(no text reply)_'),
+    quote(t.live ? NOT_COPIED : truncate(t.reply, REPLY_MAX) || '_(no text reply)_'),
     ...(meta.length ? ['', meta.join(' · ')] : []),
     '',
   ].join('\n');
@@ -463,7 +480,8 @@ function onStop(input) {
   }
   const { fm, body } = parseLog(fs.readFileSync(file, 'utf8'));
 
-  const turns = newTurns(entries, fm.last_uuid);
+  const turns = newTurns(entries, fm.last_uuid, fm.live_feedback === 'true');
+  if (turns.some((t) => t.live)) fm.live_feedback = 'true';
   let newBody = body;
   if (turns.length) {
     if (!newBody.includes(TURN_LOG_HEADING)) newBody = `${newBody.trimEnd()}\n\n${TURN_LOG_HEADING}\n\n`;
@@ -477,7 +495,8 @@ function onStop(input) {
   const branch = currentBranch();
   if (branch) fm.branch = branch;
   // The session's own name (the tab title) names the file and, until /log writes one, the title.
-  const name = sessionTitle(entries);
+  // A generated title can describe what was read, so a live feedback session gets a fixed one.
+  const name = fm.live_feedback === 'true' ? LIVE_FEEDBACK_TITLE : sessionTitle(entries);
   if (name && !fm.title) fm.title = name;
   // The logs are committed to a public repository: personal information is removed here, not left to whoever ships.
   fs.writeFileSync(file, redact(serializeLog(fm, newBody.endsWith('\n') ? newBody : `${newBody}\n`)));
