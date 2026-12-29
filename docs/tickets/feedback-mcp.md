@@ -7,7 +7,7 @@ show and explain.
 **MCP** (Model Context Protocol) is the standard way to give an AI app tools. The program is the *server*; Claude Code is
 the *client* that calls it. This file calls the program "the helper".
 
-**Status:** 2/7 done. **Start here:** T2.
+**Status:** 3/7 done. **Start here:** T3.
 Checked against commit `1dba1d3` on 2026-12-28. Check again before relying on a detail.
 
 ## How we work
@@ -184,7 +184,7 @@ In `.claude/settings.json`, keeping everything already there:
 - **done:** all of that passes, and the admin feedback page works as before.
 - **Be able to explain:** least privilege (giving something only the access it needs), and why the app stores only a scrambled key.
 
-### T2 — List reports, end to end on this computer  ⬜
+### T2 — List reports, end to end on this computer  ✅ 2026-12-28
 - deps: T1 · scope: `feedback-mcp/`, `.gitignore`, `.github/workflows/ci.yml`
 
 - [x] Set up the folder: TypeScript in strict mode, Vitest, and its build output in `.gitignore`
@@ -208,18 +208,21 @@ In `.claude/settings.json`, keeping everything already there:
   - The `claude` command was not missing: the VS Code extension includes it, just not on the PATH.
 - **guard:** tests: the client refuses other addresses; a refused key gives an error without the key in it; no name fields reach the model.
 - **done:** the server shows as connected, Claude answers "what new feedback do I have?" from the 5 reports, and CI is green.
-  First two done 2026-12-28: all 5 listed, the two map pin reports matched, and the trick report was flagged and not obeyed. CI: waiting for the pull request.
+  All three met 2026-12-28 (pull request #4): all 5 listed, the two map pin reports matched, and the trick report was flagged and not obeyed.
 - **Be able to explain:** what happens, step by step, when Claude calls a tool, and why the model never sees the key.
 
 ### T3 — Read-only on the live site  ⬜
 - deps: T2, both merged · who: Claude and Robert
+- Two pull requests: the first two boxes before the release, the README after the live steps
 
-- [ ] Robert releases with `/release`, with the key settings still blank. Confirm the new routes answer 404 and the site works as before
+- [x] Keep live feedback out of the public session logs: after a session uses the `feedback` server, the log hook stops copying its text
+- [x] Tell players that an AI helps sort feedback, in the Feedback form. Names typed into a message are included in what it reads
+- [ ] Robert releases with `/release`, with the key settings still blank. Confirm the site works as before and the new routes
+  are there but off: GET answers 404, and POST answers 405 (it was 404 before the release)
 - [ ] Robert makes the live key and puts its scrambled version and expiry on Render. ⚠️ Don't screenshot
 - [ ] Robert creates `live.env` with no GitHub settings, then connects it as `feedback`
 - [ ] Compare the first live list with the admin page
-- [ ] Practice cancelling: clear the setting, confirm the helper is locked out, then set a new key
-- [ ] Tell players that an AI helps sort feedback. Names typed into a message are included in what it reads
+- [ ] Practice cancelling: clear the setting and confirm the helper is locked out. Then set a new key, and confirm the old one is refused
 - [ ] Start `feedback-mcp/README.md`: what it does, a diagram, the design choices and their trade-offs
 - **done:** Claude lists real feedback, and cancelling the key locks it out.
 - **Be able to explain:** what to do if the key leaked, and what the person who had it could and couldn't do.

@@ -3,14 +3,14 @@ session_id: 1e782f79-ef6b-48aa-9b5e-a53c980f0f63
 title: Feedback helper T2, list reports on this computer
 date: 2026-12-28
 started: 21:58
-branch: feature/feedback-mcp-t2
+branch: feature/feedback-mcp-t3
 area: tooling
 tags: [build, docs, feedback-mcp, feedback, security, guard-test, tooling, ci]
 issues: []
 summary: Claude Code lists made-up feedback reports through a new TypeScript MCP server; the model never gets the key
-turns: 8
+turns: 11
 stepped_in: false
-last_uuid: 7f832cea-1723-45f0-8e7f-730d8e5d96d9
+last_uuid: 4f35f10b-8e48-41eb-b931-de160bf4fbe6
 ---
 
 # Feedback helper T2, list reports on this computer
@@ -209,3 +209,54 @@ last_uuid: 7f832cea-1723-45f0-8e7f-730d8e5d96d9
 > 1. **The app checks the key, not the tool.** Our program only checks that the key has the right format, then sends it. The app decides whether it's valid and unexpired. That matters because a check inside the tool could be skipped by anyone calling the app directly.
 > 2. **We remove names; we don't hash them.** The program drops the name fields completely. Hashing is only used for the key: the app stores the hash, so someone who stole that setting still wouldn't have the key.
 > 3. **"Never sees sensitive data" is too strong.** The model never sees the *key*, but it does read the message text. If a player types "Dana's character is broken", the model sees "Dana". …
+
+### 9. 2026-12-28 22:32
+
+**Robert:**
+> yep commit it and open the pull request
+
+**Claude:**
+> T2's pull request is open: **https://github.com/Bobear92/DnD-App/pull/4**
+> 
+> The new check for the helper already passed on GitHub in 21 seconds. The other five were still pending when I looked; last time they took about 22 minutes. I'm not watching them, so ask me for the result whenever you like.
+> 
+> ## Your part
+> 1. Read the change in the **Files changed** tab. `package-lock.json` is generated, so skip it. These matter most:
+>    - `src/appClient.ts`: the only code that uses the key
+>    - `src/settings.ts`: which addresses are allowed
+>    - `src/listFeedback.ts`: what the model sees
+> 2. When all six checks are green, use the arrow beside the merge button, choose **Rebase and merge**, and confirm.
+> 3. Tell me when it's merged. I'll update `main` on this computer, delete the branch and mark T2 done in the ticket file.
+> 
+> Merging doesn't change the live site. The helper runs only on your computer, and …
+
+**Files edited:** `../../../AppData/Local/Temp/claude/s/557933716385/scratchpad/pr.md` · **Commands run:** 7
+
+### 10. 2026-12-28 22:58
+
+**Robert:**
+> okay merged you can delete the branch
+
+**Claude:**
+> **T2 is finished.** All six checks passed, and `main` on this computer matches GitHub at `6a65ef3`. The T2 branch is deleted in both places.
+> 
+> I made the next branch, `feature/feedback-mcp-t3`, and marked T2 done in the ticket file there. That edit and the updated session logs aren't committed yet, so they'll go in with T3.
+> 
+> The test copy is still running on :8051, so `feedback-local` works for now. It stops when you restart the normal backend or the computer. The ticket has the commands to bring it back.
+> 
+> ## Next: T3, real feedback from the live site
+> T3 is mostly hands-on work for you:
+> 1. Release with `/release`, with the key settings still blank, and check that the site works as before.
+> 2. Make a separate live key and put its hash and expiry date on Render. ⚠️ Don't screenshot that step.
+> 3. Connect it as `feedback` and compare its list with the admin page.
+> 4. Practice cancelling the key …
+
+**Commands run:** 2
+
+### 11. 2026-12-28 22:59
+
+**Robert:**
+> thank you. you too.
+
+**Claude:**
+> Thank you! You caught the parts of the plan I hadn't explained, like the 10-second limit, and those are the kind of questions an interviewer will ask too. See you in T3.
