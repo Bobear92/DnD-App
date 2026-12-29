@@ -35,7 +35,12 @@ git diff --stat LAST..origin/main -- backend/migrations/
 git diff LAST..origin/main -- backend/migrations/ | grep -nE "drop_|alter_column|UPDATE|DELETE|execute\("
 git diff --stat LAST..origin/main -- 'backend/seed_*.py' 'backend/backfill_*.py' 'backend/scripts/'
 git diff LAST..origin/main -- frontend/src | grep -nE "character_data|updateCharacter|toUpdatePayload" | head -40
+for s in backend frontend; do echo "$s: whole release $(git diff --name-only LAST..origin/main -- $s | wc -l), newest commit $(git diff --name-only origin/main^..origin/main -- $s | wc -l)"; done
 ```
+
+**Will Render deploy both services?** The last line counts changed files per service. "Whole release" 0 = nothing to deploy
+there. Whole release above 0 but **newest commit 0 = Render may skip that service** (v0.10.0's backend was skipped this way).
+Tell Robert in Step 4 that it will probably need a **Manual Deploy**.
 
 **Stop and discuss with Robert on any of:**
 - a destructive hit in a migration (`drop_`, `alter_column`, `UPDATE`, `DELETE`, `execute(`), or a `drop_column` and
@@ -81,7 +86,13 @@ touch is skipped on purpose, silently — a docs/tooling-only release deploys no
 
 ## Step 6 — Verify the live site from outside
 
-Wait for the new frontend bundle and a healthy backend:
+**First confirm that every service Step 2 counted as changed runs the new commit.** A healthy backend can still be the old
+one, and a new frontend says nothing about the backend. Pick something only the new backend does (a new route's status code, a
+new field) and check it before Step 5 and again now. If there is nothing to see from outside, ask Robert whether the service's
+Render **Events** page says "Deploy live" for the new commit. No deploy listed there 5 minutes after the `production` CI run
+passed → **Manual Deploy → Deploy latest commit** on that service.
+
+Then check the site:
 
 ```bash
 SITE=https://calledtothefire.com; API=https://api.calledtothefire.com
