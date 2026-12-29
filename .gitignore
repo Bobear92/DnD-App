@@ -10,6 +10,7 @@ backend/venv/
 node_modules/
 frontend/build/
 frontend/dist/
+feedback-mcp/dist/
 
 # Environment variables & secrets
 .env

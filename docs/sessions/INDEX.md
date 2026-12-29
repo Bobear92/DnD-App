@@ -9,7 +9,9 @@ To find every session on a subject, use the **Tags** index at the bottom, or gre
 
 | Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
 |---|---|---|---|---|---|---|---|---|
-| 2026-12-28 | 17:26 | [Feedback helper T1, limited key and read-only routes](2026-12/28/1726_t1.md) | backend | build, docs, feedback-mcp, feedback, security, guard-test |  | A limited key opens two read-only feedback routes and nothing else; off until its settings are filled in | 4 |  |
+| 2026-12-28 | 22:23 | [New feedback overview](2026-12/28/2223_new-feedback-overview.md) | — |  |  | What new feedback do I have? | 1 |  |
+| 2026-12-28 | 21:58 | [T2 session start](2026-12/28/2158_t2-session-start.md) | — |  |  | Lets start T2 | 8 |  |
+| 2026-12-28 | 17:26 | [Feedback helper T1, limited key and read-only routes](2026-12/28/1726_t1.md) | backend | build, docs, feedback-mcp, feedback, security, guard-test |  | A limited key opens two read-only feedback routes and nothing else; off until its settings are filled in | 8 |  |
 | 2026-12-28 | 14:57 | [Feedback helper T0, protect the public repo](2026-12/28/1457_t0-feedback-mcp-setup.md) | tooling | tooling, feedback-mcp, security, ai-workflow |  | GitHub issue limits and secret scanning on; Claude Code asks before pushes and gh, and cannot read the key folder | 15 |  |
 | 2026-12-28 | 13:57 | [Feedback MCP design review](2026-12/28/1357_feedback-mcp-design-review.md) | — |  |  | I created and added a feedback mcp md file into our tickets. This is the next thing we are working on. First before we d … | 9 |  |
 | 2026-12-27 | 18:24 | [T10 rehearsal as a player](2026-12/27/1824_t10.md) | campaign-tools | qa, bugfix, campaign-tools, visibility, worldbuilding-demo, deployment, e2e-sweep |  | Live rehearsal passed as a player; Player View now hides what is shared with no one; two timeline fixes | 15 | ⚠ |

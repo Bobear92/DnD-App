@@ -90,6 +90,22 @@ jobs:
           python seed_feats.py
           python report_feat_effects.py --check
 
+  feedback-mcp:
+    name: Feedback helper (types + build + tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: feedback-mcp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: feedback-mcp/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   responsive:
     # The responsive sweep (docs/systems/responsive.md, ticket T14): every route as the GM and the player on every
     # device class in e2e/routes.js WIDTHS (phone 360, phone-landscape, tablet, laptop, monitor), in all three browser
