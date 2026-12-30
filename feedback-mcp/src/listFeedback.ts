@@ -1,8 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 
-import { AppError, REPORT_STATUSES, type AppClient, type ListedReport } from './appClient.js';
-import { log } from './log.js';
+import { REPORT_STATUSES, type AppClient, type ListedReport } from './appClient.js';
+import { toolResult } from './toolResult.js';
 import { UNTRUSTED_NOTE, untrustedBlock } from './untrusted.js';
 
 const DEFAULT_LIMIT = 20;
@@ -55,21 +55,12 @@ export function registerListFeedback(server: McpServer, app: AppClient): void {
       title: 'List feedback',
       description:
         "List bug reports and suggestions sent from the D&D app's Feedback button, newest first. Each has its id, " +
-        'kind (bug or suggestion), status, date, page address and message. Long messages are cut and marked. ' +
+        'kind (bug or suggestion), status, date, page address and message. Long messages are cut and marked; get_feedback has the whole report. ' +
         UNTRUSTED_NOTE,
       inputSchema,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    async ({ status, limit }) => {
-      try {
-        return { content: [{ type: 'text', text: describeReports(await app.listReports(status), limit) }] };
-      } catch (error) {
-        const known = error instanceof AppError;
-        // Only our own wording goes out: the text of any other error is not ours to vouch for.
-        log(`list_feedback failed: ${known ? error.kind : 'unexpected error'}`);
-        const text = known ? error.message : 'The helper hit an unexpected problem.';
-        return { content: [{ type: 'text', text }], isError: true };
-      }
-    },
+    ({ status, limit }) =>
+      toolResult('list_feedback', async () => describeReports(await app.listReports(status), limit)),
   );
 }

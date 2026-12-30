@@ -49,6 +49,7 @@ nowhere else. Missing, wrong or expired key → the same 401. `FEEDBACK_KEY_HASH
 |--------|----------|---------------|
 | GET | /api/feedback-helper/reports?status=new\|seen\|done | Feedback key — newest first; `done` hidden unless `?status=done` |
 | GET | /api/feedback-helper/reports/{id} | Feedback key — one report, same shape as a list row |
+| POST | /api/feedback-helper/reports/{id}/seen | Feedback key — body `{issue_number}` and nothing else (422). `new` → `seen`, and "GitHub issue #N" is added on its own line at the end of `admin_note` (the same number twice adds nothing); a `done` report, or a note that would pass 5,000 characters → 409, unchanged. Returns `{id, status}`. The key's only write |
 
 `HelperReport` = `{id, kind, message, status, created_at, page (no query), app_version, screen_size, window_size, browser,
 failed_requests[], script_errors[], record_type, screenshot_count, names: {sender, world, campaign, character, record}}`. The

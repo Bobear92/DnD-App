@@ -16,6 +16,7 @@ const MESSAGES = {
   unreachable: 'Could not connect to the app. Check that it is running and that APP_URL is right.',
   refused: 'The app refused the feedback key. It may be wrong or expired; a new one may be needed.',
   off: "The app's feedback helper routes are off. FEEDBACK_KEY_HASH and FEEDBACK_KEY_EXPIRES may not be set there.",
+  missing: 'There is no feedback report with that id. It may have been deleted.',
   redirected: 'The app sent the request to another address. The helper does not follow it, to protect the key.',
   server: 'The app had an error of its own. Try again later.',
   unexpected: 'The app sent a reply the helper does not understand. The two may be different versions.',
@@ -44,9 +45,33 @@ const listedReport = z.object({
 });
 export type ListedReport = z.infer<typeof listedReport>;
 
+const optionalText = z.string().nullable();
+const fullReport = listedReport.extend({
+  app_version: optionalText,
+  screen_size: optionalText,
+  window_size: optionalText,
+  browser: optionalText,
+  failed_requests: z.array(
+    z.object({
+      method: optionalText,
+      path: optionalText,
+      status: z.number().int().nullable(),
+      code: optionalText,
+      at: optionalText,
+    }),
+  ),
+  script_errors: z.array(
+    z.object({ source: optionalText, message: optionalText, where: optionalText, at: optionalText }),
+  ),
+  record_type: optionalText,
+  screenshot_count: z.number().int(),
+});
+export type FullReport = z.infer<typeof fullReport>;
+
 export interface AppClient {
   /** Newest first. With no status: everything except `done`. */
   listReports(status?: ReportStatus): Promise<ListedReport[]>;
+  getReport(id: number): Promise<FullReport>;
 }
 
 function errorKindFor(status: number): AppErrorKind | null {
@@ -56,6 +81,15 @@ function errorKindFor(status: number): AppErrorKind | null {
   if (status === 404) return 'off';
   if (status >= 500) return 'server';
   return 'unexpected';
+}
+
+/** A 404 means the routes are off, unless the app says it is only this report that is missing. */
+function isMissingReport(body: string): boolean {
+  try {
+    return JSON.parse(body)?.detail === 'Feedback not found'; // backend/feedback/service.py
+  } catch {
+    return false;
+  }
 }
 
 export function createAppClient({ appUrl, feedbackKey }: Settings, timeoutMs = TIMEOUT_MS): AppClient {
@@ -69,6 +103,7 @@ export function createAppClient({ appUrl, feedbackKey }: Settings, timeoutMs = T
         signal,
       });
       const kind = errorKindFor(response.status);
+      if (kind === 'off') throw new AppError(isMissingReport(await response.text()) ? 'missing' : 'off');
       if (kind) {
         await response.body?.cancel();
         throw new AppError(kind);
@@ -89,6 +124,11 @@ export function createAppClient({ appUrl, feedbackKey }: Settings, timeoutMs = T
     async listReports(status) {
       const query = status ? `?status=${status}` : '';
       const result = z.array(listedReport).safeParse(await get(`/api/feedback-helper/reports${query}`));
+      if (!result.success) throw new AppError('unexpected');
+      return result.data;
+    },
+    async getReport(id) {
+      const result = fullReport.safeParse(await get(`/api/feedback-helper/reports/${id}`));
       if (!result.success) throw new AppError('unexpected');
       return result.data;
     },

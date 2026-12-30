@@ -45,7 +45,7 @@ describe('FeedbackButton', () => {
   it('says that an AI reads the message', () => {
     renderAt();
     openDialog();
-    expect(screen.getByText(/An AI assistant helps sort feedback\. It reads your message, including any names in it\./)).toBeInTheDocument();
+    expect(screen.getByText(/An AI assistant helps sort feedback\. It reads your message, including any names in it, and details such as the page, your browser and any errors\./)).toBeInTheDocument();
   });
 
   it('sends the kind, message, ids and context of the page it was sent from', async () => {

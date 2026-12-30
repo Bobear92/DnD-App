@@ -35,7 +35,7 @@ from shared.file_storage import FEEDBACK_IMAGE, delete_upload_folder, save_uploa
 
 from .models import Feedback
 from .schemas import (
-    MAX_SCREENSHOTS, FeedbackCreate, FeedbackUpdate, HelperFailedRequest, HelperNames, HelperReport, HelperScriptError,
+    MAX_MESSAGE, MAX_SCREENSHOTS, FeedbackCreate, FeedbackUpdate, HelperFailedRequest, HelperNames, HelperReport, HelperScriptError,
 )
 
 log = logging.getLogger(__name__)
@@ -161,6 +161,28 @@ def update_feedback(db: Session, feedback_id: int, data: FeedbackUpdate) -> Feed
         if field == "status" and value is None:
             continue
         setattr(report, field, value)
+    db.commit()
+    db.refresh(report)
+    return report
+
+
+def mark_seen(db: Session, feedback_id: int, issue_number: int) -> Feedback:
+    """The feedback helper's one write: `new` becomes `seen`, and the issue number goes on a line of its own at the end
+    of the admin's note. An archived ('done') report is refused unchanged; the same number twice adds nothing."""
+    # Locked, so two calls at once cannot each add a line to the same old note.
+    report = db.query(Feedback).filter(Feedback.id == feedback_id).with_for_update().first()
+    if report is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Feedback not found")
+    if report.status == "done":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This report is archived")
+    line = f"GitHub issue #{issue_number}"
+    note = report.admin_note or ""
+    if line not in note.splitlines():
+        note = f"{note}\n{line}" if note else line
+        if len(note) > MAX_MESSAGE:  # the admin page's own limit: past it the note could no longer be edited there
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The note on this report is full")
+        report.admin_note = note
+    report.status = "seen"
     db.commit()
     db.refresh(report)
     return report

@@ -192,3 +192,9 @@ render(
 - Assert against what is actually rendered (a true minus sign, CSS `capitalize`, read-only text)
 - Static-data tabs (e.g. `encyclopedia/data/skillsData.js` → `SkillsTab`) need no service mocks: render, click, and check
   the data array's length/integrity plus one detail panel
+
+## Running the backend suite faster
+
+`bash scripts/test-backend.sh` runs every backend test in 10 parts at once (`SHARDS=4` for fewer). Each part has its own
+database, `dnd_app_test_1` and up, created when missing. Plain `pytest` is unchanged and uses `dnd_app_test`. Do not start
+the script twice at once, and do not restart the backend while it runs: that stops every Python process.
