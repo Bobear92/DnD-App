@@ -18,7 +18,7 @@ import { captureContext } from './captureContext';
  *  server attach, and with what the feedback helper passes to the AI (feedback-mcp/). */
 export const DISCLOSURE =
   "Along with your message we send the page you're on, a copy of what's on screen, any recent errors, and any screenshots you add. "
-  + 'An AI assistant helps sort feedback. It reads your message, including any names in it.';
+  + 'An AI assistant helps sort feedback. It reads your message, including any names in it, and details such as the page, your browser and any errors.';
 
 const KINDS = [
   { value: 'bug', label: 'Bug', Icon: Bug, placeholder: 'What happened, and what did you expect to happen?' },

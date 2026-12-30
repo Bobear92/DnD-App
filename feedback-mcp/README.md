@@ -7,7 +7,7 @@ button in the app. With this server connected, I can ask "what new feedback do I
 MCP (Model Context Protocol) is a standard way to give an AI app tools. This program is the server, and Claude Code is the
 client that starts it and calls it.
 
-**Status:** read-only, and working against the live site. It has one tool, `list_feedback`. Creating GitHub issues, with my
+**Status:** read-only, and working against the live site. It has two tools, `list_feedback` and `get_feedback`. Creating GitHub issues, with my
 approval for each one, is next.
 
 ## How a request travels
@@ -43,7 +43,7 @@ So the limits are in code and in what the key can do, and they are meant to hold
 
 | Choice | Why | What it costs |
 | --- | --- | --- |
-| A limited key instead of an admin login | The key opens two read-only routes and nothing else, so a leak exposes reports but can't change anything | A second way to sign in, with its own code and tests |
+| A limited key instead of an admin login | The key opens three routes and nothing else: two read reports, and one marks a report as seen. A leak exposes reports, but can't delete or archive any | A second way to sign in, with its own code and tests |
 | The app stores the key's SHA-256 hash and an expiry date in its settings | Someone who reads the settings still doesn't have the key. No database table, and clearing a setting cancels the key | One key at a time, and cancelling needs a redeploy of about two minutes |
 | SHA-256, not a slow password hash | The key is 32 random bytes, so there is nothing to guess | Wrong for passwords that people choose |
 | Separate routes from the admin page | A mistake here can't weaken the admin login | Some overlap with the admin routes |
@@ -63,7 +63,7 @@ The program also refuses to start unless its address is this computer or the liv
   model has no tool here that changes anything. Claude Code's other tools are a separate risk, so in this repo it is set to
   ask me before any push or GitHub command.
 - **A leaked key could be used to read reports** until it is replaced or expires. That includes the name fields, which the app
-  sends and this program drops.
+  sends and this program drops. It could also mark new reports as seen and add issue numbers to their notes.
 
 ## Run it
 
@@ -98,7 +98,8 @@ no other route in the app.
 | --- | --- |
 | [`src/settings.ts`](src/settings.ts) | Reads the address and key, and refuses any other address |
 | [`src/appClient.ts`](src/appClient.ts) | The only code that uses the key |
-| [`src/listFeedback.ts`](src/listFeedback.ts) | The tool: its inputs, and what the model gets back |
+| [`src/listFeedback.ts`](src/listFeedback.ts), [`src/getFeedback.ts`](src/getFeedback.ts) | The tools: their inputs, and what the model gets back |
+| [`src/toolResult.ts`](src/toolResult.ts) | Turns a failure into fixed wording |
 | [`src/untrusted.ts`](src/untrusted.ts) | Labels text written by app users |
 | [`../backend/feedback/helper_key.py`](../backend/feedback/helper_key.py) | The app's side of the key check |
 

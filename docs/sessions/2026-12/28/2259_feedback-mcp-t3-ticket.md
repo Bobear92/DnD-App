@@ -3,14 +3,14 @@ session_id: 58ae0b92-643d-4589-9528-14165cd079cd
 title: Feedback helper T3, connected to the live site
 date: 2026-12-28
 started: 22:59
-branch: feature/feedback-mcp-t3-live
+branch: feature/feedback-mcp-t4
 area: tooling
 tags: [build, tooling, feedback-mcp, feedback, session-logs, security, guard-test, deployment]
 issues: []
 summary: Claude Code reads live feedback with a limited key; players are told, and the public logs leave it out
-turns: 20
+turns: 24
 stepped_in: true
-last_uuid: 94c00601-f579-48b3-beb2-9dd2e8c42ec9
+last_uuid: 172b2552-af5c-4f71-8d8a-d3ccb8eaa39e
 ---
 
 # Feedback helper T3, connected to the live site
@@ -478,3 +478,82 @@ last_uuid: 94c00601-f579-48b3-beb2-9dd2e8c42ec9
 > It doesn't change the app itself, so it won't need a rele …
 
 **Commands run:** 2
+
+### 21. 2026-12-29 18:02
+
+**Robert:**
+> yes mark and commit /ship-it
+
+**Claude:**
+> **T3 is marked done and committed, and its pull request is open:** https://github.com/Bobear92/DnD-App/pull/6
+> 
+> It's **not on `main` yet**. `/ship-it` normally merges straight into `main`, but this worklist says its tickets finish with a pull request, and that's what I'd asked you about. So I ran `/ship-it`'s checks and stopped before its merge step.
+> 
+> - **Tests:** all 4,554 frontend tests and the helper's 53 tests pass. The app itself didn't change, so there was nothing to try in the browser and nothing needs releasing.
+> - **Ticket:** it says that we tried a random key on the live site, not the actual old one.
+> - **Session logs:** both live feedback sessions are included, with "not copied" in place of every prompt and reply.
+> 
+> ## Your part
+> 1. In the pull request, open the **Files changed** tab and read `feedback-mcp/README.md`. Use **View file** (in the **…** menu) to check that the diagram …
+
+**Commands run:** 4
+
+### 22. 2026-12-29 23:04
+
+**Robert:**
+> okay merged, you can delete the branch
+
+**Claude:**
+> **T3 is finished.** Pull request #6 is merged, and I checked that `main` has exactly what was on the branch. I then deleted `feature/feedback-mcp-t3-live` here and on GitHub. Your local `main` is up to date at `98874ad`.
+> 
+> - **Checks on `main`:** GitHub was still running them on the merged commit when I looked. The previous commit's run passed.
+> - **Next branch:** I created `feature/feedback-mcp-t4` from the new `main`. It holds only this session's log updates, which haven't been committed; T4 itself hasn't started.
+> - **Release:** none needed, since the app itself didn't change.
+> 
+> ## Before T4
+> T3's last piece is being able to explain it. In your own words, a few sentences each:
+> 1. **The feedback key leaked. What do you do, and in what order?**
+> 2. **What could the person who had it do, and what couldn't they do?**
+> 
+> For the first one, think back to the cancelling practice you did in Render. …
+
+**Commands run:** 2
+
+### 23. 2026-12-29 23:06
+
+**Robert:**
+> Well if someone had a key they couldn't do much. The login role the key is for only has read access to feedback. So it cant delete or create any feedback and it has no admin fucntionality. If a key does get out in Render we first delete the hash or expiry env variable then redeploy. Then create a new key and update those fields within the local env files and the Render env variables.
+
+**Claude:**
+> You got the steps and their order right: **shut the old key off first, then make the new one**. You're also right that blanking either setting is enough. Two things to fix before an interview:
+> 
+> **1. "They couldn't do much" undersells it.** They couldn't change anything, but they could read every report players have sent:
+> - the message itself
+> - the sender's username, plus the world, campaign and character names
+> - the page they were on, their browser, and any errors
+> 
+> They'd get the number of screenshots, but not the images. That makes it a **privacy leak**, and interviewers will like hearing you say so without being asked.
+> 
+> **2. It isn't a login role.** The key isn't tied to a user account at all. It's a separate key that only two read-only routes accept, and the rest of the app ignores it. That's stronger than a role, because there's no account to log in to or give more access to by mista …
+
+**Commands run:** 1
+
+### 24. 2026-12-29 23:09
+
+**Robert:**
+> Well for the follow up question because the actual key only lives in a local env file on my computer. 
+> 
+> I'll start another session for T4
+
+**Claude:**
+> That's the right starting point: the real key is only on your computer. To finish the answer, say what that gets you:
+> 
+> > "If someone saw my Render settings, they'd only get the hash. The server hashes whatever key it's sent and compares the two, so sending the hash itself doesn't work. And they can't turn the hash back into the key, because the key is long and random, so guessing it isn't practical."
+> 
+> One caveat: this protects you if someone only *sees* the settings. Someone who could *change* them could put in the hash of their own key.
+> 
+> **T3 is done.** For T4, open a new session with:
+> 
+> > Start T4 in docs/tickets/feedback-mcp.md. Read the whole file first. The branch feature/feedback-mcp-t4 already exists. Show me your plan before doing anything.
+> 
+> That branch has this session's log updates, not yet committed, and they can go in with T4's first commit. T4 begins with you making a private …

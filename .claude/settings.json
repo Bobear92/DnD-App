@@ -5,6 +5,8 @@
     "ask": [
       "mcp__feedback__create_issue",
       "mcp__feedback-local__create_issue",
+      "mcp__feedback__mark_seen",
+      "mcp__feedback-local__mark_seen",
       "Read(~/dnd-prod-*.env)",
       "Bash(git push *)",
       "Bash(git -C * push *)",

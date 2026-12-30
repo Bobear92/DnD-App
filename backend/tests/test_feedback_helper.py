@@ -1,10 +1,11 @@
-"""The feedback helper's limited key and read-only routes (feedback/helper_key.py, helper_routes.py; feedback-mcp T1).
+"""The feedback helper's limited key and routes (feedback/helper_key.py, helper_routes.py; feedback-mcp T1, T4).
 
   - TestKey: the right key works; missing, wrong and expired keys are refused with one and the same reply.
   - TestSwitchedOff: blank or unreadable settings = 404 exactly like an unknown address, and never a failed startup.
   - TestKeyOpensNothingElse: the key against EVERY route in the app, in its own header and as a login token.
   - TestLoginsDoNotOpenIt: admin, GM and player logins are refused.
   - TestReports: list order + status filter, one report, 404s.
+  - TestMarkSeen: the one write: new -> seen, the note only grows, an archived report never changes.
   - TestWhatIsSent: the exact fields; nothing private; the browser-sent context is never passed through raw.
   - TestMakeKey: the script's key and settings work together.
 """
@@ -76,7 +77,7 @@ class TestKey:
     ], ids=["missing", "blank", "wrong", "one short", "one long", "the hash itself", "not ascii", "as a login token"])
     def test_other_keys_are_refused_on_every_helper_route(self, client, on, headers):
         routes = list(_routes(helper=True))
-        assert len(routes) >= 2
+        assert len(routes) >= 3
         for method, path, _ in routes:
             r = client.request(method, path, headers=headers)
             assert (r.status_code, r.json()) == (401, {"detail": "Feedback key refused"}), path
@@ -168,8 +169,9 @@ class TestKeyOpensNothingElse:
         extra = {r.path for r in app.routes if not isinstance(r, APIRoute)}
         assert extra <= {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json", "/uploads"}
 
-    def test_the_helper_can_only_read(self):
-        assert {m for m, _, _ in _routes(helper=True)} == {"GET"}
+    def test_marking_seen_is_the_only_write(self):
+        assert [(m, own) for m, _, own in _routes(helper=True) if m != "GET"] == [
+            ("POST", f"{REPORTS}/{{report_id}}/seen")]
 
 
 class TestLoginsDoNotOpenIt:
@@ -178,6 +180,8 @@ class TestLoginsDoNotOpenIt:
         for who in ("h_admin", "h_gm", "h_p"):
             for path in (REPORTS, f"{REPORTS}/{report_id}"):
                 assert client.get(path, headers=table[who]).status_code == 401, (who, path)
+            seen = client.post(f"{REPORTS}/{report_id}/seen", json={"issue_number": 1}, headers=table[who])
+            assert seen.status_code == 401, who
 
     def test_the_admin_page_works_as_before(self, client, on):
         h, _ = make_user(client)
@@ -205,6 +209,71 @@ class TestReports:
         assert client.get(REPORTS, params={"status": "bogus"}, headers=H_KEY).status_code == 422
         assert client.get(f"{REPORTS}/999999", headers=H_KEY).status_code == 404
         assert client.get(f"{REPORTS}/{10**12}", headers=H_KEY).status_code == 422
+
+
+@pytest.mark.usefixtures("on")
+class TestMarkSeen:
+    def _seen(self, client, report_id, body=None):
+        return client.post(f"{REPORTS}/{report_id}/seen", json=body or {"issue_number": 42}, headers=H_KEY)
+
+    def _row(self, report_id):
+        with _SessionLocal() as db:
+            row = db.get(Feedback, report_id)
+            return row.status, row.admin_note
+
+    @pytest.mark.parametrize("before, after", [
+        (None, "GitHub issue #42"), ("", "GitHub issue #42"),
+        ("Ask Sam first.", "Ask Sam first.\nGitHub issue #42"),
+        ("GitHub issue #421", "GitHub issue #421\nGitHub issue #42"),  # a longer number is another issue
+    ])
+    def test_new_becomes_seen_and_the_note_only_grows(self, client, before, after):
+        h, _ = make_user(client)
+        report_id, other = _sent(client, h), _sent(client, h)
+        _set(report_id, admin_note=before)
+        r = self._seen(client, report_id)
+        assert (r.status_code, r.json()) == (200, {"id": report_id, "status": "seen"})  # the note is not sent back
+        assert self._row(report_id) == ("seen", after)
+        assert self._row(other) == ("new", None)
+
+    def test_same_issue_twice_adds_nothing_and_another_issue_adds_a_line(self, client):
+        h, _ = make_user(client)
+        report_id = _sent(client, h)
+        for _ in range(2):
+            assert self._seen(client, report_id).status_code == 200
+        assert self._row(report_id) == ("seen", "GitHub issue #42")
+        assert self._seen(client, report_id, {"issue_number": 43}).status_code == 200
+        assert self._row(report_id) == ("seen", "GitHub issue #42\nGitHub issue #43")
+
+    def test_archived_report_is_refused_unchanged(self, client):
+        h, _ = make_user(client)
+        report_id = _sent(client, h)
+        _set(report_id, status="done", admin_note="Fixed")
+        assert self._seen(client, report_id).status_code == 409
+        assert self._row(report_id) == ("done", "Fixed")
+
+    def test_a_full_note_is_refused_unchanged(self, client):
+        h, _ = make_user(client)
+        report_id = _sent(client, h)
+        room = len("\nGitHub issue #42")
+        _set(report_id, admin_note="x" * (5001 - room))
+        assert self._seen(client, report_id).status_code == 409
+        assert self._row(report_id) == ("new", "x" * (5001 - room))
+        _set(report_id, admin_note="x" * (5000 - room))
+        assert self._seen(client, report_id).status_code == 200
+
+    @pytest.mark.parametrize("body", [
+        {"issue_number": 0}, {"issue_number": -1}, {"issue_number": 2**31}, {"issue_number": "42"},
+        {"issue_number": None}, {"other": 1}, {"issue_number": 42, "status": "done"},
+        {"issue_number": 42, "admin_note": "x"},
+    ])
+    def test_anything_but_an_issue_number_is_refused(self, client, body):
+        h, _ = make_user(client)
+        report_id = _sent(client, h)
+        assert self._seen(client, report_id, body).status_code == 422
+        assert self._row(report_id) == ("new", None)
+
+    def test_missing_report(self, client):
+        assert self._seen(client, 999999).status_code == 404
 
 
 @pytest.mark.usefixtures("on")

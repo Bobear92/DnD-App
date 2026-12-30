@@ -115,6 +115,20 @@ class HelperNames(BaseModel):
     record: Optional[str] = None
 
 
+class HelperSeen(BaseModel):
+    """All the helper may say when it marks a report seen. The app writes the note itself, so no text comes in."""
+    issue_number: int = Field(..., strict=True, ge=1, le=2**31 - 1)
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class HelperSeenResult(BaseModel):
+    id: int
+    status: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class HelperReport(BaseModel):
     id: int
     kind: str

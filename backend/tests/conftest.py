@@ -7,7 +7,25 @@ from dotenv import load_dotenv
 
 load_dotenv()  # load backend/.env for DATABASE_URL and SECRET_KEY
 _dev_url = os.environ.get("DATABASE_URL", "")
-os.environ["DATABASE_URL"] = _dev_url.replace("dnd_app_dev", "dnd_app_test")
+_test_url = _dev_url.replace("dnd_app_dev", "dnd_app_test")
+# scripts/test-backend.sh runs parts of the suite at once. Each part needs its own database, because the session fixture
+# below drops the whole schema.
+_shard, _, _shards = os.environ.get("TEST_DB_SHARD", "").partition("/")  # "3/10" = part 3 of 10
+if _shard:
+    from sqlalchemy import create_engine as _create_engine, text as _text
+    from sqlalchemy.engine import make_url
+    _url = make_url(_test_url)
+    assert _url.database == "dnd_app_test" and 1 <= int(_shard) <= int(_shards), "TEST_DB_SHARD must look like 3/10"
+    _name = f"dnd_app_test_{_shard}"
+    _server = _create_engine(_url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with _server.connect() as _conn:
+        if not _conn.scalar(_text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": _name}):
+            _conn.execute(_text(f'CREATE DATABASE "{_name}"'))
+    _server.dispose()
+    # Not waiting for the disk on each commit is safe for throwaway data.
+    _url = _url.set(database=_name).update_query_dict({"options": "-csynchronous_commit=off"})
+    _test_url = _url.render_as_string(hide_password=False)
+os.environ["DATABASE_URL"] = _test_url
 
 # Uploads made by tests go to a throwaway folder, never into backend/uploads (the dev files), and
 # always to local storage even if the shell has STORAGE_BACKEND=r2 set.
@@ -35,6 +53,12 @@ _SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_engine)
 # Tables with circular FKs that must be nullified before deletion/drop.
 # (None today: the calendar's current date, the one cycle, moved to campaigns in World vs campaign T4.)
 _CIRCULAR_FK_NULLIFIERS = []
+
+
+def pytest_collection_modifyitems(items):
+    """Part 3 of 10 runs every 10th test, starting from the third: together the parts run each test exactly once."""
+    if _shard:
+        items[:] = items[int(_shard) - 1::int(_shards)]
 
 
 @pytest.fixture(scope="session", autouse=True)

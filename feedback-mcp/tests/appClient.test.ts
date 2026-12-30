@@ -36,6 +36,29 @@ test('drops the names and every other field it does not list', async () => {
   expect(Object.keys(report!).sort()).toEqual(['created_at', 'id', 'kind', 'message', 'page', 'status']);
 });
 
+test('reads one report, without the names', async () => {
+  const paths: (string | undefined)[] = [];
+  const failed = { method: 'PUT', path: '/api/x', status: 500, code: null, at: 't1', body: 'extra' };
+  const url = await startFakeApp((request, response) => {
+    paths.push(request.url);
+    json(200, appReport({ failed_requests: [failed] }))(request, response);
+  });
+  const report = await client(url).getReport(7);
+  expect(paths).toEqual(['/api/feedback-helper/reports/7']);
+  expect(report).toMatchObject({ id: 7, browser: 'Sample browser', record_type: 'npc', screenshot_count: 0 });
+  expect(JSON.stringify(report)).not.toMatch(/Secret|names|extra/);
+});
+
+test.each([
+  [{ detail: 'Feedback not found' }, 'missing'],
+  [{ detail: 'Not Found' }, 'off'],
+  ['<html>', 'off'],
+  [null, 'off'],
+])('a 404 saying %j is "%s"', async (body, kind) => {
+  const url = await startFakeApp(json(404, body));
+  expect((await failure(client(url).getReport(7))).kind).toBe(kind);
+});
+
 test.each([
   [401, 'refused'],
   [404, 'off'],

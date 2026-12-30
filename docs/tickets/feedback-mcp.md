@@ -64,7 +64,7 @@ for code to copy. Version 2 docs: https://ts.sdk.modelcontextprotocol.io/v2/.
   browser, recent errors, the *type* of record on screen, and how many screenshots there are. They also send the names on
   the report (sender, world, campaign, character, record), which the helper needs for its privacy check.
 - **What they never send:** the copy of the record on screen (`snapshot.data`), the private note, user ids, screenshot links.
-- **Marking seen** can only move `new` to `seen`. The app adds "GitHub issue #42" to the end of the existing note itself,
+- **Marking seen** can only move `new` to `seen`, or add another issue number to a report already `seen`. The app adds "GitHub issue #42" to the end of the existing note itself,
   so nothing is overwritten. It cannot set `done`, edit other text or delete.
 
 ## The five tools
@@ -75,7 +75,7 @@ for code to copy. Version 2 docs: https://ts.sdk.modelcontextprotocol.io/v2/.
 | `get_feedback` | One report with its page details, errors, record type and screenshot count. No name fields | No | T4 |
 | `find_issues` | GitHub issues that may already cover it, open and closed, whatever their label | No | T4 |
 | `create_issue` | Creates one issue from one or more report ids, labeled `from-feedback` | **Yes: Robert approves** | T4 |
-| `mark_seen` | Marks reports `seen` and notes the issue number | Yes, small | T4 |
+| `mark_seen` | Marks reports `seen` and notes the issue number | **Yes: Robert approves** (decided 2026-12-29: a trick report could otherwise hide real ones) | T4 |
 
 Robert archives (`done`) and deletes reports in the app. No tool can.
 
@@ -93,7 +93,7 @@ Commit only `feedback-mcp/.env.example`, with blank values.
 With no GitHub settings, the GitHub and `mark_seen` tools do not exist. That is what makes T3 read-only.
 
 ## Safety rules (enforced in code, not only in instructions to Claude)
-1. **Robert approves every issue.** `create_issue` is on the `ask` list for both server names, and never on `allow`.
+1. **Robert approves every change.** `create_issue` and `mark_seen` are on the `ask` list for both server names, and never on `allow`.
 2. **No private details in issues.** Before creating one, the helper re-reads the source reports and refuses if the title or
    body contains a name stored on them. The error says what *kind* of name was found, never the name itself. There is no
    override: reword it, or Robert writes the issue by hand.
@@ -240,11 +240,15 @@ In `.claude/settings.json`, keeping everything already there:
 - deps: T3 · scope: `feedback-mcp/`, `backend/feedback/`
 
 - [ ] Robert makes a private practice repo and a token that works only there, then fills in `local.env`
-- [ ] Add `get_feedback` and `find_issues`. Handle several pages of results, and leave out pull requests, which GitHub includes in its issue list
+- Three pull requests: the app route and `get_feedback`; GitHub settings and `find_issues`; `create_issue` and `mark_seen`
+- [x] Add `get_feedback`
+- [ ] Add `find_issues`. Handle several pages of results, and leave out pull requests, which GitHub includes in its issue list
 - [ ] Add `create_issue` with the privacy check. The repo comes from the settings, never from the model
 - [ ] Prevent double issues: store the report ids in a hidden comment in the issue body. Before creating, list **all** issues
   and refuse if **any** of the reports already has one. Use the list, not GitHub search, which can lag
-- [ ] Add the "seen" route in the app and the `mark_seen` tool
+- [x] Add the "seen" route in the app
+- [ ] Add the `mark_seen` tool. It checks that the issue exists
+- [ ] Refuse hidden comments and @mentions in a draft, and create one issue at a time
 - [ ] Confirm the approval prompt appears, and that Robert can read the whole title and body before approving
 - [ ] Run the security-reviewer agent on the change
 - [ ] Practice the full flow locally. Then release, and make a token for the real repo in `live.env`
