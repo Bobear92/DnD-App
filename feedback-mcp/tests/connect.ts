@@ -2,6 +2,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { onTestFinished } from 'vitest';
 
 import type { AppClient } from '../src/appClient.js';
+import type { GithubClient } from '../src/githubClient.js';
 import { createServer } from '../src/server.js';
 
 const unexpectedCall = async () => {
@@ -9,10 +10,10 @@ const unexpectedCall = async () => {
 };
 
 /** A client connected to our server, closed when the test ends. Give only the app calls the test needs. */
-export async function connectTo(app: Partial<AppClient>) {
+export async function connectTo(app: Partial<AppClient>, github?: GithubClient) {
   const client = new Client({ name: 'test', version: '1.0.0' });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createServer({ listReports: unexpectedCall, getReport: unexpectedCall, ...app }).connect(serverSide);
+  await createServer({ listReports: unexpectedCall, getReport: unexpectedCall, ...app }, github).connect(serverSide);
   await client.connect(clientSide);
   onTestFinished(() => client.close());
 

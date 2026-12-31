@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { LIVE_APP_URL, readSettings } from '../src/settings.js';
-import { KEY } from './fakeApp.js';
+import { KEY, TOKEN } from './fakeApp.js';
 
 const read = (APP_URL?: string, APP_FEEDBACK_KEY: string | undefined = KEY) =>
   readSettings({ APP_URL, APP_FEEDBACK_KEY });
@@ -12,7 +12,7 @@ test.each([
   [' http://127.0.0.1:8051 ', 'http://127.0.0.1:8051'],
   [LIVE_APP_URL, LIVE_APP_URL],
 ])('accepts %s', (given, used) => {
-  expect(read(given)).toEqual({ appUrl: used, feedbackKey: KEY });
+  expect(read(given)).toEqual({ appUrl: used, feedbackKey: KEY, github: undefined });
 });
 
 test.each([
@@ -47,3 +47,35 @@ test('a badly formed value is never repeated in the error', () => {
     expect(attempt).not.toThrow(/kkk/);
   }
 });
+
+const readGithub = (GITHUB_REPO?: string, GITHUB_TOKEN?: string, APP_URL = 'http://localhost:8051') =>
+  readSettings({ APP_URL, APP_FEEDBACK_KEY: KEY, GITHUB_REPO, GITHUB_TOKEN }).github;
+
+test('GitHub is off when both settings are blank', () => {
+  expect(readGithub()).toBeUndefined();
+  expect(readGithub('', ' ')).toBeUndefined();
+});
+
+test('with a test copy the repo must be private; with the live site it need not be', () => {
+  expect(readGithub('someone/practice.repo', TOKEN)).toEqual({ repo: 'someone/practice.repo', token: TOKEN, mustBePrivate: true });
+  expect(readGithub('someone/practice', TOKEN, LIVE_APP_URL)?.mustBePrivate).toBe(false);
+});
+
+test('one GitHub setting without the other is refused', () => {
+  expect(() => readGithub('someone/practice')).toThrow('GITHUB_TOKEN is blank');
+  expect(() => readGithub('', TOKEN)).toThrow('GITHUB_REPO is blank');
+});
+
+test.each(['practice', 'https://github.com/a/b', 'a/b/c', 'a/..', '../b', 'a/b?x=1', 'a/b#c', 'a b/c', TOKEN])(
+  'refuses the repo %j without repeating it',
+  (repo) => {
+    expect(() => readGithub(repo, TOKEN)).toThrow(/^GITHUB_REPO must look like owner\/name$/);
+  },
+);
+
+test.each(['ghp_abcdefghijklmnopqrstuvwxyz0123456789', `${TOKEN} x`, `"${TOKEN}"`, 'nonsense'])(
+  'refuses a token of another kind without repeating it',
+  (token) => {
+    expect(() => readGithub('a/b', token)).toThrow(/^GITHUB_TOKEN must be a fine-grained token, which starts with github_pat_$/);
+  },
+);

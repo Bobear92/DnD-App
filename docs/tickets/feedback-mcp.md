@@ -239,10 +239,10 @@ In `.claude/settings.json`, keeping everything already there:
 ### T4 — Find and create issues  ⬜
 - deps: T3 · scope: `feedback-mcp/`, `backend/feedback/`
 
-- [ ] Robert makes a private practice repo and a token that works only there, then fills in `local.env`
+- [x] Robert makes a private practice repo and a token that works only there, then fills in `local.env`
 - Three pull requests: the app route and `get_feedback`; GitHub settings and `find_issues`; `create_issue` and `mark_seen`
 - [x] Add `get_feedback`
-- [ ] Add `find_issues`. Handle several pages of results, and leave out pull requests, which GitHub includes in its issue list
+- [x] Add `find_issues`. Handle several pages of results, and leave out pull requests, which GitHub includes in its issue list
 - [ ] Add `create_issue` with the privacy check. The repo comes from the settings, never from the model
 - [ ] Prevent double issues: store the report ids in a hidden comment in the issue body. Before creating, list **all** issues
   and refuse if **any** of the reports already has one. Use the list, not GitHub search, which can lag

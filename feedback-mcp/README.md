@@ -7,7 +7,8 @@ button in the app. With this server connected, I can ask "what new feedback do I
 MCP (Model Context Protocol) is a standard way to give an AI app tools. This program is the server, and Claude Code is the
 client that starts it and calls it.
 
-**Status:** read-only, and working against the live site. It has two tools, `list_feedback` and `get_feedback`. Creating GitHub issues, with my
+**Status:** read-only, and working against the live site. It has three tools: `list_feedback` and `get_feedback` read reports, and
+`find_issues` looks for GitHub issues that may already cover one. The live site has only the first two so far. Creating GitHub issues, with my
 approval for each one, is next.
 
 ## How a request travels
@@ -50,6 +51,9 @@ So the limits are in code and in what the key can do, and they are meant to hold
 | stdio: Claude Code starts the program itself | The helper is not a service on the internet | It works only on a computer that has it set up |
 | Only listed fields go to the model | A field added to the app later can't reach the model by accident | A useful new field has to be added here too |
 | Fixed error messages | Node's own errors can repeat a header value, which would show the key to the model | Less detail when something goes wrong |
+| `find_issues` downloads every issue and matches words here, instead of using GitHub's search | Nothing from a report is sent to GitHub, and an issue created a second ago is found | It matches words, not meaning, and stops with an error past 5,000 issues |
+| With a test copy of the app, only a private repo is accepted | Practice can't end up in the public repo | One extra request each time |
+| Only GitHub's newer tokens (`github_pat_`) are accepted | They can be limited to one repo and to issues; the older ones open everything | The program can't see what a token covers, so that still has to be set up right |
 | Redirects are refused | Following one could send the key to another address | A changed address needs a code change |
 
 The program also refuses to start unless its address is this computer or the live site, and it gives up on a request after
@@ -72,7 +76,8 @@ You need Node 24 or newer, and a running copy of the app's backend.
 1. Build it: `npm ci`, then `npm run build`.
 2. Make a key with `backend/make_feedback_key.py`. It prints the key once, with the two settings for the backend,
    `FEEDBACK_KEY_HASH` and `FEEDBACK_KEY_EXPIRES`.
-3. Copy [`.env.example`](.env.example) to a file **outside the repo** and fill in the address and the key.
+3. Copy [`.env.example`](.env.example) to a file **outside the repo** and fill in the address and the key. The two GitHub
+   settings are optional: without them, `find_issues` does not exist.
 4. Connect it to Claude Code, using full paths:
 
    ```bash
@@ -98,9 +103,11 @@ no other route in the app.
 | --- | --- |
 | [`src/settings.ts`](src/settings.ts) | Reads the address and key, and refuses any other address |
 | [`src/appClient.ts`](src/appClient.ts) | The only code that uses the key |
-| [`src/listFeedback.ts`](src/listFeedback.ts), [`src/getFeedback.ts`](src/getFeedback.ts) | The tools: their inputs, and what the model gets back |
+| [`src/githubClient.ts`](src/githubClient.ts) | The only code that uses the GitHub token |
+| [`src/http.ts`](src/http.ts) | The one place a request is sent: time limit, no redirects |
+| [`src/listFeedback.ts`](src/listFeedback.ts), [`src/getFeedback.ts`](src/getFeedback.ts), [`src/findIssues.ts`](src/findIssues.ts) | The tools: their inputs, and what the model gets back |
 | [`src/toolResult.ts`](src/toolResult.ts) | Turns a failure into fixed wording |
-| [`src/untrusted.ts`](src/untrusted.ts) | Labels text written by app users |
+| [`src/untrusted.ts`](src/untrusted.ts) | Labels text written by other people |
 | [`../backend/feedback/helper_key.py`](../backend/feedback/helper_key.py) | The app's side of the key check |
 
 The full plan, with what is still to come, is in [`docs/tickets/feedback-mcp.md`](../docs/tickets/feedback-mcp.md).

@@ -1,9 +1,9 @@
 // The only code that talks to the app, and the only code that uses the key.
 //
-// Every failure becomes an AppError with fixed wording. Node's own errors are never passed on: they can repeat what was
-// sent, and an error's text goes to the model. `kind` is for deciding what is safe to retry (ticket T5).
+// Every failure becomes an AppError with fixed wording, because an error's text goes to the model. `kind` is for deciding what is safe to retry (ticket T5).
 import * as z from 'zod';
 
+import { get, KnownError, parseJson } from './http.js';
 import type { Settings } from './settings.js';
 
 const TIMEOUT_MS = 10_000;
@@ -24,13 +24,11 @@ const MESSAGES = {
 
 export type AppErrorKind = keyof typeof MESSAGES;
 
-export class AppError extends Error {
+export class AppError extends KnownError {
   override name = 'AppError';
-  readonly kind: AppErrorKind;
 
   constructor(kind: AppErrorKind) {
-    super(MESSAGES[kind]);
-    this.kind = kind;
+    super(kind, MESSAGES[kind]);
   }
 }
 
@@ -83,52 +81,31 @@ function errorKindFor(status: number): AppErrorKind | null {
   return 'unexpected';
 }
 
-/** A 404 means the routes are off, unless the app says it is only this report that is missing. */
-function isMissingReport(body: string): boolean {
-  try {
-    return JSON.parse(body)?.detail === 'Feedback not found'; // backend/feedback/service.py
-  } catch {
-    return false;
-  }
-}
+// A 404 means the routes are off, unless the app says it is only this report that is missing (backend/feedback/service.py).
+const missingReport = z.object({ detail: z.literal('Feedback not found') });
 
-export function createAppClient({ appUrl, feedbackKey }: Settings, timeoutMs = TIMEOUT_MS): AppClient {
-  async function get(path: string): Promise<unknown> {
-    const signal = AbortSignal.timeout(timeoutMs); // covers reading the reply, not only waiting for it to start
-    let text: string;
-    try {
-      const response = await fetch(appUrl + path, {
-        headers: { 'X-Feedback-Key': feedbackKey },
-        redirect: 'manual', // following one would send the key to wherever it points
-        signal,
-      });
-      const kind = errorKindFor(response.status);
-      if (kind === 'off') throw new AppError(isMissingReport(await response.text()) ? 'missing' : 'off');
-      if (kind) {
-        await response.body?.cancel();
-        throw new AppError(kind);
-      }
-      text = await response.text();
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      throw new AppError(signal.aborted ? 'timeout' : 'unreachable');
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new AppError('unexpected');
-    }
+export function createAppClient(
+  { appUrl, feedbackKey }: Pick<Settings, 'appUrl' | 'feedbackKey'>,
+  timeoutMs = TIMEOUT_MS,
+): AppClient {
+  async function read(path: string): Promise<unknown> {
+    const reply = await get(appUrl + path, { 'X-Feedback-Key': feedbackKey }, timeoutMs);
+    if (typeof reply === 'string') throw new AppError(reply);
+    const kind = errorKindFor(reply.status);
+    if (kind === 'off' && missingReport.safeParse(parseJson(reply.text)).success) throw new AppError('missing');
+    if (kind) throw new AppError(kind);
+    return parseJson(reply.text);
   }
 
   return {
     async listReports(status) {
       const query = status ? `?status=${status}` : '';
-      const result = z.array(listedReport).safeParse(await get(`/api/feedback-helper/reports${query}`));
+      const result = z.array(listedReport).safeParse(await read(`/api/feedback-helper/reports${query}`));
       if (!result.success) throw new AppError('unexpected');
       return result.data;
     },
     async getReport(id) {
-      const result = fullReport.safeParse(await get(`/api/feedback-helper/reports/${id}`));
+      const result = fullReport.safeParse(await read(`/api/feedback-helper/reports/${id}`));
       if (!result.success) throw new AppError('unexpected');
       return result.data;
     },
