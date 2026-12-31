@@ -122,3 +122,49 @@ test.each([[{ issues: [] }], [[{ number: 'one' }]]])('refuses a list of the wron
   const { url } = await fakeGithub(json(200, body));
   expect((await failure(client(url).listIssues())).kind).toBe('unexpected');
 });
+
+const draft = { title: 'Pins move', body: 'On zoom', label: 'from-feedback' };
+
+test('creates an issue in the repo from the settings', async () => {
+  const sent: string[] = [];
+  const { url } = await fakeGithub(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    sent.push(`${request.method} ${request.url} ${body}`);
+    json(201, issue(9, { labels: [{ name: 'from-feedback' }] }))(request, response);
+  });
+  expect(await client(url).createIssue(draft)).toEqual({ number: 9, labels: ['from-feedback'] });
+  expect(sent).toEqual([
+    `POST /repos/${REPO}/issues {"title":"Pins move","body":"On zoom","labels":["from-feedback"]}`,
+  ]);
+});
+
+test('with a test copy of the app, nothing is created in a public repo', async () => {
+  const { url, requests } = await fakeGithub(json(201, issue(9)), { private: false });
+  expect((await failure(client(url).createIssue(draft))).kind).toBe('notPrivate');
+  expect((await failure(client(url).checkIssue(9))).kind).toBe('notPrivate');
+  expect(requests.map((r) => r.method)).toEqual(['GET', 'GET']);
+});
+
+test('says so, and does not try again, when it is not clear whether the issue was created', async () => {
+  const replies: RequestListener[] = [() => {}, json(502, {}), json(201, { odd: true }), (r) => void r.socket.destroy()];
+  for (const reply of replies) {
+    const { url, requests } = await fakeGithub(reply);
+    expect((await failure(client(url, true, 200).createIssue(draft))).kind).toBe('unclear');
+    expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+  }
+});
+
+test('a clear refusal keeps its own reason', async () => {
+  const { url } = await fakeGithub(json(403, {}));
+  expect((await failure(client(url).createIssue(draft))).kind).toBe('forbidden');
+});
+
+test('checks that an issue exists, and a pull request does not count', async () => {
+  const check = async (reply: RequestListener) => client((await fakeGithub(reply)).url).checkIssue(9);
+  await check(json(200, issue(9)));
+  for (const reply of [json(404, {}), json(410, {}), json(200, issue(9, { pull_request: { url: 'x' } }))]) {
+    expect((await failure(check(reply))).kind).toBe('noIssue');
+  }
+  expect((await failure(check(json(401, {})))).kind).toBe('refused');
+});

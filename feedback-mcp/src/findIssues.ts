@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 
 import type { GithubClient, Issue } from './githubClient.js';
+import { linkedReports, withoutReportLinks } from './reportLinks.js';
 import { toolResult } from './toolResult.js';
 import { UNTRUSTED_ISSUE_NOTE, untrustedBlock } from './untrusted.js';
 
@@ -35,7 +36,7 @@ export function rankIssues(issues: Issue[], words: string[]): Issue[] {
   return issues
     .map((issue) => {
       const title = splitWords(issue.title);
-      const all = [...title, ...splitWords(issue.body)];
+      const all = [...title, ...splitWords(withoutReportLinks(issue.body))];
       const count = (found: string[]) => wanted.filter((w) => found.some((f) => matches(w, f))).length;
       return { issue, inAll: count(all), inTitle: count(title) };
     })
@@ -44,7 +45,8 @@ export function rankIssues(issues: Issue[], words: string[]): Issue[] {
     .map(({ issue }) => issue);
 }
 
-function describeIssue({ number, title, state, created_at, labels, body }: Issue, repo: string): string {
+function describeIssue({ number, title, state, created_at, labels, body: raw }: Issue, repo: string): string {
+  const body = withoutReportLinks(raw);
   const cut = body.length > MAX_BODY;
   const fields = {
     number,
@@ -53,6 +55,7 @@ function describeIssue({ number, title, state, created_at, labels, body }: Issue
     labels,
     created_at,
     url: `https://github.com/${repo}/issues/${number}`,
+    feedback_reports: linkedReports(raw),
     body: cut ? body.slice(0, MAX_BODY) : body,
     ...(cut && { body_cut: `first ${MAX_BODY} of ${body.length} characters` }),
   };
