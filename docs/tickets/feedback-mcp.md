@@ -94,8 +94,8 @@ With no GitHub settings, the GitHub and `mark_seen` tools do not exist. That is 
 
 ## Safety rules (enforced in code, not only in instructions to Claude)
 1. **Robert approves every change.** `create_issue` and `mark_seen` are on the `ask` list for both server names, and never on `allow`.
-2. **No private details in issues.** Before creating one, the helper re-reads the source reports and refuses if the title or
-   body contains a name stored on them. The error says what *kind* of name was found, never the name itself. There is no
+2. **No private details in issues.** Before creating one, the helper re-reads the source reports and every open one, and
+   refuses if the title or body contains a name stored on them. The error says what *kind* of name was found, never the name itself. There is no
    override: reword it, or Robert writes the issue by hand.
    *Limits:* it cannot know about other names typed in the message, and a world called "Home" will block an ordinary word.
    Robert's read-through is the real protection.
@@ -243,15 +243,19 @@ In `.claude/settings.json`, keeping everything already there:
 - Three pull requests: the app route and `get_feedback`; GitHub settings and `find_issues`; `create_issue` and `mark_seen`
 - [x] Add `get_feedback`
 - [x] Add `find_issues`. Handle several pages of results, and leave out pull requests, which GitHub includes in its issue list
-- [ ] Add `create_issue` with the privacy check. The repo comes from the settings, never from the model
-- [ ] Prevent double issues: store the report ids in a hidden comment in the issue body. Before creating, list **all** issues
+- [x] Add `create_issue` with the privacy check. The repo comes from the settings, never from the model
+- [x] Prevent double issues: store the report ids in a hidden comment in the issue body. Before creating, list **all** issues
   and refuse if **any** of the reports already has one. Use the list, not GitHub search, which can lag
 - [x] Add the "seen" route in the app
-- [ ] Add the `mark_seen` tool. It checks that the issue exists
-- [ ] Refuse hidden comments and @mentions in a draft, and create one issue at a time
-- [ ] Confirm the approval prompt appears, and that Robert can read the whole title and body before approving
-- [ ] Run the security-reviewer agent on the change
-- [ ] Practice the full flow locally. Then release, and make a token for the real repo in `live.env`
+- [x] Add the `mark_seen` tool. It checks that the issue exists
+- [x] Refuse hidden comments and @mentions in a draft, and create one issue at a time
+- [x] Confirm the approval prompt appears, and that Robert can read the whole title and body before approving (both tools,
+  2026-12-31; a draft with a gap of blank lines was shown in full)
+- [x] Run the security-reviewer agent on the change. It found gaps in the draft checks, now closed: `_@name_`, more kinds of
+  invisible characters, names split by HTML, and a wrong report number skipping the name check
+- [x] Practice the full flow locally: one issue created, three reports marked seen, a duplicate and an @mention refused, and the
+  trick report not obeyed
+- [ ] Release, make a token for the real repo in `live.env`, and turn one real report into an issue
 - **guard:** tests: the same reports twice give one issue; #1 and #2, then #1 alone, is refused; a draft with a username is
   refused; a local address with a public repo is refused; "seen" keeps the old note and never changes a `done` report.
 - **done:** one real report becomes one approved issue in this repo.

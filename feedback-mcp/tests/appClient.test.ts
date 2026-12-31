@@ -49,6 +49,39 @@ test('reads one report, without the names', async () => {
   expect(JSON.stringify(report)).not.toMatch(/Secret|names|extra/);
 });
 
+test('gives the names by kind, new kinds included, and fails when there are none', async () => {
+  const names = { sender: 'Sam', world: null, guild: 'New kind' };
+  expect(await client(await startFakeApp(json(200, appReport({ names })))).getReportNames(7)).toEqual({ id: 7, names });
+  expect(await client(await startFakeApp(json(200, [appReport({ names })]))).listReportNames()).toEqual([{ id: 7, names }]);
+  for (const bad of [undefined, {}, { sender: null }, 'Sam']) {
+    const url = await startFakeApp(json(200, appReport({ names: bad })));
+    expect((await failure(client(url).getReportNames(7))).kind).toBe('unexpected');
+    const list = await startFakeApp(json(200, [appReport(), appReport({ names: bad })]));
+    expect((await failure(client(list).listReportNames())).kind).toBe('unexpected');
+  }
+});
+
+test('marks a report seen with only the issue number', async () => {
+  const requests: string[] = [];
+  const url = await startFakeApp(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    requests.push(`${request.method} ${request.url} ${request.headers['content-type']} ${body}`);
+    json(200, { id: 7, status: 'seen' })(request, response);
+  });
+  await client(url).markSeen(7, 42);
+  expect(requests).toEqual(['POST /api/feedback-helper/reports/7/seen application/json {"issue_number":42}']);
+});
+
+test.each([
+  [404, 'Feedback not found', 'missing'],
+  [409, 'This report is archived', 'archived'],
+  [409, 'The note on this report is full', 'noteFull'],
+])('marking seen: a %i saying %j is "%s"', async (status, detail, kind) => {
+  const url = await startFakeApp(json(status, { detail }));
+  expect((await failure(client(url).markSeen(7, 42))).kind).toBe(kind);
+});
+
 test.each([
   [{ detail: 'Feedback not found' }, 'missing'],
   [{ detail: 'Not Found' }, 'off'],

@@ -2,10 +2,9 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 
 import type { AppClient, FullReport } from './appClient.js';
+import { MAX_ID } from './reportIds.js';
 import { toolResult } from './toolResult.js';
 import { UNTRUSTED_NOTE, untrustedBlock } from './untrusted.js';
-
-const MAX_ID = 2 ** 31 - 1; // the app's id type
 
 const inputSchema = z.object({
   id: z.number().int().min(1).max(MAX_ID).describe('The report id, from list_feedback.'),

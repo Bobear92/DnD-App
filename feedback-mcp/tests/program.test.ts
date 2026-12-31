@@ -56,7 +56,7 @@ test('standard output carries only MCP messages, even when a call fails', async 
   expect(output.stdout + output.stderr).not.toContain(KEY);
 });
 
-test('the GitHub tool is there only when its settings are, and the token is never shown', async () => {
+test('the GitHub tools are there only when their settings are, and the token is never shown', async () => {
   const tools = async (github: Record<string, string>) => {
     const client = new Client({ name: 'test', version: '1.0.0' });
     const env = { APP_URL: 'http://localhost:8051', APP_FEEDBACK_KEY: KEY, ...github };
@@ -68,7 +68,7 @@ test('the GitHub tool is there only when its settings are, and the token is neve
   };
   expect((await tools({})).map((t) => t.name)).toEqual(['list_feedback', 'get_feedback']);
   const withGithub = await tools({ GITHUB_REPO: 'someone/practice', GITHUB_TOKEN: TOKEN });
-  expect(withGithub.map((t) => t.name)).toEqual(['list_feedback', 'get_feedback', 'find_issues']);
+  expect(withGithub.map((t) => t.name)).toEqual(['list_feedback', 'get_feedback', 'find_issues', 'create_issue', 'mark_seen']);
   expect(JSON.stringify(withGithub)).not.toContain(TOKEN);
 });
 

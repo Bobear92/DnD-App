@@ -1,4 +1,4 @@
-// One GET request with a time limit, shared by the app and GitHub clients. Both send a secret in a header, so neither may
+// One request with a time limit, shared by the app and GitHub clients. Both send a secret in a header, so neither may
 // follow a redirect or pass on Node's own error, which can repeat a header.
 
 /** A failure we wrote the words for. Only these messages may reach the model. */
@@ -18,15 +18,21 @@ export interface Reply {
   text: string;
 }
 
-/** The reply, whatever its status, or why there was none. */
-export async function get(
+/** The reply, whatever its status, or why there was none. A GET, or a POST when there is something to send. */
+export async function send(
   url: string,
   headers: Record<string, string>,
   timeoutMs: number,
+  toSend?: object,
 ): Promise<Reply | 'timeout' | 'unreachable'> {
   const signal = AbortSignal.timeout(timeoutMs); // covers reading the reply, not only waiting for it to start
   try {
-    const response = await fetch(url, { headers, redirect: 'manual', signal });
+    const response = await fetch(url, {
+      headers: toSend ? { ...headers, 'Content-Type': 'application/json' } : headers,
+      redirect: 'manual',
+      signal,
+      ...(toSend && { method: 'POST', body: JSON.stringify(toSend) }),
+    });
     return { status: response.status, headers: response.headers, text: await response.text() };
   } catch {
     return signal.aborted ? 'timeout' : 'unreachable';
