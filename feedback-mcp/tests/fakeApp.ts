@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { onTestFinished } from 'vitest';
 
 export const KEY = `feedback_${'k'.repeat(43)}`;
+export const TOKEN = `github_pat_${'t'.repeat(40)}`;
 
 /** Names the real app sends on a report. None may ever reach the model. */
 export const NAMES = {

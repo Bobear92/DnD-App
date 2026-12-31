@@ -2,6 +2,7 @@
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 
 import { createAppClient } from './appClient.js';
+import { createGithubClient } from './githubClient.js';
 import { log } from './log.js';
 import { createServer } from './server.js';
 import { readSettings, SettingsError } from './settings.js';
@@ -9,8 +10,9 @@ import { readSettings, SettingsError } from './settings.js';
 try {
   const settings = readSettings(process.env);
   const app = createAppClient(settings);
-  serveStdio(() => createServer(app));
-  log(`ready, using ${settings.appUrl}`);
+  const github = settings.github && createGithubClient(settings.github);
+  serveStdio(() => createServer(app, github));
+  log(`ready, using ${settings.appUrl}, GitHub ${github ? 'on' : 'off'}`);
 } catch (error) {
   log(error instanceof SettingsError ? `cannot start: ${error.message}` : 'cannot start: unexpected error');
   process.exitCode = 1;

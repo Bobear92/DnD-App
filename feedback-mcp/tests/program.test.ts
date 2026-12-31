@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { expect, onTestFinished, test } from 'vitest';
 
-import { appReport, json, KEY, NAMES, startFakeApp } from './fakeApp.js';
+import { appReport, json, KEY, NAMES, startFakeApp, TOKEN } from './fakeApp.js';
 
 const PROGRAM = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 
@@ -54,6 +54,22 @@ test('standard output carries only MCP messages, even when a call fails', async 
   for (const line of output.stdout.trim().split('\n')) expect(JSON.parse(line)).toHaveProperty('jsonrpc', '2.0');
   expect(output.stderr).toContain('list_feedback failed: refused');
   expect(output.stdout + output.stderr).not.toContain(KEY);
+});
+
+test('the GitHub tool is there only when its settings are, and the token is never shown', async () => {
+  const tools = async (github: Record<string, string>) => {
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    const env = { APP_URL: 'http://localhost:8051', APP_FEEDBACK_KEY: KEY, ...github };
+    await client.connect(
+      new StdioClientTransport({ command: process.execPath, args: [PROGRAM], env, stderr: 'ignore' }),
+    );
+    onTestFinished(() => client.close());
+    return (await client.listTools()).tools;
+  };
+  expect((await tools({})).map((t) => t.name)).toEqual(['list_feedback', 'get_feedback']);
+  const withGithub = await tools({ GITHUB_REPO: 'someone/practice', GITHUB_TOKEN: TOKEN });
+  expect(withGithub.map((t) => t.name)).toEqual(['list_feedback', 'get_feedback', 'find_issues']);
+  expect(JSON.stringify(withGithub)).not.toContain(TOKEN);
 });
 
 test('stops with a clear reason, and without the value, when a setting is wrong', async () => {
