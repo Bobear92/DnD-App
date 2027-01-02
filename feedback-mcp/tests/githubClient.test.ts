@@ -28,7 +28,7 @@ async function fakeGithub(issues: RequestListener, repo: unknown = { private: tr
 }
 
 const client = (apiUrl: string, mustBePrivate = true, timeoutMs = 2000) =>
-  createGithubClient({ repo: REPO, token: TOKEN, mustBePrivate }, { apiUrl, timeoutMs });
+  createGithubClient({ repo: REPO, token: TOKEN, mustBePrivate }, { apiUrl, timeoutMs, retryWaitMs: 1 });
 
 async function failure(promise: Promise<unknown>): Promise<GithubError> {
   const error = await promise.then(

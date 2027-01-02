@@ -27,7 +27,7 @@ export async function connectTo(app: Partial<AppClient>, givenGithub?: Partial<G
     createIssue: unexpectedCall,
     ...givenGithub,
   };
-  const github = githubClient && { client: githubClient, createIssue: createIssueCreator(fullApp, githubClient) };
+  const github = githubClient && { client: githubClient, createIssue: createIssueCreator(fullApp, githubClient, 1) };
   const client = new Client({ name: 'test', version: '1.0.0' });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await createServer(fullApp, github).connect(serverSide);

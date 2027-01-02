@@ -7,9 +7,9 @@ button in the app. With this server connected, I can ask "what new feedback do I
 MCP (Model Context Protocol) is a standard way to give an AI app tools. This program is the server, and Claude Code is the
 client that starts it and calls it.
 
-**Status:** working against the live site, read-only there so far. It has five tools: `list_feedback` and `get_feedback` read reports, `find_issues`
+**Status:** working against the live site. It has five tools: `list_feedback` and `get_feedback` read reports, `find_issues`
 looks for GitHub issues that may already cover one, `create_issue` files a new one, and `mark_seen` notes the issue on the
-report. I approve every call to the last two. The live site has only the first two tools so far.
+report. I approve every call to the last two.
 
 ## How a request travels
 
@@ -54,12 +54,14 @@ So the limits are in code and in what the key can do, and they are meant to hold
 | `find_issues` downloads every issue and matches words here, instead of using GitHub's search | Nothing from a report is sent to GitHub, and an issue created a second ago is found | It matches words, not meaning, and stops with an error past 5,000 issues |
 | `create_issue` refuses a draft with a name stored on any open report, or on the ones it covers | The repo is public. The refusal says what kind of name it found, never the name, and there is no override | A world called "Home" blocks an ordinary word, and part of a name ("Tom" for "Old Tom") or a changed one ("Toms") gets through |
 | The report ids are kept in a hidden comment in the issue, and every issue is checked before a new one | GitHub is the one record of what was filed, so it still works from another computer or after a restart | Editing the comment out of an issue makes its reports look new, reports linked with `mark_seen` alone are not covered, and two copies of the program running at the same moment could still both create one |
-| Creating is never retried | A second try could make a second issue | After a timeout, I have to look at GitHub |
+| Reads are tried again up to 3 times after a timeout, a lost connection, a rate limit or a server error | Most of these pass in seconds, and reading twice changes nothing. The waits grow and have a random part, so a struggling server isn't hit by everyone at once | A real outage takes up to about 50 seconds per request to report |
+| A wait the server asks for (`Retry-After`) is obeyed up to 30 seconds | Trying sooner can make a limit last longer | Past that it stops, and I have to ask again |
+| Creating an issue is never retried. With no clear answer, the helper looks for an issue with the same report ids | The request may have worked even though the answer got lost, so a second try could make a second issue | If it finds none, a slow request could still go through later. It stops, and I have to look at GitHub |
 | With a test copy of the app, only a private repo is accepted | Practice can't end up in the public repo | One extra request each time |
 | Only GitHub's newer tokens (`github_pat_`) are accepted | They can be limited to one repo and to issues; the older ones open everything | The program can't see what a token covers, so that still has to be set up right |
 | Redirects are refused | Following one could send the key to another address | A changed address needs a code change |
 
-The program also refuses to start unless its address is this computer or the live site, and it gives up on a request after
+The program also refuses to start unless its address is this computer or the live site, and it gives up on each try after
 10 seconds. It logs only to standard error, because standard output carries the MCP messages.
 
 ## Known limits
@@ -96,7 +98,7 @@ After changing the code, build again and restart the server in Claude Code.
 
 `npm test` checks the types, builds the program and runs the tests; GitHub runs the same on every pull request. The tests use
 a fake app, and one of them starts the real built program and talks to it over MCP. They cover refused addresses and redirects,
-timeouts, double issues, two calls at once, private names in a draft, a refused key that must not appear in the error, and name fields that must not reach the model. The key check itself
+timeouts, retries, an issue GitHub created without answering, double issues, two calls at once, private names in a draft, a refused key that must not appear in the error, and name fields that must not reach the model. The key check itself
 is tested in [`backend/tests/test_feedback_helper.py`](../backend/tests/test_feedback_helper.py), including that the key opens
 no other route in the app.
 
@@ -108,6 +110,7 @@ no other route in the app.
 | [`src/appClient.ts`](src/appClient.ts) | The only code that uses the key |
 | [`src/githubClient.ts`](src/githubClient.ts) | The only code that uses the GitHub token |
 | [`src/http.ts`](src/http.ts) | The one place a request is sent: time limit, no redirects |
+| [`src/retry.ts`](src/retry.ts) | Tries a read again. It can't send data, so it can't be used to create anything |
 | [`src/listFeedback.ts`](src/listFeedback.ts), [`src/getFeedback.ts`](src/getFeedback.ts), [`src/findIssues.ts`](src/findIssues.ts), [`src/createIssue.ts`](src/createIssue.ts), [`src/markSeen.ts`](src/markSeen.ts) | The tools: their inputs, and what the model gets back |
 | [`src/toolResult.ts`](src/toolResult.ts) | Turns a failure into fixed wording |
 | [`src/privacy.ts`](src/privacy.ts) | Finds a stored name in a draft |

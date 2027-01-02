@@ -2,16 +2,18 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 
 import type { AppClient } from './appClient.js';
-import { GithubError, type GithubClient } from './githubClient.js';
+import { GithubError, type GithubClient, type Issue } from './githubClient.js';
 import { KnownError } from './http.js';
 import { containsName } from './privacy.js';
 import { addReportLinks, linkedReports } from './reportLinks.js';
 import { reportIdsSchema } from './reportIds.js';
+import { backOff, RETRY_WAIT_MS } from './retry.js';
 import { toolResult } from './toolResult.js';
 
 export const LABEL = 'from-feedback';
 const MAX_TITLE = 200;
 const MAX_BODY = 4000; // short enough to read in full before approving
+const LOOKS = 3; // for an issue GitHub did not confirm
 
 const inputSchema = z.object({
   report_ids: reportIdsSchema.describe('Every report this issue covers. Reports of the same problem go in one issue.'),
@@ -73,7 +75,7 @@ const NAME_KINDS: Record<string, string> = {
 export type CreateIssue = (reportIds: number[], title: string, body: string) => Promise<string>;
 
 /** Make one per program: its queue and memory are what stop two calls from filing the same report. */
-export function createIssueCreator(app: AppClient, github: GithubClient): CreateIssue {
+export function createIssueCreator(app: AppClient, github: GithubClient, lookWaitMs = RETRY_WAIT_MS): CreateIssue {
   // Issues made since this program started, in case GitHub's list does not show a new one yet.
   const created = new Map<number, number>();
   // Reports whose issue GitHub never confirmed. It may exist, so they are not tried again until the program restarts.
@@ -113,6 +115,20 @@ export function createIssueCreator(app: AppClient, github: GithubClient): Create
     }
   }
 
+  /**
+   * The issue for exactly these reports, which did not exist before we sent ours. GitHub's list can be a moment behind, so
+   * it looks more than once. Finding nothing proves nothing: a slow request may still go through later.
+   */
+  async function findUnconfirmed(reportIds: number[]): Promise<Issue | undefined> {
+    for (let look = 0; look < LOOKS; look++) {
+      await backOff(look, lookWaitMs);
+      const issues = await github.listIssues();
+      const found = issues.find((issue) => linkedReports(issue.body).join() === reportIds.join());
+      if (found) return found;
+    }
+    return undefined;
+  }
+
   async function create(reportIds: number[], title: string, body: string): Promise<string> {
     const text = `${title}\n${body}`;
     checkDraft(text);
@@ -120,8 +136,12 @@ export function createIssueCreator(app: AppClient, github: GithubClient): Create
     await checkNotFiled(reportIds);
     const issue = await github
       .createIssue({ title, body: addReportLinks(body, reportIds), label: LABEL })
-      .catch((error: unknown) => {
-        if (error instanceof GithubError && error.kind === 'unclear') for (const id of reportIds) unconfirmed.add(id);
+      .catch(async (error: unknown) => {
+        if (!(error instanceof GithubError) || error.kind !== 'unclear') throw error;
+        // Never sent again, whatever the look finds. If the look fails too, what the user needs to hear is still `error`.
+        const found = await findUnconfirmed(reportIds).catch(() => undefined);
+        if (found) return found;
+        for (const id of reportIds) unconfirmed.add(id);
         throw error;
       });
     for (const id of reportIds) created.set(id, issue.number);
