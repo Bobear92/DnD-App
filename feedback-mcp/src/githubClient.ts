@@ -3,6 +3,7 @@
 import * as z from 'zod';
 
 import { KnownError, parseJson, send, type Reply } from './http.js';
+import { RETRY_WAIT_MS, sendRead, waitAdvice } from './retry.js';
 import type { GithubSettings } from './settings.js';
 
 const API_URL = 'https://api.github.com';
@@ -18,7 +19,7 @@ const MESSAGES = {
   missing: 'GitHub found no such repo. Check GITHUB_REPO, and that the token covers that repo.',
   noIssue: 'There is no issue with that number in the repo.',
   unclear:
-    'GitHub did not confirm the new issue, so it may or may not exist. Look at the issues on GitHub before trying again.',
+    'GitHub did not confirm the new issue and the helper could not find it, so it may or may not exist. The user needs to look at the issues on GitHub before trying again.',
   redirected: 'The repo has moved. Put its new name in GITHUB_REPO.',
   server: 'GitHub had an error of its own. Try again later.',
   unexpected: 'GitHub sent a reply the helper does not understand.',
@@ -32,8 +33,8 @@ export type GithubErrorKind = keyof typeof MESSAGES;
 export class GithubError extends KnownError {
   override name = 'GithubError';
 
-  constructor(kind: GithubErrorKind) {
-    super(kind, MESSAGES[kind]);
+  constructor(kind: GithubErrorKind, headers?: Headers) {
+    super(kind, MESSAGES[kind] + waitAdvice(headers));
   }
 }
 
@@ -72,7 +73,7 @@ export interface GithubClient {
   listIssues(): Promise<Issue[]>;
   /** Fails unless the repo has an issue (not a pull request) with this number. */
   checkIssue(number: number): Promise<void>;
-  /** Sent once, never retried: a second try could make a second issue. */
+  /** Sent once, never retried: a second try could make a second issue. Fails as `unclear` if it may have been created. */
   createIssue(issue: NewIssue): Promise<{ number: number; labels: string[] }>;
 }
 
@@ -95,26 +96,20 @@ function errorKindFor({ status, headers }: Reply): GithubErrorKind | null {
 
 export function createGithubClient(
   { repo, token, mustBePrivate }: GithubSettings,
-  { apiUrl = API_URL, timeoutMs = TIMEOUT_MS } = {},
+  { apiUrl = API_URL, timeoutMs = TIMEOUT_MS, retryWaitMs = RETRY_WAIT_MS } = {},
 ): GithubClient {
-  const ask = (url: string, toSend?: object) =>
-    send(
-      url,
-      {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'User-Agent': 'feedback-mcp',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      timeoutMs,
-      toSend,
-    );
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    Authorization: `Bearer ${token}`,
+    'User-Agent': 'feedback-mcp',
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
 
   async function read(url: string): Promise<{ body: unknown; headers: Headers }> {
-    const reply = await ask(url);
+    const reply = await sendRead(url, headers, timeoutMs, retryWaitMs);
     if (typeof reply === 'string') throw new GithubError(reply);
     const kind = errorKindFor(reply);
-    if (kind) throw new GithubError(kind);
+    if (kind) throw new GithubError(kind, reply.headers);
     return { body: parseJson(reply.text), headers: reply.headers };
   }
 
@@ -163,22 +158,23 @@ export function createGithubClient(
     },
     async checkIssue(number) {
       await checkRepo();
-      const reply = await ask(`${apiUrl}/repos/${repo}/issues/${number}`);
+      const reply = await sendRead(`${apiUrl}/repos/${repo}/issues/${number}`, headers, timeoutMs, retryWaitMs);
       if (typeof reply === 'string') throw new GithubError(reply);
       if (reply.status === 404 || reply.status === 410) throw new GithubError('noIssue'); // 410 = deleted
       const kind = errorKindFor(reply);
-      if (kind) throw new GithubError(kind);
+      if (kind) throw new GithubError(kind, reply.headers);
       const result = listedIssue.safeParse(parseJson(reply.text));
       if (!result.success) throw new GithubError('unexpected');
       if (result.data.pull_request) throw new GithubError('noIssue');
     },
     async createIssue({ title, body, label }) {
       await checkRepo();
-      const reply = await ask(`${apiUrl}/repos/${repo}/issues`, { title, body, labels: [label] });
+      const reply = await send(`${apiUrl}/repos/${repo}/issues`, headers, timeoutMs, { title, body, labels: [label] });
       // From here on GitHub may have created it, even if no answer came back.
       if (typeof reply === 'string') throw new GithubError('unclear');
       const kind = errorKindFor(reply);
-      if (kind) throw new GithubError(kind === 'server' ? 'unclear' : kind);
+      if (kind === 'server') throw new GithubError('unclear');
+      if (kind) throw new GithubError(kind, reply.headers);
       const result = createdIssue.safeParse(parseJson(reply.text));
       if (!result.success) throw new GithubError('unclear');
       return { number: result.data.number, labels: labelNames(result.data.labels) };

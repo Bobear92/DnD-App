@@ -5,7 +5,8 @@ import { expect, test } from 'vitest';
 import { AppError, createAppClient } from '../src/appClient.js';
 import { appReport, json, KEY, startFakeApp } from './fakeApp.js';
 
-const client = (appUrl: string, timeoutMs?: number) => createAppClient({ appUrl, feedbackKey: KEY }, timeoutMs);
+const client = (appUrl: string, timeoutMs?: number) =>
+  createAppClient({ appUrl, feedbackKey: KEY }, { timeoutMs, retryWaitMs: 1 });
 
 async function failure(promise: Promise<unknown>): Promise<AppError> {
   const error = await promise.then(
@@ -73,6 +74,16 @@ test('marks a report seen with only the issue number', async () => {
   expect(requests).toEqual(['POST /api/feedback-helper/reports/7/seen application/json {"issue_number":42}']);
 });
 
+test('marking seen is not tried again', async () => {
+  let requests = 0;
+  const url = await startFakeApp((request, response) => {
+    requests++;
+    json(503, {})(request, response);
+  });
+  expect((await failure(client(url).markSeen(7, 42))).kind).toBe('server');
+  expect(requests).toBe(1);
+});
+
 test.each([
   [404, 'Feedback not found', 'missing'],
   [409, 'This report is archived', 'archived'],
@@ -97,7 +108,8 @@ test.each([
   [404, 'off'],
   [500, 'server'],
   [503, 'server'],
-  [429, 'unexpected'],
+  [429, 'limited'],
+  [422, 'unexpected'],
 ] as const)('a %i reply is "%s", and the error holds neither the key nor the reply', async (status, kind) => {
   const url = await startFakeApp(json(status, { detail: `private detail ${KEY}` }));
   const error = await failure(client(url).listReports());

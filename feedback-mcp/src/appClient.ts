@@ -1,9 +1,11 @@
 // The only code that talks to the app, and the only code that uses the key.
 //
-// Every failure becomes an AppError with fixed wording, because an error's text goes to the model. `kind` is for deciding what is safe to retry (ticket T5).
+// Every failure becomes an AppError with fixed wording, because an error's text goes to the model. Reads are tried again after
+// a failure that may pass (retry.ts); marking a report seen is not.
 import * as z from 'zod';
 
 import { KnownError, parseJson, send } from './http.js';
+import { RETRY_WAIT_MS, sendRead, waitAdvice } from './retry.js';
 import type { Settings } from './settings.js';
 
 const TIMEOUT_MS = 10_000;
@@ -20,6 +22,7 @@ const MESSAGES = {
   archived: 'That report is archived, so it was not changed.',
   noteFull: 'The note on that report is full, so it was not changed.',
   redirected: 'The app sent the request to another address. The helper does not follow it, to protect the key.',
+  limited: 'The app is limiting requests for now. Try again later.',
   server: 'The app had an error of its own. Try again later.',
   unexpected: 'The app sent a reply the helper does not understand. The two may be different versions.',
 } as const;
@@ -29,8 +32,8 @@ export type AppErrorKind = keyof typeof MESSAGES;
 export class AppError extends KnownError {
   override name = 'AppError';
 
-  constructor(kind: AppErrorKind) {
-    super(kind, MESSAGES[kind]);
+  constructor(kind: AppErrorKind, headers?: Headers) {
+    super(kind, MESSAGES[kind] + waitAdvice(headers));
   }
 }
 
@@ -92,6 +95,7 @@ function errorKindFor(status: number): AppErrorKind | null {
   if (status >= 300 && status < 400) return 'redirected';
   if (status === 401) return 'refused';
   if (status === 404) return 'off';
+  if (status === 429) return 'limited';
   if (status >= 500) return 'server';
   return 'unexpected';
 }
@@ -102,17 +106,21 @@ const archivedReport = z.object({ detail: z.literal('This report is archived') }
 
 export function createAppClient(
   { appUrl, feedbackKey }: Pick<Settings, 'appUrl' | 'feedbackKey'>,
-  timeoutMs = TIMEOUT_MS,
+  { timeoutMs = TIMEOUT_MS, retryWaitMs = RETRY_WAIT_MS } = {},
 ): AppClient {
   async function ask(path: string, toSend?: object): Promise<unknown> {
-    const reply = await send(appUrl + path, { 'X-Feedback-Key': feedbackKey }, timeoutMs, toSend);
+    const url = appUrl + path;
+    const headers = { 'X-Feedback-Key': feedbackKey };
+    const reply = await (toSend
+      ? send(url, headers, timeoutMs, toSend)
+      : sendRead(url, headers, timeoutMs, retryWaitMs));
     if (typeof reply === 'string') throw new AppError(reply);
     const kind = errorKindFor(reply.status);
     if (kind === 'off' && missingReport.safeParse(parseJson(reply.text)).success) throw new AppError('missing');
     if (reply.status === 409) {
       throw new AppError(archivedReport.safeParse(parseJson(reply.text)).success ? 'archived' : 'noteFull');
     }
-    if (kind) throw new AppError(kind);
+    if (kind) throw new AppError(kind, reply.headers);
     return parseJson(reply.text);
   }
 

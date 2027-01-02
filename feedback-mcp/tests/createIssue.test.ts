@@ -124,6 +124,45 @@ test('after an unconfirmed create, the same report is not tried again, but other
   expect((await create([8])).isError).toBe(false);
 });
 
+test('an unconfirmed issue that shows up in the list late is found, and not filed again', async () => {
+  const repo = fakeRepo();
+  const { create } = await connect(repo);
+  const list = repo.listIssues.getMockImplementation()!;
+  const makeIssue = repo.createIssue.getMockImplementation()!;
+  repo.createIssue.mockImplementationOnce(async (issue) => {
+    await makeIssue(issue);
+    repo.listIssues.mockResolvedValueOnce([]).mockImplementation(list); // the first look is too early
+    throw new GithubError('unclear');
+  });
+  const { text, isError } = await create([1, 2]);
+  expect(isError).toBe(false);
+  expect(text).toContain('Created issue #1');
+  expect((await create([2])).text).toContain('report 2 is in issue #1');
+  expect(repo.createIssue).toHaveBeenCalledTimes(1);
+});
+
+test('an issue for other reports is not taken for the unconfirmed one', async () => {
+  const repo = fakeRepo();
+  const { create } = await connect(repo);
+  repo.createIssue.mockImplementationOnce(async () => {
+    repo.issues.push({ number: 1, title: 'x', body: '<!-- feedback-reports: 1 -->', state: 'open', created_at: 't', labels: [] });
+    throw new GithubError('unclear');
+  });
+  expect((await create([1, 2])).text).toContain('may or may not exist');
+});
+
+test('when looking for an unconfirmed issue fails too, the user still hears that it may exist', async () => {
+  const repo = fakeRepo();
+  const { create } = await connect(repo);
+  repo.createIssue.mockImplementationOnce(async () => {
+    repo.listIssues.mockRejectedValueOnce(new GithubError('server'));
+    throw new GithubError('unclear');
+  });
+  expect((await create([1])).text).toContain('may or may not exist');
+  expect((await create([1])).text).toContain('never confirmed');
+  expect(repo.createIssue).toHaveBeenCalledTimes(1);
+});
+
 test('a create that clearly failed can be tried again', async () => {
   const repo = fakeRepo();
   const { create } = await connect(repo);

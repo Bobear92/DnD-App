@@ -7,7 +7,7 @@ show and explain.
 **MCP** (Model Context Protocol) is the standard way to give an AI app tools. The program is the *server*; Claude Code is
 the *client* that calls it. This file calls the program "the helper".
 
-**Status:** 5/7 done. **Start here:** T5 or T6 (they can run at the same time).
+**Status:** 6/7 done. **Start here:** T6.
 Checked against commit `1dba1d3` on 2026-12-28. Check again before relying on a detail.
 
 ## How we work
@@ -261,13 +261,18 @@ In `.claude/settings.json`, keeping everything already there:
 - **done:** one real report becomes one approved issue in this repo.
 - **Be able to explain:** what makes a good tool description, and why the duplicate check compares single reports, not whole groups.
 
-### T5 — Break it on purpose  ⬜
+### T5 — Break it on purpose  ✅ 2027-01-02
 - deps: T4 · scope: `feedback-mcp/`
 
-- [ ] Retry **reads** up to 3 times for timeouts, 429 (too many requests) and 5xx (server errors), waiting longer each time
+- [x] Retry **reads** up to 3 times for timeouts, 429 (too many requests) and 5xx (server errors), waiting longer each time
   plus a random amount. Obey `Retry-After`. Don't retry other 4xx errors
-- [ ] Never blindly retry **creating** an issue. After a timeout, look for the report ids first. If it still isn't clear, stop and tell Robert
-- [ ] Test with fake replies: a hang, a 429 with `Retry-After`, a 500 then success, an expired key, and a timeout *after* GitHub already created the issue
+- [x] Never blindly retry **creating** an issue. After a timeout, look for the report ids first. If it still isn't clear, stop and tell Robert
+- [x] Test with fake replies: a hang, a 429 with `Retry-After`, a 500 then success, an expired key, and a timeout *after* GitHub already created the issue
+- Choices made while building (Robert, 2027-01-02): a lost connection is retried too; a 403 is retried only when it has
+  `Retry-After`, because GitHub reports some limits that way; a `Retry-After` over 30 seconds stops and tells the user;
+  `mark_seen` is not retried, although repeating it would be safe
+- **Surprises:** not finding the issue after a timeout does not prove it was not created, because the slow request can still
+  go through later. So the helper never sends it again, and those reports stay blocked until it restarts
 - **done:** all five tests pass, and the last one ends with exactly one issue.
 - **Be able to explain:** which errors are safe to retry, and why creating is different from reading.
 
