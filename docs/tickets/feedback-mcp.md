@@ -7,7 +7,7 @@ show and explain.
 **MCP** (Model Context Protocol) is the standard way to give an AI app tools. The program is the *server*; Claude Code is
 the *client* that calls it. This file calls the program "the helper".
 
-**Status:** 4/7 done. **Start here:** T4.
+**Status:** 5/7 done. **Start here:** T5 or T6 (they can run at the same time).
 Checked against commit `1dba1d3` on 2026-12-28. Check again before relying on a detail.
 
 ## How we work
@@ -87,8 +87,8 @@ Commit only `feedback-mcp/.env.example`, with blank values.
 | --- | --- | --- |
 | `APP_URL` | `http://localhost:8051` | `https://api.calledtothefire.com` |
 | `APP_FEEDBACK_KEY` | A key made for the test copy | The live key (T3) |
-| `GITHUB_REPO` | The private practice repo (T4) | Blank until the end of T4, then this repo |
-| `GITHUB_TOKEN` | Token for the practice repo only (T4) | Blank until the end of T4, then a token for this repo only |
+| `GITHUB_REPO` | Blank. T4 used a private practice repo | This repo |
+| `GITHUB_TOKEN` | Blank. T4 used a token for the practice repo only | A token for this repo only |
 
 With no GitHub settings, the GitHub and `mark_seen` tools do not exist. That is what makes T3 read-only.
 
@@ -236,7 +236,7 @@ In `.claude/settings.json`, keeping everything already there:
 
 **First good stopping point to show in an interview.**
 
-### T4 — Find and create issues  ⬜
+### T4 — Find and create issues  ✅ 2027-01-01
 - deps: T3 · scope: `feedback-mcp/`, `backend/feedback/`
 
 - [x] Robert makes a private practice repo and a token that works only there, then fills in `local.env`
@@ -255,7 +255,7 @@ In `.claude/settings.json`, keeping everything already there:
   invisible characters, names split by HTML, and a wrong report number skipping the name check
 - [x] Practice the full flow locally: one issue created, three reports marked seen, a duplicate and an @mention refused, and the
   trick report not obeyed
-- [ ] Release, make a token for the real repo in `live.env`, and turn one real report into an issue
+- [x] Release, make a token for the real repo in `live.env`, and turn one real report into an issue (v0.11.0, issue #10)
 - **guard:** tests: the same reports twice give one issue; #1 and #2, then #1 alone, is refused; a draft with a username is
   refused; a local address with a public repo is refused; "seen" keeps the old note and never changes a `done` report.
 - **done:** one real report becomes one approved issue in this repo.

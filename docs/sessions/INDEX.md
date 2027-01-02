@@ -5,11 +5,17 @@
 Areas: `character-system` · `campaign-tools` · `encyclopedia` · `backend` · `tooling`. ⚠ = Robert interrupted or took over at least once.
 To find every session on a subject, use the **Tags** index at the bottom, or grep the logs' frontmatter: `grep -rl "tags:.*rune-knight" docs/sessions`. Tag vocabulary: [TAGS.md](TAGS.md).
 
+## 2027-01
+
+| Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
+|---|---|---|---|---|---|---|---|---|
+| 2027-01-01 | 20:42 | [Live feedback session](2027-01/01/2042_live-feedback-session.md) | — |  |  | _(not copied: this session read live player feedback)_ | 3 |  |
+
 ## 2026-12
 
 | Date | Start | Session | Area | Tags | Issues | Summary | Turns | ⚠ |
 |---|---|---|---|---|---|---|---|---|
-| 2026-12-29 | 23:10 | [Feedback helper T4, from report to GitHub issue](2026-12/29/2310_t4.md) | tooling | build, tooling, feedback-mcp, feedback, security, guard-test, user-rule |  | Claude can find and create GitHub issues from feedback, with approval; practiced on a private repo, not live yet | 20 |  |
+| 2026-12-29 | 23:10 | [Feedback helper T4, from report to GitHub issue](2026-12/29/2310_t4.md) | tooling | build, tooling, feedback-mcp, feedback, security, guard-test, user-rule |  | Claude can find and create GitHub issues from feedback, with approval; practiced on a private repo, not live yet | 37 |  |
 | 2026-12-29 | 17:52 | [Live feedback session](2026-12/29/1752_live-feedback-session.md) | — |  |  | _(not copied: this session read live player feedback)_ | 1 |  |
 | 2026-12-29 | 17:42 | [Live feedback session](2026-12/29/1742_live-feedback-session.md) | — |  |  | _(not copied: this session read live player feedback)_ | 3 |  |
 | 2026-12-28 | 22:59 | [Feedback helper T3, connected to the live site](2026-12/28/2259_feedback-mcp-t3-ticket.md) | tooling | build, tooling, feedback-mcp, feedback, session-logs, security, guard-test, deployment |  | Claude Code reads live feedback with a limited key; players are told, and the public logs leave it out | 24 | ⚠ |
